@@ -1260,6 +1260,7 @@ graph TB
   <li><b>TRUST_PROXY:</b> a specific CIDR (e.g. 127.0.0.1); never <code>true</code> in production.</li>
   <li><b>DNS:</b> .neon.tech may not resolve on some networks — local Node DB work uses <code>--import ./scripts/dns-shim.mjs</code>.</li>
   <li><b>Startup:</b> DB keepAlive + schedulers start after listen(); stopped on SIGINT/SIGTERM with a 10s forced-exit guard.</li>
+  <li><b>Scheduler cadence &amp; Neon cost:</b> every sweep is a DB query, so on a scale-to-zero Neon branch set <code>DB_KEEPALIVE_INTERVAL_MS=0</code> and the <code>*_SWEEP_INTERVAL_MS</code> vars above the 5-min idle window. Notification latency is unaffected &mdash; creating a notification nudges the queue, so <code>NOTIFICATION_QUEUE_INTERVAL_MS</code> only governs the safety-net poll.</li>
   <li><b>Auth revocation:</b> Firebase tokensValidAfterTime is second-precision; verifiedTokenCache.markTokenRevoked rejects same-second tokens.</li>
 </ul>
 </div>

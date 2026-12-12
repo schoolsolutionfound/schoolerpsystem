@@ -1117,7 +1117,7 @@ graph TB
 | **Server — Middleware** | 3 files, 11 guards (`auth.ts`, `authCache.ts`, `verifiedTokenCache.ts`) |
 | **Server — Schema** | `schema.ts` + `0000_full_schema.sql`, **68 tables** (+ legacy history in `drizzle/legacy/`) |
 | **Server — Tests** | Vitest — **464 tests / 39 files** |
-| **Server — Background jobs** | notification queue, announcement scheduler, payroll scheduler, payment sweeper, DB keepAlive |
+| **Server — Background jobs** | notification queue, announcement scheduler, payroll scheduler, payment sweeper, DB keepAlive — all intervals env-configurable |
 | **Frontend — App route groups** | 13 role groups · 82 `.tsx` under `app/` |
 | **Frontend — Features** | 17 feature dirs · 263 `.tsx` |
 | **Frontend — API Client** | 19 files · 286 exported functions |
@@ -1150,4 +1150,5 @@ graph TB
 - **`TRUST_PROXY`:** set to a specific CIDR (e.g. `127.0.0.1`); **never** `true` in production.
 - **DNS:** `.neon.tech` may not resolve on some networks — local Node DB work uses `--import ./scripts/dns-shim.mjs`.
 - **DB keepAlive + schedulers** start after `listen()`; stopped on `SIGINT`/`SIGTERM` with a 10s forced-exit guard.
+- **Scheduler cadence & Neon cost:** every sweep is a DB query, so on a scale-to-zero Neon branch set `DB_KEEPALIVE_INTERVAL_MS=0` and the `*_SWEEP_INTERVAL_MS` vars above the 5-min idle window. Notification latency is unaffected — creating a notification nudges the queue, so `NOTIFICATION_QUEUE_INTERVAL_MS` only governs the safety-net poll.
 - **Token revocation:** Firebase `tokensValidAfterTime` is second-precision; `verifiedTokenCache.markTokenRevoked` rejects same-second tokens.
