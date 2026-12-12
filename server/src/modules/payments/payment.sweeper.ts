@@ -7,7 +7,14 @@ import { paymentService } from './payment.service.js';
  * is the safety net for idle orders.
  */
 
-const INTERVAL_MS = 5 * 60 * 1000;
+const DEFAULT_INTERVAL_MS = 5 * 60 * 1000;
+
+function parseIntervalEnv(raw: string | undefined, fallbackMs: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : fallbackMs;
+}
+
+const INTERVAL_MS = parseIntervalEnv(process.env.PAYMENT_SWEEP_INTERVAL_MS, DEFAULT_INTERVAL_MS);
 let timer: NodeJS.Timeout | null = null;
 
 export function startPaymentOrderSweeper(): void {

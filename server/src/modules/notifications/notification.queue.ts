@@ -40,11 +40,22 @@ const state: QueueState = {
   totalFailed: 0,
 };
 
-const PROCESS_INTERVAL_MS = 1000;
+function parseIntervalEnv(raw: string | undefined, fallbackMs: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : fallbackMs;
+}
+
+// Sweep cadence for pending work. Throttle when the DB should scale to zero;
+// the enqueue nudge keeps delivery latency low regardless.
+const PROCESS_INTERVAL_MS = parseIntervalEnv(process.env.NOTIFICATION_QUEUE_INTERVAL_MS, 1000);
+const CAMPAIGN_SWEEP_INTERVAL_MS = parseIntervalEnv(
+  process.env.NOTIFICATION_CAMPAIGN_SWEEP_INTERVAL_MS,
+  5000
+);
 const MAX_NOTIFICATIONS_PER_CYCLE = MAX_BATCHES_PER_SECOND * BATCH_SIZE;
-const CAMPAIGN_SWEEP_INTERVAL_MS = 5000;
 
 let processTimer: ReturnType<typeof setInterval> | null = null;
+let kickTimer: ReturnType<typeof setTimeout> | null = null;
 let lastCampaignSweepAt = 0;
 
 function escapeHtml(s: string): string {
@@ -56,37 +67,41 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/**
+ * One processing cycle. `state.processing` serializes it, so the scheduled
+ * interval and the enqueue nudge can both call this safely.
+ */
+async function tick(): Promise<void> {
+  if (state.processing) return;
+
+  state.processing = true;
+  const now = Date.now();
+  state.lastProcessTime = now;
+
+  try {
+    await processPendingNotifications();
+
+    // Scheduled campaigns: launch any whose scheduledAt has passed.
+    // Imported lazily because the service statically imports this module.
+    if (now - lastCampaignSweepAt >= CAMPAIGN_SWEEP_INTERVAL_MS) {
+      lastCampaignSweepAt = now;
+      const { notificationService } = await import('./notification.service.js');
+      await notificationService.processDueCampaigns();
+    }
+  } catch (error: any) {
+    console.error('[Notification Queue] Processing error:', error.message);
+  } finally {
+    state.processing = false;
+  }
+}
+
 export function startNotificationQueue(): void {
   if (state.running) return;
   state.running = true;
 
-  processTimer = setInterval(async () => {
-    if (state.processing) return;
+  processTimer = setInterval(() => void tick(), PROCESS_INTERVAL_MS);
 
-    const now = Date.now();
-    if (now - state.lastProcessTime < PROCESS_INTERVAL_MS) return;
-
-    state.processing = true;
-    state.lastProcessTime = now;
-
-    try {
-      await processPendingNotifications();
-
-      // Scheduled campaigns: launch any whose scheduledAt has passed.
-      // Imported lazily because the service statically imports this module.
-      if (now - lastCampaignSweepAt >= CAMPAIGN_SWEEP_INTERVAL_MS) {
-        lastCampaignSweepAt = now;
-        const { notificationService } = await import('./notification.service.js');
-        await notificationService.processDueCampaigns();
-      }
-    } catch (error: any) {
-      console.error('[Notification Queue] Processing error:', error.message);
-    } finally {
-      state.processing = false;
-    }
-  }, 500);
-
-  console.log('[Notification Queue] Started — interval: 500ms, batch size:', BATCH_SIZE);
+  console.log(`[Notification Queue] Started — interval: ${PROCESS_INTERVAL_MS}ms, batch size: ${BATCH_SIZE}`);
 }
 
 export function stopNotificationQueue(): void {
@@ -94,8 +109,26 @@ export function stopNotificationQueue(): void {
     clearInterval(processTimer);
     processTimer = null;
   }
+  if (kickTimer) {
+    clearTimeout(kickTimer);
+    kickTimer = null;
+  }
   state.running = false;
   console.log('[Notification Queue] Stopped');
+}
+
+/**
+ * Process soon without waiting for the next interval. Call when a notification
+ * is created so latency stays low even when PROCESS_INTERVAL_MS is throttled.
+ * Debounced so a burst of inserts costs a single sweep.
+ */
+export function nudgeNotificationQueue(): void {
+  if (!state.running || kickTimer) return;
+  kickTimer = setTimeout(() => {
+    kickTimer = null;
+    void tick();
+  }, 250);
+  kickTimer.unref?.();
 }
 
 export async function processPendingNotifications(): Promise<void> {
@@ -283,15 +316,13 @@ export function getQueueStats(): {
 
 /**
  * Enqueue a notification for immediate processing.
- * In the in-process queue, this is a no-op since the polling loop
- * picks up pending notifications automatically.
+ * The in-process queue polls the DB, so this just nudges the next sweep.
  * For Redis/BullMQ, this would add a job to the queue.
  */
 export function enqueueNotification(_notificationId: string): void {
-  // In-process queue polls the DB, so nothing to do here.
-  // For external queue backends, this would publish to Redis.
+  nudgeNotificationQueue();
 }
 
 export function enqueueBatch(_notificationIds: string[]): void {
-  // See above — polling-based queue needs no explicit enqueue.
+  nudgeNotificationQueue();
 }

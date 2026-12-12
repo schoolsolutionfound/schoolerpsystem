@@ -7,7 +7,14 @@
 
 import { payrollService } from './payroll.service.js';
 
-const SWEEP_INTERVAL_MS = 15 * 60_000; // 15 minutes (due dates are daily-granular)
+const DEFAULT_SWEEP_INTERVAL_MS = 15 * 60_000; // 15 minutes (due dates are daily-granular)
+
+function parseIntervalEnv(raw: string | undefined, fallbackMs: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : fallbackMs;
+}
+
+const SWEEP_INTERVAL_MS = parseIntervalEnv(process.env.PAYROLL_SWEEP_INTERVAL_MS, DEFAULT_SWEEP_INTERVAL_MS);
 
 let timer: NodeJS.Timeout | null = null;
 

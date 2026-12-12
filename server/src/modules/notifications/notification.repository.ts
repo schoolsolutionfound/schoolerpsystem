@@ -22,6 +22,13 @@ function requireDb() {
   return db;
 }
 
+// Lazy import breaks the repository <-> queue module cycle at load time.
+function kickQueue(): void {
+  void import('./notification.queue.js')
+    .then((m) => m.nudgeNotificationQueue())
+    .catch(() => {});
+}
+
 // ============================================================================
 // Notifications
 // ============================================================================
@@ -42,6 +49,7 @@ export async function createNotification(payload: NotificationPayload): Promise<
       status: 'pending',
     })
     .returning();
+  kickQueue();
   return rows[0] as NotificationRecord;
 }
 
@@ -64,6 +72,7 @@ export async function createBulkNotifications(payloads: NotificationPayload[]): 
       }))
     )
     .returning();
+  kickQueue();
   return rows as NotificationRecord[];
 }
 

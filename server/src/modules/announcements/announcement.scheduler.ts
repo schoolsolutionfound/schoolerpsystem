@@ -1,6 +1,16 @@
 import { announcementService } from './announcement.service.js';
 
-const SWEEP_INTERVAL_MS = 10_000;
+const DEFAULT_SWEEP_INTERVAL_MS = 10_000;
+
+function parseIntervalEnv(raw: string | undefined, fallbackMs: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : fallbackMs;
+}
+
+const SWEEP_INTERVAL_MS = parseIntervalEnv(
+  process.env.ANNOUNCEMENT_SWEEP_INTERVAL_MS,
+  DEFAULT_SWEEP_INTERVAL_MS
+);
 
 let timer: NodeJS.Timeout | null = null;
 
