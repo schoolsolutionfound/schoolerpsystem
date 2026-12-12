@@ -36,6 +36,7 @@ yarn-error.*
 
 # secrets and db dumps
 *-firebase-adminsdk-*.json
+/db-dumps/
 /schoolerp_backup*.sql
 /safwan-fix.sql
 /*.sql
@@ -45,6 +46,7 @@ yarn-error.*
 /login.json
 /login.ps1
 /test-*-login.ps1
+/scripts/api-tests/
 /gen-token.js
 /server/gen-token.js
 /server/gen-token-*.js

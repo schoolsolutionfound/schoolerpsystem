@@ -2,9 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { signOut } from 'firebase/auth';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { auth } from '../../firebaseConfig';
+import { performLogout } from '../../utils/logout';
 import { useUserStore } from '../../store/useUserStore';
 import { FontFamily } from '../../constants/fonts';
 import {
@@ -40,7 +39,10 @@ export default function CounselorHomeScreen() {
   }, []);
 
   useEffect(() => {
-    load();
+    const timer = setTimeout(() => {
+      load();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [load]);
 
   const onRefresh = () => {
@@ -67,7 +69,7 @@ export default function CounselorHomeScreen() {
 
   const handleSignOut = async () => {
     try {
-      await signOut(auth);
+      await performLogout();
     } catch {}
     resetUser();
     router.replace('/auth');

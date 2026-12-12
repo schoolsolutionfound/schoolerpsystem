@@ -15,8 +15,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { BorderRadius } from '../../../constants/theme';
-import { signOut } from 'firebase/auth';
-import { auth } from '../../../firebaseConfig';
+import { performLogout } from '../../../utils/logout';
 import { useUserStore } from '../../../store/useUserStore';
 import { useRouter } from 'expo-router';
 import { uploadProfilePictureApi } from '../../../api/upload';
@@ -139,7 +138,7 @@ export function PlacementProfileView() {
   const confirmLogout = async () => {
     setLogoutConfirmVisible(false);
     try {
-      await signOut(auth);
+      await performLogout();
     } catch {}
     resetUser();
     router.replace('/auth');

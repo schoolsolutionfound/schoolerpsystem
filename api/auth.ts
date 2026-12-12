@@ -1,10 +1,18 @@
 import { apiClient } from './client';
 
+// Login-sync and logout run while a cold Render instance is waking up, so they
+// get a much longer ceiling than regular screen data requests.
+const AUTH_BOOTSTRAP_TIMEOUT_MS = 60000;
+
 export async function syncLoginApi() {
-  return apiClient('/auth/login-sync', {
-    method: 'POST',
-    body: JSON.stringify({}),
-  });
+  return apiClient(
+    '/auth/login-sync',
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    },
+    { timeoutMs: AUTH_BOOTSTRAP_TIMEOUT_MS }
+  );
 }
 
 export async function changePasswordApi(newPassword: string, currentPassword?: string) {
@@ -15,10 +23,14 @@ export async function changePasswordApi(newPassword: string, currentPassword?: s
 }
 
 export async function logoutApi() {
-  return apiClient('/auth/logout', {
-    method: 'POST',
-    body: JSON.stringify({}),
-  });
+  return apiClient(
+    '/auth/logout',
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    },
+    { timeoutMs: AUTH_BOOTSTRAP_TIMEOUT_MS }
+  );
 }
 
 // ── Email verification (Phase 2) ────────────────────────────────────────────

@@ -1,7 +1,6 @@
 import React from 'react';
 import { useRouter } from 'expo-router';
-import { signOut } from 'firebase/auth';
-import { auth } from '../../../firebaseConfig';
+import { performLogout } from '../../../utils/logout';
 import { useUserStore } from '../../../store/useUserStore';
 import { UnifiedDrawer, UnifiedDrawerSection } from '../../shared/components/layout/UnifiedDrawer';
 
@@ -82,7 +81,7 @@ export const TeacherDrawer: React.FC<TeacherDrawerProps> = ({
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      await performLogout();
     } catch {}
     resetUser();
     router.replace('/auth');

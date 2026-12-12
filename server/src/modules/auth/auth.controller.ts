@@ -1,6 +1,12 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { authService } from './auth.service.js';
 import { passwordResetService } from './password-reset.service.js';
+import { markTokenRevoked } from '../shared/middleware/verifiedTokenCache.js';
+
+function currentBearerToken(request: FastifyRequest): string {
+  const header = request.headers.authorization;
+  return header?.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : '';
+}
 
 export async function loginSyncHandler(request: FastifyRequest, reply: FastifyReply) {
   const currentUser = request.user;
@@ -37,6 +43,9 @@ export async function logoutHandler(request: FastifyRequest, reply: FastifyReply
   }
 
   try {
+    // Reject this exact token even if Firebase's second-precision
+    // tokensValidAfterTime puts it in the same second as the revocation.
+    markTokenRevoked(currentBearerToken(request));
     const data = await authService.logout(currentUser);
     return reply.send({ success: true, data });
   } catch (err: any) {
@@ -90,6 +99,9 @@ export async function changePasswordHandler(request: FastifyRequest, reply: Fast
 
   try {
     const data = await authService.changePassword(currentUser, body.newPassword, body.currentPassword);
+    // A password change revokes every session; also reject the caller's own
+    // token immediately (see the second-precision note in logoutHandler).
+    markTokenRevoked(currentBearerToken(request));
     return reply.send({
       success: true,
       data,

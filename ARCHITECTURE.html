@@ -25,32 +25,41 @@
 <body>
 
 <h1>KIVQUO School ERP — Complete Architecture</h1>
-<p class="subtitle">Auto-generated from the full codebase — 16 diagrams, 95 API endpoints, 16 DB tables, 10 user roles · updated for P0 security + finance wiring</p>
+<p class="subtitle">Auto-generated from the full codebase — 20 diagrams · ~290 API endpoints · 68 DB tables · 18 user roles · 464 server tests · 21 route files</p>
 
 <div class="stats">
-  <div class="stat"><div class="num">95</div><div class="label">API Endpoints</div></div>
-  <div class="stat"><div class="num">16</div><div class="label">DB Tables</div></div>
-  <div class="stat"><div class="num">10</div><div class="label">User Roles</div></div>
-  <div class="stat"><div class="num">47</div><div class="label">Server Tests</div></div>
-  <div class="stat"><div class="num">76+</div><div class="label">Frontend Components</div></div>
-  <div class="stat"><div class="num">30</div><div class="label">Route Files</div></div>
+  <div class="stat"><div class="num">~290</div><div class="label">API Endpoints</div></div>
+  <div class="stat"><div class="num">68</div><div class="label">DB Tables</div></div>
+  <div class="stat"><div class="num">18</div><div class="label">User Roles</div></div>
+  <div class="stat"><div class="num">464</div><div class="label">Server Tests</div></div>
+  <div class="stat"><div class="num">263</div><div class="label">Feature Files</div></div>
+  <div class="stat"><div class="num">21</div><div class="label">Route Files</div></div>
 </div>
 
 <div class="nav">
   <a href="#s1">1. System Architecture</a>
-  <a href="#s2">2. Database ERD</a>
-  <a href="#s3">3. Auth Flow</a>
-  <a href="#s4">4. RBAC</a>
-  <a href="#s5">5. API Routes</a>
-  <a href="#s6">6. Attendance Flow</a>
-  <a href="#s7">7. Marks & Exam Flow</a>
-  <a href="#s8">8. Homework Flow</a>
-  <a href="#s9">9. Timetable Flow</a>
-  <a href="#s10">10. Frontend Components</a>
-  <a href="#s11">11. Data Flow by Role</a>
-  <a href="#s12">12. Tech Stack</a>
-  <a href="#s13">13. Finance Flow</a>
-  <a href="#s14">14. P0 Security & Data Integrity</a>
+  <a href="#s2">2. Database Clusters</a>
+  <a href="#s3">3. Core ERD</a>
+  <a href="#s4">4. Auth Flow</a>
+  <a href="#s5">5. RBAC</a>
+  <a href="#s6">6. API Routes</a>
+  <a href="#s7">7. Attendance</a>
+  <a href="#s8">8. Marks &amp; Exam</a>
+  <a href="#s9">9. Homework</a>
+  <a href="#s10">10. Timetable</a>
+  <a href="#s11">11. Finance</a>
+  <a href="#s12">12. Library</a>
+  <a href="#s13">13. Transport</a>
+  <a href="#s14">14. Admissions</a>
+  <a href="#s15">15. Notifications</a>
+  <a href="#s16">16. Frontend</a>
+  <a href="#s17">17. Data Flow by Role</a>
+  <a href="#s18">18. Tech Stack</a>
+  <a href="#s19">19. Design System</a>
+  <a href="#s20">20. Security</a>
+  <a href="#s21">21. File Counts</a>
+  <a href="#s22">22. Integrations</a>
+  <a href="#s23">23. Runtime Notes</a>
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
@@ -58,57 +67,56 @@
 <div class="diagram-container">
 <pre class="mermaid">
 graph TB
-    subgraph Client["📱 Mobile App — React Native / Expo"]
+    subgraph Client["📱 Mobile App — React Native 0.88 / Expo SDK 58"]
         direction TB
-        APP["Expo Router v6"]
-        STATE["Zustand Stores\nuseUserStore, useConfigStore"]
-        API["API Client Layer\napi/*.ts — 50+ functions"]
+        APP["Expo Router v6\n13 role route groups"]
+        STATE["Zustand Stores\nuseUserStore · useConfigStore"]
+        RQ["TanStack React Query\nserver cache"]
+        API["API Client Layer\napi/*.ts — 280+ functions"]
         FIREBASE_SDK["Firebase Auth SDK\nExpo"]
     end
 
-    subgraph Roles["👥 Role-Based Screens"]
-        DEV["Developer Panel"]
-        ADMIN["Admin Dashboard"]
-        TEACHER["Teacher Home"]
-        STUDENT["Student Home"]
-        PARENT["Parent Dashboard"]
-        PRINCIPAL["Principal Panel"]
-        HOD["HOD Panel"]
-        LIBRARIAN["Librarian Panel"]
-        DRIVER["Driver Panel"]
-        ACCOUNTANT["Accountant Panel"]
+    subgraph Roles["👥 Role-Based Screens (18 roles)"]
+        DEV["Developer"]
+        ADMIN["Admin · Principal · HOD"]
+        STAFF["Teacher · Librarian\nAccountant · Counselor"]
+        STUDENT["Student · Parent"]
+        OTHER["Driver · Placement Officer\nAdmission Officer"]
     end
 
-    subgraph Server["⚙️ Backend — Fastify + Node.js"]
+    subgraph Server["⚙️ Backend — Fastify 5 + Node.js"]
         direction TB
-        ENTRY["index.ts\nPort 5000\nCORS + Rate Limit"]
-        AUTH_MW["Auth Middleware\nFirebase Verify\n+ 60s cache · DB fail → 503"]
-        ROUTES["Route Modules\n/api/v1/*"]
-        CTRL["Controllers\n6 files — 86 handlers"]
-        SVC["Services\n+ withTransaction()"]
-        REPO["Repositories\nNo silent memory fallback"]
-        ZOD["Zod Schemas\nadmin.schema.ts (fees/payments)"]
+        ENTRY["index.ts\nPort 5000 · Helmet · CORS · Rate Limit\nprofiler · schedulers · keepAlive"]
+        AUTH_MW["Auth Middleware (shared)\nFirebase Verify · 60s cache · revocation\nDB fail → 503 fail closed"]
+        ROUTES["21 Route Modules\n/api/v1/*"]
+        CTRL["17 Controllers"]
+        ZOD["Zod Schemas\nper-module"]
+        SVC["20 Services\nwithTransaction()"]
+        REPO["11 Repositories\nNo silent memory fallback"]
+        JOBS["Background Jobs\nnotification queue · announcement\npayroll · payment sweep"]
     end
 
     subgraph DB["🗄️ Database"]
-        PG[("PostgreSQL\nschoolerp")]
-        DRIZZLE["Drizzle ORM\nschema.ts — 16 tables\nTx: createStudent · promote\ngraduate · bulkFeed · markAttendance · createExam"]
+        PG[("PostgreSQL (Neon)\n68 tables")]
+        DRIZZLE["Drizzle ORM\nschema.ts\n0000_full_schema.sql"]
     end
 
-    subgraph Firebase["☁️ Firebase Cloud"]
-        FAUTH["Firebase Auth\nUser Management"]
-        FSTORE["Firebase Storage\nProfile Pics + Docs"]
-        FADMIN["Firebase Admin SDK\nServer-Side"]
+    subgraph External["☁️ External Services"]
+        FAUTH["Firebase Auth\nIdentity"]
+        FSTORE["Firebase Storage\nDocs · Photos"]
+        RAZOR["Razorpay\nFee Payments"]
+        SES["AWS SES v2\nEmail + SNS webhook"]
     end
 
     APP --> API
     APP --> FIREBASE_SDK
     APP --> STATE
+    APP --> RQ
     Roles --> APP
     API -->|HTTP REST| ENTRY
     FIREBASE_SDK -->|ID Token| FAUTH
     ENTRY --> AUTH_MW
-    AUTH_MW -->|verifyIdToken| FADMIN
+    AUTH_MW -->|verifyIdTokenWithCachedRevocation| FAUTH
     ENTRY --> ROUTES
     ROUTES --> CTRL
     CTRL --> ZOD
@@ -116,65 +124,186 @@ graph TB
     SVC --> REPO
     REPO --> DRIZZLE
     DRIZZLE --> PG
-    FAUTH -.->|Admin SDK| FADMIN
+    SVC -->|HMAC-signed| RAZOR
+    SVC -->|SendEmail| SES
+    CTRL --> FSTORE
+    JOBS --> PG
 
     style Client fill:#1a1b26,stroke:#7aa2f7,color:#c0caf5
     style Roles fill:#1a1b26,stroke:#9ece6a,color:#c0caf5
     style Server fill:#1a1b26,stroke:#ff9e64,color:#c0caf5
     style DB fill:#1a1b26,stroke:#7dcfff,color:#c0caf5
-    style Firebase fill:#1a1b26,stroke:#bb9af7,color:#c0caf5
+    style External fill:#1a1b26,stroke:#bb9af7,color:#c0caf5
 </pre>
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s2">2. Database Schema (Entity-Relationship)</h2>
+<h2 id="s2">2. Database Schema (Domain Cluster Map — 68 tables)</h2>
+<div class="diagram-container">
+<pre class="mermaid">
+graph TB
+    subgraph Core["Core / Tenancy"]
+        institutions
+        users
+        parent_links
+        audit_events
+        academic_sessions
+    end
+
+    subgraph Academics["Academics"]
+        class_sections
+        subjects
+        subject_teachers
+        department_courses
+        periods
+        timetables
+        timetable_slots
+        student_classes
+    end
+
+    subgraph Attendance["Attendance & Exams"]
+        attendance_records
+        attendance_entries
+        exams
+        exam_subjects
+        exam_eligibility
+        marks
+        homework
+        student_documents
+    end
+
+    subgraph Finance["Finance & Payments"]
+        fee_structures
+        fee_payments
+        expense_records
+        payment_orders
+        payment_transactions
+        payment_receipt_sequences
+        institution_payment_config
+        payroll_schedules
+    end
+
+    subgraph Library["Library"]
+        library_books
+        library_book_copies
+        library_categories
+        library_authors
+        library_loans
+        library_fines
+        library_reservations
+        library_question_papers
+        library_settings
+        library_payment_transactions
+    end
+
+    subgraph Transport["Transport"]
+        bus_vehicles
+        bus_routes
+        bus_stops
+        bus_trips
+        bus_locations
+        student_transport
+    end
+
+    subgraph AdmissionsD["Admissions (Public + Officer)"]
+        admissions
+        admission_applications
+        admission_courses
+        admission_form_configs
+    end
+
+    subgraph PlacementD["Placement & Counseling"]
+        placement_drives
+        placement_members
+        placement_announcements
+        drive_applications
+        student_placement_profiles
+        counseling_records
+    end
+
+    subgraph Messaging["Announcements & Notifications"]
+        announcements
+        announcement_reads
+        announcement_targets
+        school_notices
+        notifications
+        notification_preferences
+        notification_templates
+        notification_campaigns
+        notification_audit_log
+        institution_email_config
+        email_suppressions
+        email_verification_tokens
+        push_tokens
+    end
+
+    institutions ==> users
+    users ==> student_classes
+    users ==> subject_teachers
+    users ==> parent_links
+    class_sections ==> timetables
+    timetables ==> timetable_slots
+    timetable_slots ==> attendance_records
+    attendance_records ==> attendance_entries
+    exams ==> exam_subjects
+    exams ==> marks
+    fee_structures ==> fee_payments
+    payment_orders ==> payment_transactions
+    library_books ==> library_book_copies
+    library_loans ==> library_fines
+    bus_routes ==> bus_stops
+    bus_routes ==> bus_trips
+    bus_trips ==> bus_locations
+    placement_drives ==> drive_applications
+    notifications ==> notification_audit_log
+
+    style Core fill:#1a1b26,stroke:#7aa2f7,color:#c0caf5
+    style Academics fill:#1a1b26,stroke:#9ece6a,color:#c0caf5
+    style Attendance fill:#1a1b26,stroke:#bb9af7,color:#c0caf5
+    style Finance fill:#1a1b26,stroke:#F4C430,color:#c0caf5
+    style Library fill:#1a1b26,stroke:#73daca,color:#c0caf5
+    style Transport fill:#1a1b26,stroke:#e0af68,color:#c0caf5
+    style AdmissionsD fill:#1a1b26,stroke:#ff9e64,color:#c0caf5
+    style PlacementD fill:#1a1b26,stroke:#f7768e,color:#c0caf5
+    style Messaging fill:#1a1b26,stroke:#7dcfff,color:#c0caf5
+</pre>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<h2 id="s3">3. Core Academics ERD (Key Relationships)</h2>
 <div class="diagram-container">
 <pre class="mermaid">
 erDiagram
     institutions ||--o{ users : "has"
     institutions ||--o{ class_sections : "has"
     institutions ||--o{ subjects : "has"
-    institutions ||--o{ periods : "has"
-    institutions ||--o{ exams : "has"
-    institutions ||--o{ homework : "has"
-    institutions ||--o{ fee_structures : "has"
-    institutions ||--o{ fee_payments : "has"
+    institutions ||--o{ academic_sessions : "has"
 
     users ||--o{ student_classes : "enrolled in"
     users ||--o{ subject_teachers : "teaches"
     users ||--o{ timetables : "creates"
-    users ||--o{ timetable_slots : "assigned"
     users ||--o{ attendance_records : "takes"
     users ||--o{ marks : "receives"
+    users ||--o{ parent_links : "child of"
     users ||--o{ student_documents : "has"
-    users ||--o{ homework : "creates"
-    users ||--o{ fee_payments : "pays"
 
     class_sections ||--o{ student_classes : "contains"
     class_sections ||--o{ subject_teachers : "has"
     class_sections ||--o{ timetables : "has"
-    class_sections ||--o{ timetable_slots : "has"
-    class_sections ||--o{ homework : "has"
 
     subjects ||--o{ subject_teachers : "taught by"
-    subjects ||--o{ timetable_slots : "in slot"
-    subjects ||--o{ exam_subjects : "examined"
+    subjects ||--o{ exam_subjects : "examined in"
     subjects ||--o{ marks : "for subject"
-    subjects ||--o{ homework : "assigned for"
-
-    periods ||--o{ timetable_slots : "during"
 
     timetables ||--o{ timetable_slots : "contains"
-
     timetable_slots ||--o{ attendance_records : "has"
-
     attendance_records ||--o{ attendance_entries : "contains"
 
     exams ||--o{ exam_subjects : "contains"
-    exams ||--o{ marks : "has"
     exam_subjects ||--o{ marks : "for subject"
 
     fee_structures ||--o{ fee_payments : "collected as"
+    payment_orders ||--o{ payment_transactions : "settled by"
 
     institutions {
         text id PK
@@ -192,7 +321,7 @@ erDiagram
         text firebase_uid UK
         varchar email UK
         text full_name
-        varchar role "student|teacher|admin|parent|dev|..."
+        varchar role "18 roles incl. dev"
         varchar institution_code FK
         varchar roll_no_usn
         boolean must_change_password
@@ -200,13 +329,19 @@ erDiagram
         jsonb permissions
     }
 
-    class_sections {
+    parent_links {
         text id PK
         varchar institution_code FK
-        varchar name
-        varchar department
-        varchar academic_year
-        text class_teacher_id
+        text parent_id FK
+        text student_id FK
+        varchar linked_student_usn
+    }
+
+    academic_sessions {
+        text id PK
+        varchar institution_code FK
+        varchar label
+        boolean is_current
     }
 
     subjects {
@@ -216,141 +351,18 @@ erDiagram
         varchar code
     }
 
-    subject_teachers {
-        text id PK
-        text class_section_id FK
-        text subject_id FK
-        text teacher_id FK
-    }
-
-    periods {
-        text id PK
-        varchar label
-        varchar start_time
-        varchar end_time
-        integer sort_order
-    }
-
     timetables {
         text id PK
         text class_section_id FK
-        integer version
-        date effective_from
-        text created_by
-    }
-
-    timetable_slots {
-        text id PK
-        text timetable_id FK
-        text subject_id FK
-        text teacher_id FK
-        text period_id FK
-        integer day_of_week
-        varchar room
-    }
-
-    attendance_records {
-        text id PK
-        text timetable_slot_id FK
-        date date
-        text taken_by_teacher_id FK
-        varchar status
-    }
-
-    attendance_entries {
-        text id PK
-        text attendance_record_id FK
-        text student_id FK
-        varchar attendance_status
-    }
-
-    student_classes {
-        text id PK
-        text student_id FK
-        text class_section_id FK
-        varchar roll_no
         varchar academic_year
-        boolean is_active
-    }
-
-    exams {
-        text id PK
-        varchar name
-        varchar status "draft|published|locked"
-        text created_by FK
-    }
-
-    exam_subjects {
-        text id PK
-        text exam_id FK
-        text subject_id FK
-        integer max_marks
-        integer pass_marks
-    }
-
-    marks {
-        text id PK
-        text exam_subject_id FK
-        text student_id FK
-        numeric marks_obtained
-        varchar grade
-        text entered_by FK
-    }
-
-    student_documents {
-        text id PK
-        text student_id FK
-        varchar document_type
-        text file_name
-        text file_url
-    }
-
-    homework {
-        text id PK
-        varchar institution_code FK
-        text class_section_id FK
-        text subject_id FK
-        text teacher_id FK
-        varchar title
-        text description
-        date due_date
-        varchar priority
-        varchar status
-        varchar assigned_to
-    }
-
-    fee_structures {
-        text id PK
-        varchar institution_code FK
-        text class_section_id "null = all classes"
-        varchar title
-        varchar category "student_fee|bus_fee|hostel_fee"
-        numeric amount
         varchar term
-        varchar academic_year
-        date due_date
-        varchar status "active|inactive"
-        text created_by FK
-    }
-
-    fee_payments {
-        text id PK
-        varchar institution_code FK
-        text fee_structure_id FK
-        text student_id FK
-        numeric amount
-        varchar payment_method "upi|cash|card|bank_transfer|cheque"
-        date payment_date
-        varchar status "pending|paid|overdue"
-        varchar receipt_no UK
-        text notes
-        text created_by FK
+        integer version
     }
 </pre>
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s3">3. Authentication & Authorization Flow</h2>
+<h2 id="s4">4. Authentication &amp; Authorization Flow</h2>
 <div class="diagram-container">
 <pre class="mermaid">
 sequenceDiagram
@@ -358,7 +370,7 @@ sequenceDiagram
     participant FA as 🔐 Firebase Auth
     participant API as ⚙️ Fastify API
     participant MW as 🛡️ Auth Middleware
-    participant Cache as 💾 Auth Cache (60s TTL)
+    participant VTC as 🧾 verifiedTokenCache
     participant DB as 🗄️ PostgreSQL
 
     U->>FA: Login (email + password)
@@ -366,17 +378,18 @@ sequenceDiagram
 
     U->>API: POST /auth/login-sync
     API->>MW: authenticate()
+    MW->>FA: verifyIdToken(token)
 
-    alt Cache Hit
-        MW->>Cache: get(firebaseUid)
-        Cache-->>MW: {role, institutionCode}
-    else Cache Miss
-        MW->>FA: admin.auth().verifyIdToken(token)
+    alt Token revoked (logout / password change)
+        FA-->>MW: tokensValidAfterTime > token.iat
+        MW->>VTC: markTokenRevoked(token)
+        MW-->>U: 401 INVALID_TOKEN
+    else Valid token
         FA-->>MW: {uid, email}
         MW->>DB: dbFindByUid(firebaseUid)
         alt DB OK
             DB-->>MW: {id, role, institutionCode}
-            MW->>Cache: set(firebaseUid, role, institutionCode)
+            MW->>MW: cache 60s (authCache)
         else DB failure
             MW-->>U: 503 SERVICE_UNAVAILABLE (fail closed)
         end
@@ -384,53 +397,68 @@ sequenceDiagram
 
     MW-->>API: request.user = {uid, email, role, institutionCode}
     Note over API: extractInstCode(session only)\nempty → 403 NO_INSTITUTION\nnever trust body/query tenant
-    API->>DB: Enrich with institution data
+    API->>DB: Enrich with institution + parent-child links
     DB-->>API: Full user profile
     API-->>U: 200 OK + user profile
 
-    Note over U,DB: Subsequent requests use cached auth (60s)
+    Note over U,DB: Subsequent requests reuse cached auth (60s TTL)
     U->>API: GET /admin/students
     API->>MW: authenticate() → cache hit
     MW-->>API: request.user
     API->>MW: requireAdmin()
     MW-->>API: role === admin ✓
-    API->>DB: Query students
+    API->>DB: Query students (tenant-scoped)
     DB-->>API: Student list
     API-->>U: 200 OK + students
 </pre>
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s4">4. Role-Based Access Control (RBAC)</h2>
+<h2 id="s5">5. Role-Based Access Control (RBAC)</h2>
 <div class="diagram-container">
 <pre class="mermaid">
 graph TB
-    subgraph Guards["🛡️ Middleware Guards"]
+    subgraph Guards["🛡️ Middleware Guards (10)"]
         G1["authenticate\nAny valid token"]
         G2["requireDeveloper\ndev only"]
         G3["requireAdmin\nadmin only"]
-        G4["requireTeacherOrAdmin\nadmin | teacher | hod"]
-        G5["requireStaff\nadmin | hod | principal | teacher"]
-        G6["requireRole...\nCustom list"]
-        G7["requireFinance\nadmin | accountant\nfee + payment CRUD"]
+        G4["requireAdminOrPrincipal\nadmin | principal"]
+        G5["requireHODOrAdmin\nadmin | principal | hod | counselor"]
+        G6["requireCounselorOrAdmin\nadmin | principal | counselor"]
+        G7["requireTeacherOrAdmin\nadmin | teacher | hod"]
+        G8["requireStudentDirectoryReader\nstaff reading student directory"]
+        G9["requireStaff\nadmin | hod | principal | teacher"]
+        G10["requireLibraryStaff\nlibrarian | admin"]
+        G11["requireRole(...roles)\nCustom list, e.g. parent|student"]
     end
 
     subgraph Access["📡 API Access"]
-        A1["DEV: /developer/*\nManage institutions + admins"]
-        A2["ADM: /admin/*\nFull CRUD on everything"]
-        A3["TCH: /attendance/*, /marks/*, /timetable/*\nMark attendance + enter marks"]
-        A4["STD: /attendance/history/student, /marks/me,\n/my/documents, /fees/student\nView own data + fee statement"]
-        A5["PAR: /attendance/history/parent, /marks/parent,\n/timetable/parent, /fees/parent\nView child data + child fee statement"]
-        A6["ACC: /fees, /fee-payments\nList + collect + update fees\n(tenant-scoped, createdBy=session uid)"]
+        A1["DEV: /developer/*"]
+        A2["ADM: /admin/* full CRUD"]
+        A3["PRN: /principal-notices · /admin/hod · counseling"]
+        A4["HOD: /admin/hod/* dept scope"]
+        A5["TCH: /attendance · /marks · /timetable · /homework"]
+        A6["STD: /marks/me · /attendance/history/student\n/fees/student · /library/me"]
+        A7["PAR: /marks/parent · /attendance/history/parent\n/fees/parent · /payments/order"]
+        A8["LIB: /library/* staff · catalog open to all"]
+        A9["ACC: /fees · /fee-payments · /payments/orders"]
+        A10["DRV: /transport/driver/*"]
+        A11["PLACE: /placement/*"]
+        A12["ADMO: /admission/*"]
     end
 
     G1 --> G2 --> A1
     G1 --> G3 --> A2
     G1 --> G4 --> A3
-    G1 --> G5 --> A3
-    G1 --> G6 --> A4
-    G1 --> G6 --> A5
-    G1 --> G7 --> A6
+    G1 --> G5 --> A4
+    G1 --> G7 --> A5
+    G1 --> G11 --> A6
+    G1 --> G11 --> A7
+    G1 --> G10 --> A8
+    G1 --> G11 --> A9
+    G1 --> G11 --> A10
+    G1 --> G11 --> A11
+    G1 --> G3 --> A12
 
     style Guards fill:#1a1b26,stroke:#ff9e64,color:#c0caf5
     style Access fill:#1a1b26,stroke:#9ece6a,color:#c0caf5
@@ -438,85 +466,90 @@ graph TB
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s5">5. API Route Map (All 95 Endpoints)</h2>
+<h2 id="s6">6. API Route Map (~290 Endpoints)</h2>
 <div class="diagram-container">
 <pre class="mermaid">
-graph LR
-    subgraph Auth["/auth — 3 endpoints"]
+graph TB
+    subgraph Auth["/auth — 8"]
         direction TB
-        A1["POST /login-sync"]
-        A2["POST /logout"]
-        A3["POST /change-password"]
+        A1["POST /login-sync · /logout · /change-password"]
+        A2["POST /forgot-password · /reset-password"]
+        A3["POST /verify-email/verify · /resend\nGET /verify-email/status"]
     end
 
-    subgraph Users["/users — 2 endpoints"]
+    subgraph Users["/users — 4"]
         direction TB
-        U1["GET /me"]
-        U2["POST /complete-profile"]
+        U1["GET /me · PATCH /me"]
+        U2["POST /complete-profile · GET /profile-fields"]
     end
 
-    subgraph Admin["/admin — 25 endpoints"]
+    subgraph Admin["/admin — admin + academics — 102"]
         direction TB
-        AD1["GET/PUT /institution-config"]
-        AD2["GET /dashboard-stats"]
-        AD3["GET/POST/PUT/DELETE /students"]
-        AD4["POST /students/promote"]
-        AD5["POST /students/graduate"]
-        AD6["GET /students/alumni"]
-        AD7["GET/POST/DELETE /students/:id/documents"]
-        AD8["GET/POST/DELETE /my/documents"]
-        AD9["GET/POST/PUT/DELETE /teachers"]
-        AD10["GET/POST /users"]
+        AD1["Users · students · teachers · bulk-create · reset-password"]
+        AD2["Fees · fee-payments · expenses · fees/parent · fees/student"]
+        AD3["class-sections · subjects · subject-teachers · periods · sessions"]
+        AD4["timetable (build/class/teacher/me/parent/versions)"]
+        AD5["attendance (roster/mark/slot/history/stats/class/export/report)"]
+        AD6["exams · marks · homework · single-feed · bulk-feed"]
     end
 
-    subgraph Finance["/admin — Fees (10) · requireFinance | parent | student"]
+    subgraph Dev["/developer — 15"]
         direction TB
-        F1["GET/POST/PUT/DELETE /fees\nrequireFinance = admin|accountant"]
-        F2["GET/POST/PUT/DELETE /fee-payments\nrequireFinance + tenant-scoped"]
-        F3["GET /fees/parent\nrequireRole(parent)\nchild from session scope"]
-        F4["GET /fees/student\nrequireRole(student)\nself from session uid"]
-        F5["Zod: CreateFee · UpdateFee\nCreateFeePayment · UpdateFeePayment"]
+        D1["institutions CRUD · import · export · :id/stats"]
+        D2["stats · audit · admins CRUD · reset-password"]
     end
 
-    subgraph Academics["/admin — 37 endpoints"]
+    subgraph Library["/library — 42"]
         direction TB
-        AC1["CRUD /class-sections"]
-        AC2["CRUD /subjects"]
-        AC3["CRUD /subject-teachers"]
-        AC4["GET/POST /periods"]
-        AC5["PUT /config/terms + holidays"]
-        AC6["POST /timetable"]
-        AC7["GET /timetable/class|teacher|me|parent"]
-        AC8["GET /attendance/roster|slot|history|stats|class|export|report"]
-        AC9["POST /attendance/mark"]
-        AC10["GET/POST /exams"]
-        AC11["GET/POST /marks"]
+        L1["books · categories · authors · copies"]
+        L2["loans (issue/return/renew) · fines (pay/waive/damage)"]
+        L3["pyqs · settings · members · dashboard · reports · me"]
     end
 
-    subgraph Institutions["/institutions — 5 endpoints"]
+    subgraph Payments["/payments — 8"]
         direction TB
-        I1["CRUD /institutions"]
+        P1["POST /order · GET /:orderId · /:orderId/cancel"]
+        P2["GET /orders · /:orderId/refund (admin)"]
+        P3["GET/PUT /config · POST /webhook/:institutionCode"]
     end
 
-    subgraph Developer["/developer — 9 endpoints"]
+    subgraph Transport["/transport — 18"]
         direction TB
-        D1["CRUD /institutions"]
-        D2["GET /stats"]
-        D3["CRUD /admins"]
+        T1["driver: assignment · trips start/location/end"]
+        T2["rider: /my-bus · /stream (SSE)"]
+        T3["admin: overview · routes · stops · vehicles · assignments"]
+    end
+
+    subgraph Messaging["messaging — notifications 17 · announcements 15 · notices 4 · email 3"]
+        direction TB
+        M1["notifications feed · read · preferences · tokens · campaigns · templates"]
+        M2["announcements feed · upcoming · publish · cancel · read"]
+        M3["principal-notices CRUD · school notices"]
+        M4["email config · SNS webhook"]
+    end
+
+    subgraph Other["Other Modules"]
+        direction TB
+        O1["/admission 16 · /admissions 5 — public directory + officer"]
+        O2["/placement 16 — drives · members · applications · results"]
+        O3["/payroll 8 — staff · schedules · pay · bonus · generate-due"]
+        O4["/admin/hod 13 · /admin/counseling 3"]
     end
 
     style Auth fill:#1a1b26,stroke:#7aa2f7,color:#c0caf5
     style Users fill:#1a1b26,stroke:#73daca,color:#c0caf5
     style Admin fill:#1a1b26,stroke:#ff9e64,color:#c0caf5
-    style Finance fill:#1a1b26,stroke:#F4C430,color:#c0caf5
-    style Academics fill:#1a1b26,stroke:#bb9af7,color:#c0caf5
-    style Institutions fill:#1a1b26,stroke:#9ece6a,color:#c0caf5
-    style Developer fill:#1a1b26,stroke:#f7768e,color:#c0caf5
+    style Dev fill:#1a1b26,stroke:#f7768e,color:#c0caf5
+    style Library fill:#1a1b26,stroke:#73daca,color:#c0caf5
+    style Payments fill:#1a1b26,stroke:#F4C430,color:#c0caf5
+    style Transport fill:#1a1b26,stroke:#e0af68,color:#c0caf5
+    style Messaging fill:#1a1b26,stroke:#7dcfff,color:#c0caf5
+    style Other fill:#1a1b26,stroke:#9ece6a,color:#c0caf5
 </pre>
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s6">6. Attendance Flow (End-to-End)</h2>
+<h2 id="s7">7. Attendance Flow (End-to-End)</h2>
 <div class="diagram-container">
 <pre class="mermaid">
 sequenceDiagram
@@ -529,52 +562,46 @@ sequenceDiagram
 
     rect rgb(30, 40, 60)
     Note over ADM,DB: 📋 SETUP PHASE (Admin)
-    ADM->>API: POST /class-sections (10-A)
-    ADM->>API: POST /subjects (Math, Science, English)
-    ADM->>API: POST /subject-teachers (assign teacher)
-    ADM->>API: POST /periods (09:00-09:45, 09:45-10:30...)
-    ADM->>API: POST /timetable (weekly slots)
-    ADM->>API: POST /students + /students/promote
+    ADM->>API: POST /admin/academic-sessions (+ set-current)
+    ADM->>API: POST /admin/class-sections
+    ADM->>API: POST /admin/subjects → /admin/subject-teachers
+    ADM->>API: POST /admin/periods → POST /admin/timetable
+    ADM->>API: POST /admin/students → /admin/students/promote
     end
 
     rect rgb(30, 50, 30)
     Note over TCH,DB: ✅ DAILY ATTENDANCE (Teacher)
-    TCH->>API: GET /timetable/me?date=today
+    TCH->>API: GET /admin/timetable/me?date=today
     API-->>TCH: Today's slots
-    TCH->>API: GET /attendance/roster?slotId=ts_xxx
-    API->>DB: Query enrolled students
+    TCH->>API: GET /admin/attendance/roster?timetableSlotId=ts_xxx
+    API->>DB: student_classes WHERE class_section_id = ?
     DB-->>TCH: Student roster
-    loop Each student
-        TCH->>API: Toggle present/absent/late/excused
-    end
-    TCH->>API: POST /attendance/mark {entries: [...]}
-    API->>DB: INSERT attendance_records + entries
+    TCH->>API: POST /admin/attendance/mark {entries:[...]}
+    API->>DB: withTransaction → records + entries
     API-->>TCH: Saved ✓
     end
 
     rect rgb(50, 30, 30)
     Note over STD,PAR: 📊 VIEW ATTENDANCE
-    STD->>API: GET /attendance/history/student
+    STD->>API: GET /admin/attendance/history/student
     API-->>STD: [{date, subject, status}]
-    PAR->>API: GET /attendance/history/parent
-    API->>DB: Resolve linked child
+    PAR->>API: GET /admin/attendance/history/parent
+    API->>DB: Resolve linked child from session
     API-->>PAR: Child's attendance
     end
 
     rect rgb(50, 50, 20)
     Note over TCH,DB: 📈 REPORTS & EXPORT
-    TCH->>API: GET /attendance/report?classId=cs_xxx
-    API->>DB: getClassAttendanceReport()
-    DB-->>TCH: {summary, subjects, dailyTrend, lowAttendance, topPerformers}
-    TCH->>API: GET /attendance/export?classId=cs_xxx
-    API->>DB: exportClassAttendanceCsv()
-    DB-->>TCH: CSV file download
+    TCH->>API: GET /admin/attendance/report?classSectionId=cs_xxx
+    API-->>TCH: {summary, subjects, dailyTrend, lowAttendance}
+    TCH->>API: GET /admin/attendance/export?classSectionId=cs_xxx
+    API-->>TCH: CSV download
     end
 </pre>
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s7">7. Marks & Exam Flow</h2>
+<h2 id="s8">8. Marks &amp; Exam Flow</h2>
 <div class="diagram-container">
 <pre class="mermaid">
 sequenceDiagram
@@ -587,47 +614,40 @@ sequenceDiagram
 
     rect rgb(30, 40, 60)
     Note over ADM,DB: 📝 EXAM SETUP (Admin)
-    ADM->>API: POST /exams {name: "Midterm", subjects: [{subjectId, maxMarks: 100, passMarks: 35}]}
-    API->>DB: INSERT exams + exam_subjects
+    ADM->>API: POST /admin/exams {subjects:[{maxMarks, passMarks}]}
+    API->>DB: withTransaction → exams + exam_subjects
     API-->>ADM: Exam created (status: draft)
-    ADM->>API: PUT /exams/:id {status: "published"}
-    API->>DB: UPDATE status → published
+    ADM->>API: PUT /admin/exams/:id {status:"published"}
     end
 
     rect rgb(30, 50, 30)
     Note over TCH,DB: ✏️ MARKS ENTRY (Teacher)
-    TCH->>API: GET /exams?status=published
-    API-->>TCH: Published exams
-    TCH->>API: GET /marks?examSubjectId=es_xxx&classId=cs_xxx
-    API->>DB: Query marks for exam-subject-class
-    DB-->>TCH: [{studentId, name, marks, grade}]
-    loop Each student
-        TCH->>API: Enter marks (0-100)
-    end
-    TCH->>API: POST /marks {entries: [{studentId, marksObtained, grade}]}
+    TCH->>API: GET /admin/marks?examSubjectId=es_xxx&classSectionId=cs_xxx
+    API-->>TCH: Current marks
+    TCH->>API: POST /admin/marks {entries:[...]}
     API->>DB: UPSERT marks
     API-->>TCH: Saved ✓
     end
 
     rect rgb(50, 30, 30)
     Note over STD,PAR: 📊 VIEW MARKS
-    STD->>API: GET /marks/me
-    API-->>STD: [{exam, subject, marks, grade, maxMarks}]
-    PAR->>API: GET /marks/parent
+    STD->>API: GET /admin/marks/me
+    API-->>STD: [{exam, subject, marks, grade, pass/fail}]
+    PAR->>API: GET /admin/marks/parent
     API->>DB: Resolve linked child
     API-->>PAR: Child's marks
     end
 
     rect rgb(50, 50, 20)
     Note over ADM,DB: 🔒 LOCK EXAM (Finalize)
-    ADM->>API: PUT /exams/:id {status: "locked"}
+    ADM->>API: PUT /admin/exams/:id {status:"locked"}
     API->>DB: No more edits allowed
     end
 </pre>
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s8">8. Homework Flow</h2>
+<h2 id="s9">9. Homework Flow</h2>
 <div class="diagram-container">
 <pre class="mermaid">
 sequenceDiagram
@@ -639,43 +659,35 @@ sequenceDiagram
 
     rect rgb(30, 40, 60)
     Note over TCH,DB: 📝 CREATE HOMEWORK (Teacher)
-    TCH->>API: POST /homework<br/>{classSectionId, subjectId, title, description, dueDate, priority}
+    TCH->>API: POST /admin/homework {classSectionId, subjectId, title, dueDate, priority}
     API->>DB: INSERT homework
     API-->>TCH: 201 Created
     end
 
     rect rgb(30, 50, 30)
     Note over STD: 📋 VIEW HOMEWORK (Student)
-    STD->>API: GET /homework?classSectionId=cs_xxx
-    API->>DB: Query homework WHERE class_section_id = ? AND status = 'active'
-    DB-->>API: [{id, title, subject, dueDate, priority, status}]
-    API-->>STD: Homework list
+    STD->>API: GET /admin/homework/mine
+    API-->>STD: [{title, subject, dueDate, priority, status}]
     end
 
     rect rgb(50, 30, 30)
     Note over PAR: 👨‍👩‍👦 VIEW CHILD'S HOMEWORK (Parent)
-    PAR->>API: GET /homework/parent
-    API->>DB: Resolve linkedStudentUSN → classSectionId
-    API->>DB: Query homework for child's class
-    DB-->>API: [{id, title, subject, dueDate, priority}]
+    PAR->>API: GET /admin/homework/parent
+    API->>DB: Resolve linked child → class → homework
     API-->>PAR: Child's homework
     end
 
     rect rgb(50, 50, 20)
     Note over TCH: ✏️ MANAGE HOMEWORK (Teacher)
-    TCH->>API: PUT /homework/:id<br/>{status: 'completed'}
-    API->>DB: UPDATE homework status
-    API-->>TCH: 200 OK
-
-    TCH->>API: DELETE /homework/:id
-    API->>DB: DELETE homework
+    TCH->>API: PUT /admin/homework/:id {status:'completed'}
+    TCH->>API: DELETE /admin/homework/:id
     API-->>TCH: 200 OK
     end
 </pre>
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s9">9. Timetable Flow</h2>
+<h2 id="s10">10. Timetable &amp; Academic-Session Flow</h2>
 <div class="diagram-container">
 <pre class="mermaid">
 sequenceDiagram
@@ -686,245 +698,412 @@ sequenceDiagram
     participant DB as 🗄️ DB
 
     rect rgb(30, 40, 60)
-    Note over ADM,DB: 🏗️ BUILD TIMETABLE
-    ADM->>API: POST /periods (8 periods, 45min each)
-    ADM->>API: POST /class-sections (10-A, 10-B)
-    ADM->>API: POST /subjects (Math, Science, English, History)
-    ADM->>API: POST /subject-teachers (assign teacher to subject+class)
-    ADM->>API: POST /timetable {slots: [{day:Mon, period:1, subject:Math, teacher:T1, room:101}]}
-    API->>DB: INSERT timetables (version 1)
-    API->>DB: INSERT timetable_slots (40 slots = 8 periods × 5 days)
-    API-->>ADM: Timetable v1 created ✓
+    Note over ADM,DB: 🏗️ SESSION + BUILD
+    ADM->>API: POST /admin/academic-sessions → /:id/set-current
+    ADM->>API: POST /admin/periods · class-sections · subjects · subject-teachers
+    ADM->>API: POST /admin/timetable {classSectionId, term, effectiveFrom, slots}
+    API->>DB: INSERT timetables (version auto-increment) + timetable_slots
+    API-->>ADM: Timetable vN created ✓
     end
 
     rect rgb(30, 50, 30)
     Note over TCH,STD: 👀 VIEW SCHEDULE
-    TCH->>API: GET /timetable/me?date=2026-09-05
-    API->>DB: Find latest version, filter by day
-    DB-->>TCH: [{period: "09:00", subject: "Math", class: "10-A", room: "101"}]
-    STD->>API: GET /timetable/class?classId=cs_xxx&date=today
+    TCH->>API: GET /admin/timetable/me?date=2026-09-05
+    API->>DB: latest version → filter day_of_week
+    DB-->>TCH: [{period, subject, class, room}]
+    STD->>API: GET /admin/timetable/class?classSectionId=cs_xxx
     DB-->>STD: Class schedule for today
     end
 
     rect rgb(50, 50, 20)
     Note over ADM,DB: 🔄 VERSION CONTROL
-    ADM->>API: POST /timetable (new version)
-    API->>DB: INSERT with version = prev + 1
-    Note: Old versions preserved for historical attendance
+    ADM->>API: POST /admin/timetable (new version)
+    API->>DB: version = previous + 1 (old kept)
+    ADM->>API: GET /admin/timetable/class/:id/versions
+    API-->>ADM: Version history
     end
 </pre>
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s10">10. Frontend Component Architecture</h2>
+<h2 id="s11">11. Finance Flow (Fees → Razorpay → Statement)</h2>
+<div class="diagram-container">
+<pre class="mermaid">
+sequenceDiagram
+    participant ACC as 💰 Accountant/Admin
+    participant PAR as 👨‍👩‍👦 Parent/Student
+    participant API as ⚙️ Fastify API
+    participant RAZOR as 🏦 Razorpay
+    participant DB as 🗄️ PostgreSQL
+
+    rect rgb(40, 35, 15)
+    Note over ACC,DB: 📋 FEE SETUP (Accountant / Admin)
+    ACC->>API: POST /admin/fees {title, amount, dueDate, classSectionId?}
+    API->>API: requireRole(admin|accountant) + Zod
+    API->>DB: INSERT fee_structures (institutionCode from session)
+    API-->>ACC: 201 fee created
+    end
+
+    rect rgb(30, 50, 30)
+    Note over PAR,RAZOR: ✅ ONLINE CHECKOUT (Razorpay)
+    PAR->>API: POST /payments/order {feeStructureId}
+    API->>API: requireRole(parent|student)
+    API->>RAZOR: create order (per-tenant keys, encrypted at rest)
+    RAZOR-->>API: order_id
+    API->>DB: INSERT payment_orders
+    API-->>PAR: order details
+    RAZOR-->>API: POST /payments/webhook/:institutionCode (HMAC)
+    API->>DB: verify signature → payment_transactions → mark paid
+    PAR->>API: GET /payments/:orderId (poll status)
+    API-->>PAR: paid
+    end
+
+    rect rgb(30, 40, 60)
+    Note over ACC,DB: 💵 OFFLINE COLLECTION + RECONCILE
+    ACC->>API: POST /admin/fee-payments {feeStructureId, studentId, amount}
+    API->>DB: INSERT fee_payments (createdBy = session uid, receipt_no)
+    ACC->>API: GET /payments/orders
+    ACC->>API: POST /payments/:orderId/refund (admin)
+    end
+
+    rect rgb(50, 30, 30)
+    Note over PAR,STD: 📄 FEE STATEMENT
+    PAR->>API: GET /admin/fees/parent
+    API->>DB: session uid → scope.linkedStudentUSN → child statement
+    API-->>PAR: [{title, amount, status, dueDate, receiptNo}]
+
+    Note over API: 🛡️ extractInstCode = session only\nupdate/delete WHERE institution_code = session
+    end
+</pre>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<h2 id="s12">12. Library Flow</h2>
+<div class="diagram-container">
+<pre class="mermaid">
+sequenceDiagram
+    participant LIB as 📚 Librarian
+    participant STD as 🎓 Student
+    participant API as ⚙️ API
+    participant DB as 🗄️ DB
+
+    rect rgb(30, 40, 60)
+    Note over LIB,STD: 📖 CATALOG (open to any authenticated user)
+    LIB->>API: POST /library/books · categories · authors · copies
+    STD->>API: GET /library/books · /library/books/:id
+    API-->>STD: Catalog
+    end
+
+    rect rgb(30, 50, 30)
+    Note over LIB,DB: 🔄 CIRCULATION
+    LIB->>API: POST /library/loans/issue {copyId, memberId}
+    API->>DB: INSERT library_loans (due date)
+    LIB->>API: POST /library/loans/:id/return
+    API->>DB: close loan → assess fine if overdue/damaged
+    LIB->>API: POST /library/loans/:id/renew
+    end
+
+    rect rgb(50, 30, 30)
+    Note over LIB,DB: 💵 FINES
+    LIB->>API: POST /library/fines/:id/pay · /:id/waive · /fines/damage
+    API->>DB: library_fines + library_payment_transactions
+    end
+
+    rect rgb(50, 50, 20)
+    Note over LIB,STD: 📊 SELF-SERVICE + ADMIN
+    STD->>API: GET /library/me (my loans + fines)
+    LIB->>API: GET /library/dashboard · /library/reports · /library/members
+    LIB->>API: POST /library/pyqs · /pyqs/:id/download
+    end
+</pre>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<h2 id="s13">13. Transport / Bus Tracking Flow</h2>
+<div class="diagram-container">
+<pre class="mermaid">
+sequenceDiagram
+    participant ADM as 👨‍💼 Admin
+    participant DRV as 🚌 Driver
+    participant PAR as 👨‍👩‍👦 Parent/Student
+    participant API as ⚙️ API
+    participant DB as 🗄️ DB
+
+    rect rgb(30, 40, 60)
+    Note over ADM,DB: 🚏 SETUP
+    ADM->>API: POST /transport/admin/vehicles · routes · routes/:id/stops
+    ADM->>API: POST /transport/admin/assignments (student ↔ stop)
+    end
+
+    rect rgb(30, 50, 30)
+    Note over DRV,DB: 📡 TRIP TELEMETRY
+    DRV->>API: GET /transport/driver/assignment
+    DRV->>API: POST /transport/driver/trips/start
+    loop every few seconds
+        DRV->>API: POST /transport/driver/trips/:id/location {lat,lng}
+        API->>DB: INSERT bus_locations
+    end
+    DRV->>API: POST /transport/driver/trips/:id/end
+    end
+
+    rect rgb(50, 30, 30)
+    Note over PAR,DB: 🗺️ LIVE VIEW
+    PAR->>API: GET /transport/my-bus (assignment)
+    PAR->>API: GET /transport/stream (SSE live location)
+    API-->>PAR: live bus position stream
+    end
+</pre>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<h2 id="s14">14. Admissions / Admission Flow</h2>
+<div class="diagram-container">
+<pre class="mermaid">
+sequenceDiagram
+    participant PUB as 🌐 Applicant (public)
+    participant ADMO as 🎓 Admission Officer
+    participant API as ⚙️ API
+    participant DB as 🗄️ DB
+
+    rect rgb(30, 40, 60)
+    Note over PUB,DB: 🌐 PUBLIC DIRECTORY (no auth)
+    PUB->>API: GET /admissions/public-institutions
+    PUB->>API: GET /admissions/public-institutions/:code
+    end
+
+    rect rgb(30, 50, 30)
+    Note over ADMO,DB: 🎓 OFFICER PIPELINE
+    ADMO->>API: GET /admission/stats · /admission/courses
+    ADMO->>API: POST /admission/courses · GET/POST /admission/form-config
+    ADMO->>API: GET /admission/applications · POST /admission/applications
+    ADMO->>API: POST /admission/applications/:id/allocate
+    ADMO->>API: POST /admission/applications/:id/confirm · /unallocate · /cancel
+    API->>DB: admission_applications → admission_courses seat allocation
+    ADMO->>API: PATCH /admissions/:id/status
+    end
+</pre>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<h2 id="s15">15. Notifications, Email &amp; Announcements Flow</h2>
+<div class="diagram-container">
+<pre class="mermaid">
+sequenceDiagram
+    participant ADM as 👨‍💼 Admin/Principal
+    participant API as ⚙️ API
+    participant JOB as ⏱️ Queue + Scheduler
+    participant SES as ✉️ AWS SES v2
+    participant PUSH as 📲 Expo Push
+    participant U as 👥 Users
+
+    rect rgb(30, 40, 60)
+    Note over ADM,API: ✍️ AUTHOR
+    ADM->>API: POST /announcements (targets) → /:id/publish
+    ADM->>API: POST /principal-notices
+    ADM->>API: POST /notifications/send · /campaigns · /campaigns/:id/launch
+    end
+
+    rect rgb(30, 50, 30)
+    Note over JOB,SES: 📤 DELIVERY
+    API->>JOB: enqueue
+    JOB->>SES: SendEmail (SES v2, config set)
+    JOB->>PUSH: Expo push (push_tokens)
+    SES-->>API: POST /email/webhook/sns/:secret (bounces/complaints)
+    API->>API: verifyNotifyServiceRequest
+    API->>JOB: notification_audit_log
+    end
+
+    rect rgb(50, 30, 30)
+    Note over U,API: 📥 CONSUME
+    U->>API: GET /announcements/feed · /upcoming-events · /unread-count
+    U->>API: GET /notifications · /preferences · PUT /read-all
+    end
+</pre>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<h2 id="s16">16. Frontend Component Architecture</h2>
 <div class="diagram-container">
 <pre class="mermaid">
 graph TB
     subgraph Root["app/_layout.tsx"]
-        NAV["Navigation Container"]
-        FONT["Poppins Font — Global Default"]
-        GUARD["ProtectedRoute — Auth Check"]
+        NAV["Expo Router\n13 role groups"]
+        FONT["Poppins / Montserrat — Global"]
+        GUARD["ProtectedRoute + routeGuards.ts"]
+        SEC["secureStorage.ts (expo-secure-store)"]
     end
 
-    subgraph Shared["features/shared/"]
-        SH1["AppButton · AppInput · AppCard"]
-        SH2["AppModal · AppBadge · AppLayout"]
-        SH3["LoadingView · EmptyState · ErrorState"]
-        SH4["ProtectedRoute · Logo"]
-        SH5["useAuthGuard · useAppSync · usePushNotifications"]
-        SH6["permissions.ts · routeGuards.ts"]
+    subgraph Shared["features/shared/ — 39 components · 12 dirs"]
+        SH1["AppButton · AppInput · AppCard · AppModal"]
+        SH2["LoadingView · EmptyState · ErrorState · ShimmerSkeleton"]
+        SH3["useAuthGuard · useAppSync · usePushNotifications"]
+        SH4["permissions.ts · routeGuards.ts · roles.ts"]
+        SH5["maps/ · payments/ · transport/ · formFields/"]
     end
 
-    subgraph Dev["features/developer/ — 10 components"]
-        D1["DeveloperDashboardContent"]
-        D2["InstitutionCard · InstitutionListScreen"]
-        D3["DeveloperAdminsContent · DeveloperHeader"]
-        D4["CreateInstitutionModal · DeleteInstitutionModal"]
+    subgraph AdminF["features/admin — 20"]
+        A1["AdminHome* · Drawer · Dashboard/Students/Teachers/Users"]
+        A2["Academics · Attendance · Timetable · Institution · Profile"]
     end
 
-    subgraph Admin["features/admin/ — 20 components"]
-        A1["AdminHomeHeader · AdminHomeModulesGrid"]
-        A2["AdminHomeFeedBanner · AdminHomeFeesOverview"]
-        A3["AdminDashboardView · AdminStudentsView"]
-        A4["AdminTeachersView · AdminUsersView"]
-        A5["AdminAcademicsView · AdminAttendanceView"]
-        A6["AdminTimetableView · AdminInstitutionView"]
-        A7["AdminDrawer · AdminProfileView"]
+    subgraph TeacherF["features/teacher — 39"]
+        T1["Home (donut/bar/periods/announcements) · TimetableView"]
+        T2["AttendanceMarkingView · ClassAttendanceReport"]
+        T3["HomeworkView · ChatView · LocateStudents · leave"]
     end
 
-    subgraph Teacher["features/teacher/ — 11 components"]
-        T1["TeacherHomeHeader · TeacherDrawer"]
-        T2["TeacherDonutCard — SVG Donut Chart"]
-        T3["TeacherWeeklyBarCard — SVG Bar Chart"]
-        T4["TeacherHomePeriodsList · TeacherHomeAnnouncements"]
-        T5["TeacherTimetableView · AttendanceMarkingView"]
-        T6["ClassAttendanceReport · ClassTeacherTimetableBuilder"]
-        T7["TeacherHomeworkView · TeacherChatView"]
-        T8["TeacherLocateStudentsView"]
+    subgraph StudentF["features/student — 24"]
+        S1["Home (attendance card, periods, announcements, fees)"]
+        S2["Timetable · Attendance · Marks · Homework"]
+        S3["BusTrackingView · skeletons/"]
     end
 
-    subgraph Student["features/student/ — 19 components"]
-        S1["StudentHomeHeader · StudentDrawer"]
-        S2["StudentHomeAttendanceCard · StudentHomePeriodsList"]
-        S3["StudentHomeAnnouncements"]
-        S4["StudentTimetableView · StudentAttendanceView"]
-        S5["StudentMarksView · StudentBusTrackingView"]
-        S6["StudentHomeworkView"]
-        S7["StudentHomeFeeSummary\n→ GET /admin/fees/student"]
-        S8["ShimmerSkeleton · 6 skeleton variants"]
+    subgraph ParentF["features/parent — 23"]
+        P1["HomeDashboard · Attendance · Marks · Track (bus)"]
+        P2["Homework · FeesView (self-fetch + mapParentFees)"]
     end
 
-    subgraph Parent["features/parent/ — 8 components"]
-        P1["ParentHomeHeader · ParentDrawer"]
-        P2["ParentHomeDashboard · ParentAttendanceView"]
-        P3["ParentMarksView · ParentTrackView"]
-        P4["ParentHomeworkView"]
-        P5["ParentFeesView\n→ GET /admin/fees/parent\nself-fetch + mapParentFees"]
-    end
-
-    subgraph Accountant["features/accountant/ — API-backed finance"]
-        C1["AccountantHeader · FinanceSummaryCards"]
-        C2["StudentFeesView · PendingDuesView\nvia useFinanceStore"]
-        C3["IncomeManagementView · AccountsTallyView\nmounted in (accountant)/home"]
-        C4["feeMappers.ts\nmapFeeData · mapParentFees"]
-        C5["useFinanceStore\nloadFees · collectStudentFee\n→ /fees + /fee-payments"]
-        C6["Deferred (local store only):\nExpense · Tally · Fleet views"]
-    end
-
-    subgraph Driver["features/driver/ — 4 components"]
-        DR1["DriverTripsView · DriverDrawer"]
-        DR2["DriverHomeHeader · DriverCompleteProfileForm"]
+    subgraph RoleF["Other role features"]
+        LIBF["librarian 22 · home · catalog · loans · fines · PYQ"]
+        PRNF["principal 12 · notices · reviews"]
+        HODF["hod 12 · kpis · faculty · courses · eligibility"]
+        ACCF["accountant 13 · fees · dues · income"]
+        DRVF["driver 8 · trips · profile"]
+        PLACEF["placement 8 · drives · members · applications"]
+        ADMF["admission 10 · courses · applications · form-config"]
+        ANNF["announcements 10 · feed · composer"]
+        RC["review-cycle 3 · staff evaluation"]
+        AUTHF["auth 2 · LoginForm · ChangePasswordForm"]
     end
 
     Root --> Shared
-    Root --> Dev
-    Root --> Admin
-    Root --> Teacher
-    Root --> Student
-    Root --> Parent
-    Root --> Accountant
-    Root --> Driver
+    Root --> AUTHF
+    Shared --> AdminF
+    Shared --> TeacherF
+    Shared --> StudentF
+    Shared --> ParentF
+    Shared --> RoleF
 
     style Root fill:#1a1b26,stroke:#7aa2f7,color:#c0caf5
     style Shared fill:#1a1b26,stroke:#565f89,color:#c0caf5
-    style Dev fill:#1a1b26,stroke:#f7768e,color:#c0caf5
+    style AdminF fill:#1a1b26,stroke:#ff9e64,color:#c0caf5
+    style TeacherF fill:#1a1b26,stroke:#bb9af7,color:#c0caf5
+    style StudentF fill:#1a1b26,stroke:#9ece6a,color:#c0caf5
+    style ParentF fill:#1a1b26,stroke:#73daca,color:#c0caf5
+    style RoleF fill:#1a1b26,stroke:#F4C430,color:#c0caf5
+</pre>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<h2 id="s17">17. Data Flow by Role</h2>
+<div class="diagram-container">
+<pre class="mermaid">
+graph LR
+    subgraph Developer["👤 Developer"]
+        D1["Manage Institutions"] --> D2["Manage Admins"] --> D3["Revenue Stats · Audit"]
+    end
+
+    subgraph Admin["👨‍💼 Admin / Principal / HOD"]
+        A1["Students · Teachers · Users"]
+        A2["Classes · Subjects · Timetable · Sessions"]
+        A3["Exams · Fees · Payroll"]
+        A4["Announcements · Notices · Dashboard"]
+        A1 --> A2 --> A3 --> A4
+    end
+
+    subgraph Teacher["👨‍🏫 Teacher"]
+        T1["Timetable"] --> T2["Mark Attendance"] --> T3["Enter Marks"]
+        T1 --> T4["Homework"] --> T5["Chat Parents"]
+    end
+
+    subgraph Student["🎓 Student"]
+        S1["Schedule"] --> S2["Attendance"] --> S3["Marks"]
+        S4["Library · Documents"] --> S5["Fees (pay online)"]
+        S6["Homework · Bus Tracking"]
+    end
+
+    subgraph Parent["👨‍👩‍👦 Parent"]
+        P1["Select Child"] --> P2["Attendance · Marks"]
+        P1 --> P3["Homework · Bus Tracking"]
+        P1 --> P4["Fees (Razorpay checkout)"]
+    end
+
+    subgraph Librarian["📚 Librarian"]
+        L1["Catalog (books/copies)"] --> L2["Loans Issue/Return"] --> L3["Fines · Members · Reports"]
+    end
+
+    subgraph Driver["🚌 Driver"]
+        DR1["Assignment"] --> DR2["Start Trip"] --> DR3["Stream Location"] --> DR4["End Trip"]
+    end
+
+    style Developer fill:#1a1b26,stroke:#f7768e,color:#c0caf5
     style Admin fill:#1a1b26,stroke:#ff9e64,color:#c0caf5
     style Teacher fill:#1a1b26,stroke:#bb9af7,color:#c0caf5
     style Student fill:#1a1b26,stroke:#9ece6a,color:#c0caf5
     style Parent fill:#1a1b26,stroke:#73daca,color:#c0caf5
-    style Accountant fill:#1a1b26,stroke:#F4C430,color:#c0caf5
+    style Librarian fill:#1a1b26,stroke:#7dcfff,color:#c0caf5
     style Driver fill:#1a1b26,stroke:#e0af68,color:#c0caf5
 </pre>
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s11">11. Data Flow by Role</h2>
-<div class="diagram-container">
-<pre class="mermaid">
-graph TB
-    subgraph DEV["👤 DEVELOPER"]
-        direction LR
-        D1["Manage Institutions"] --> D2["Manage Admins"] --> D3["View Revenue Stats"]
-    end
-
-    subgraph ADMIN["👨‍💼 ADMIN"]
-        direction LR
-        A1["Students CRUD"] --> A2["Teachers CRUD"] --> A3["Classes & Subjects"]
-        A3 --> A4["Build Timetable"] --> A5["Create Exams"]
-        A1 & A2 --> A6["Dashboard Stats"]
-    end
-
-    subgraph TEACHER["👨‍🏫 TEACHER"]
-        direction LR
-        T1["View Timetable"] --> T2["Mark Attendance"] --> T3["Enter Marks"]
-        T3 --> T4["View Reports"]
-        T5["Create Homework"] --> T6["Chat with Parents"]
-    end
-
-    subgraph STUDENT["🎓 STUDENT"]
-        direction LR
-        S1["View Schedule"] --> S2["View Attendance"] --> S3["View Marks"]
-        S4["Track Bus"] --> S5["Upload Documents"]
-        S6["View Homework"]
-    end
-
-    subgraph PARENT["👨‍👩‍👦 PARENT"]
-        direction LR
-        P1["Select Child"] --> P2["View Attendance"]
-        P1 --> P3["View Marks"]
-        P1 --> P4["Track Bus"]
-        P1 --> P5["View Child Homework"]
-        P1 --> P6["Fee Statement\nGET /fees/parent"]
-    end
-
-    subgraph ACCOUNTANT["💰 ACCOUNTANT"]
-        direction LR
-        CA1["Overview + Summary Cards"]
-        CA2["Student Fees (collect)"]
-        CA3["Pending Dues"]
-        CA4["Income · Accounts"]
-        CA5["loadFees → GET /fees\nPOST /fee-payments"]
-        CA1 --> CA2 --> CA3
-        CA1 --> CA4
-        CA2 --> CA5
-    end
-
-    style DEV fill:#1a1b26,stroke:#f7768e,color:#c0caf5
-    style ADMIN fill:#1a1b26,stroke:#ff9e64,color:#c0caf5
-    style TEACHER fill:#1a1b26,stroke:#bb9af7,color:#c0caf5
-    style STUDENT fill:#1a1b26,stroke:#9ece6a,color:#c0caf5
-    style PARENT fill:#1a1b26,stroke:#73daca,color:#c0caf5
-    style ACCOUNTANT fill:#1a1b26,stroke:#F4C430,color:#c0caf5
-</pre>
-</div>
-
-<!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s12">12. Technology Stack</h2>
+<h2 id="s18">18. Technology Stack</h2>
 <div class="diagram-container">
 <pre class="mermaid">
 graph TB
     subgraph FE["📱 Frontend"]
-        direction LR
-        RN["React Native 0.81.5"]
-        EXPO["Expo SDK 54"]
-        ROUTER["Expo Router v6"]
-        ZUSTAND["Zustand 5.x\n+ useFinanceStore (API)"]
-        RQ["TanStack React Query 5.x"]
-        SVG["react-native-svg"]
-        FONT["Poppins Font"]
-        FIREBASE_FE["Firebase Auth SDK"]
+        RN["React Native 0.88.0 · React 19.3"]
+        EXPO["Expo SDK 58 (~58.0.19)"]
+        ROUTER["Expo Router ~58.0.26"]
+        ZUSTAND["Zustand ^5.0.12"]
+        RQ["TanStack React Query ^5.96.2"]
+        REANIMATED["react-native-reanimated 4.7.1"]
+        SVG["react-native-svg 15.16.0 · chart-kit"]
+        MAPS["react-native-maps 1.29.11"]
+        RAZOR_SDK["react-native-razorpay ^3.0.0"]
+        FIREBASE_FE["firebase ^12.12.0"]
+        ZOD_FE["zod ^4.4.3"]
     end
 
     subgraph BE["⚙️ Backend"]
-        direction LR
-        FASTIFY["Fastify"]
-        TS["TypeScript 5.9"]
-        DRIZZLE["Drizzle ORM\nwithTransaction"]
-        PG["PostgreSQL"]
-        ZOD["Zod Validation\nfees + payments"]
-        FIREBAE_BE["Firebase Admin SDK"]
-        VITEST["Vitest\n47 tests / 8 files"]
+        FASTIFY["Fastify ^5.2.0"]
+        TS["TypeScript ^5.7.2"]
+        DRIZZLE["Drizzle ORM ^0.38.3 + kit ^0.30.1"]
+        PG["PostgreSQL (Neon) · pg ^8.13.1"]
+        ZOD["Zod ^3.24.1"]
+        FBADMIN["firebase-admin ^13.0.1"]
+        RAZOR["razorpay ^2.9.8"]
+        SES_SDK["@aws-sdk/client-sesv2 ^3.1157.0"]
+        FASTRATE["@fastify/rate-limit ^11.2.0"]
+        HELMET["@fastify/helmet ^13.1.2 · cors ^10.0.1"]
+        VITEST["Vitest ^3.2.7 — 464 tests / 39 files"]
     end
 
     subgraph EXT["☁️ External"]
-        direction LR
-        FAUTH["Firebase Authentication"]
-        FSTORAGE["Firebase Storage"]
-        FANALYTICS["Firebase Analytics"]
+        E1["Firebase Authentication"]
+        E2["Firebase Storage"]
+        E3["Razorpay"]
+        E4["AWS SES v2 + SNS"]
     end
 
     RN --> EXPO --> ROUTER
     ZUSTAND --> RN
     RQ --> RN
     SVG --> RN
-    FONT --> RN
+    MAPS --> RN
+    RAZOR_SDK --> RN
     FIREBASE_FE --> RN
+    ZOD_FE --> RN
 
     FASTIFY --> TS --> DRIZZLE --> PG
     ZOD --> FASTIFY
-    FIREBAE_BE --> FASTIFY
-    FAUTH --> FIREBAE_BE
-    FSTORAGE --> FIREBAE_BE
+    FBADMIN --> FASTIFY
+    RAZOR --> FASTIFY
+    SES_SDK --> FASTIFY
+    E1 --> FBADMIN
+    E2 --> FBADMIN
+    E3 --> RAZOR
+    E4 --> SES_SDK
 
     style FE fill:#1a1b26,stroke:#7aa2f7,color:#c0caf5
     style BE fill:#1a1b26,stroke:#ff9e64,color:#c0caf5
@@ -933,60 +1112,36 @@ graph TB
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s13">13. Finance Flow (Fee → Payment → Statement)</h2>
+<h2 id="s19">19. Color &amp; Design System</h2>
 <div class="diagram-container">
 <pre class="mermaid">
-sequenceDiagram
-    participant ACC as 💰 Accountant
-    participant PAR as 👨‍👩‍👦 Parent
-    participant STD as 🎓 Student
-    participant API as ⚙️ Fastify API
-    participant MW as 🛡️ requireFinance / requireRole
-    participant DB as 🗄️ PostgreSQL
-
-    rect rgb(40, 35, 15)
-    Note over ACC,DB: 📋 FEE SETUP (Accountant / Admin)
-    ACC->>API: POST /admin/fees {title, amount, dueDate, classSectionId?}
-    API->>MW: requireFinance (admin|accountant)
-    MW->>API: Zod CreateFee validate
-    API->>DB: INSERT fee_structures (institutionCode from session)
-    API-->>ACC: 201 fee created
+graph LR
+    subgraph Theme["Theme Constants"]
+        P["Primary: #F4C430 (Gold)"]
+        S["Secondary: #171717 (Near Black)"]
+        B["Border: #E8E5DC (Warm Gray)"]
+        C["Card BG: #FFFEFE (Off White)"]
+        D["Dark: #1A1B1C (Teacher Cards)"]
     end
 
-    rect rgb(30, 50, 30)
-    Note over ACC,DB: ✅ COLLECT PAYMENT (Accountant)
-    ACC->>API: GET /admin/fees + GET /admin/fee-payments
-    API->>DB: Tenant-scoped list
-    ACC->>API: POST /admin/fee-payments {feeStructureId, studentId, amount}
-    API->>MW: Zod CreateFeePayment
-    API->>DB: INSERT fee_payments (createdBy = session uid)
-    DB-->>API: receipt_no generated
-    API-->>ACC: Payment + receipt
+    subgraph Fonts["Typography"]
+        F1["Poppins 400–800"]
+        F2["Montserrat (@expo-google-fonts)"]
     end
 
-    rect rgb(30, 40, 60)
-    Note over PAR,STD: 📄 FEE STATEMENT (Parent / Student)
-    PAR->>API: GET /admin/fees/parent
-    API->>MW: requireRole(parent)
-    API->>DB: session uid → parent → scope.linkedStudentUSN → student
-    API->>DB: fee_structures ⋈ fee_payments for child
-    API-->>PAR: [{title, amount, status, dueDate, receiptNo}]
-
-    STD->>API: GET /admin/fees/student
-    API->>MW: requireRole(student)
-    API->>DB: session uid → self → fee statement
-    API-->>STD: Own fee statement
+    subgraph Borders["Border Radius"]
+        BR1["input: 6 · button: 7 · card: 8"]
+        BR2["modal: 10 · bottomSheet: 12"]
     end
 
-    rect rgb(50, 30, 30)
-    Note over API: 🛡️ TENANT + ZOD RULES
-    Note over API: extractInstCode = session only\nbody/query tenant ignored\nupdate/delete WHERE institution_code = session
-    end
+    style Theme fill:#1a1b26,stroke:#F4C430,color:#c0caf5
+    style Fonts fill:#1a1b26,stroke:#7aa2f7,color:#c0caf5
+    style Borders fill:#1a1b26,stroke:#9ece6a,color:#c0caf5
 </pre>
 </div>
 
 <!-- ═══════════════════════════════════════════════════ -->
-<h2 id="s14">14. P0 Security & Data Integrity</h2>
+<h2 id="s20">20. P0 Security &amp; Data Integrity</h2>
 <div class="diagram-container">
 <pre class="mermaid">
 graph TB
@@ -1003,44 +1158,110 @@ graph TB
         F3["Auth DB lookup fails → 503\nfail closed, not empty principal"]
     end
 
-    subgraph TX["🧵 withTransaction()"]
-        T1["createStudent"]
-        T2["promoteStudents"]
-        T3["graduateStudents"]
-        T4["bulkFeed"]
-        T5["markAttendance"]
-        T6["createExam"]
-        T7["Firebase Auth calls stay OUTSIDE tx"]
+    subgraph RV["🧾 Session Revocation"]
+        R1["verifiedTokenCache (60s TTL)"]
+        R2["markTokenRevoked() on logout + change-password"]
+        R3["same-second token rejected (401 INVALID_TOKEN)"]
     end
 
-    subgraph VAL["📐 Zod Validation"]
-        V1["CreateFee · UpdateFee"]
-        V2["CreateFeePayment · UpdateFeePayment"]
-        V3["parseZod → 400 on invalid body"]
+    subgraph TX["🧵 withTransaction()"]
+        T1["createStudent · promote · graduate"]
+        T2["bulkFeed · markAttendance · createExam"]
+        T3["Firebase Auth calls stay OUTSIDE tx"]
+    end
+
+    subgraph HARD["🌐 HTTP Hardening"]
+        H1["Helmet headers + HSTS in prod"]
+        H2["CORS exact-origin (refuses wildcard in prod)"]
+        H3["Rate limit 3000/min (prod) · early error handler"]
+        H4["trustProxy = CIDR only (never 'true' in prod)"]
+        H5["bodyLimit 1MB · request 30s · connection 10s"]
     end
 
     subgraph TEST["🧪 Vitest (server)"]
-        X1["47 tests · 8 files"]
-        X2["extractInstCode · normalizeRole"]
-        X3["auth · authGate · authCache"]
-        X4["adminSchema · mapFeeData"]
-        X5["withTransaction"]
-        X6["smokeFinance.ts → live DB SMOKE PASS"]
+        X1["464 tests · 39 files"]
+        X2["auth · authCache · authGate · verifiedTokenCache"]
+        X3["extractInstCode · normalizeRole · adminSchema"]
+        X4["payments (schema/config/service/razorpay/receipt)"]
+        X5["library · payroll · announcements · transport · hod"]
     end
 
     subgraph DEF["⏸ Explicitly Deferred (see DEFERRED.md)"]
-        Z1["Payment gateway · SMS · PDF receipts"]
-        Z2["Expense / payroll / fleet backend"]
-        Z3["npm audit · secrets left alone"]
+        Z1["SMS · PDF receipts"]
+        Z2["npm audit follow-ups"]
     end
 
     style IDOR fill:#1a1b26,stroke:#f7768e,color:#c0caf5
     style FB fill:#1a1b26,stroke:#ff9e64,color:#c0caf5
+    style RV fill:#1a1b26,stroke:#7dcfff,color:#c0caf5
     style TX fill:#1a1b26,stroke:#9ece6a,color:#c0caf5
-    style VAL fill:#1a1b26,stroke:#7aa2f7,color:#c0caf5
+    style HARD fill:#1a1b26,stroke:#7aa2f7,color:#c0caf5
     style TEST fill:#1a1b26,stroke:#73daca,color:#c0caf5
     style DEF fill:#1a1b26,stroke:#565f89,color:#c0caf5
 </pre>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<h2 id="s21">21. File Count Summary</h2>
+<div class="diagram-container">
+<table style="width:100%;border-collapse:collapse;font-size:14px;">
+  <thead>
+    <tr style="text-align:left;border-bottom:2px solid #30363d;">
+      <th style="padding:8px;">Layer</th><th style="padding:8px;">Count</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td style="padding:6px 8px;">Server — Modules</td><td style="padding:6px 8px;">18 (academics, admin, admission, admissions, announcements, auth, counseling, developer, hod, institutions, library, notifications, payments, payroll, placement, shared, transport, users)</td></tr>
+    <tr><td style="padding:6px 8px;">Server — Route files</td><td style="padding:6px 8px;">21 · ~290 endpoints</td></tr>
+    <tr><td style="padding:6px 8px;">Server — Controllers</td><td style="padding:6px 8px;">17</td></tr>
+    <tr><td style="padding:6px 8px;">Server — Services</td><td style="padding:6px 8px;">20 (+ withTransaction on multi-write paths)</td></tr>
+    <tr><td style="padding:6px 8px;">Server — Repositories</td><td style="padding:6px 8px;">11 (no silent DB→memory fallback)</td></tr>
+    <tr><td style="padding:6px 8px;">Server — Middleware</td><td style="padding:6px 8px;">3 files, 11 guards</td></tr>
+    <tr><td style="padding:6px 8px;">Server — Schema</td><td style="padding:6px 8px;">68 tables (+ legacy history)</td></tr>
+    <tr><td style="padding:6px 8px;">Server — Tests</td><td style="padding:6px 8px;">464 tests / 39 files</td></tr>
+    <tr><td style="padding:6px 8px;">Frontend — App route groups</td><td style="padding:6px 8px;">13 groups · 82 .tsx under app/</td></tr>
+    <tr><td style="padding:6px 8px;">Frontend — Features</td><td style="padding:6px 8px;">17 dirs · 263 .tsx</td></tr>
+    <tr><td style="padding:6px 8px;">Frontend — API Client</td><td style="padding:6px 8px;">19 files · 280+ exported functions</td></tr>
+    <tr><td style="padding:6px 8px;">Frontend — Stores</td><td style="padding:6px 8px;">3 (secureStorage, useUserStore, useConfigStore)</td></tr>
+    <tr><td style="padding:6px 8px;">Database</td><td style="padding:6px 8px;">68 tables</td></tr>
+  </tbody>
+</table>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<h2 id="s22">22. External Integrations</h2>
+<div class="diagram-container">
+<table style="width:100%;border-collapse:collapse;font-size:14px;">
+  <thead>
+    <tr style="text-align:left;border-bottom:2px solid #30363d;">
+      <th style="padding:8px;">Service</th><th style="padding:8px;">Purpose</th><th style="padding:8px;">Config</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td style="padding:6px 8px;">Firebase Auth</td><td style="padding:6px 8px;">Identity, tokens, revocation</td><td style="padding:6px 8px;">FIREBASE_PROJECT_ID, Admin SDK</td></tr>
+    <tr><td style="padding:6px 8px;">Firebase Storage</td><td style="padding:6px 8px;">Profile pics, documents</td><td style="padding:6px 8px;">FIREBASE_STORAGE_BUCKET</td></tr>
+    <tr><td style="padding:6px 8px;">Razorpay</td><td style="padding:6px 8px;">Fee orders / refunds</td><td style="padding:6px 8px;">institution_payment_config (encrypted), PAYMENT_MODE</td></tr>
+    <tr><td style="padding:6px 8px;">AWS SES v2</td><td style="padding:6px 8px;">Transactional + campaign email</td><td style="padding:6px 8px;">AWS_ACCESS_KEY_ID, SES_REGION, EMAIL_FROM</td></tr>
+    <tr><td style="padding:6px 8px;">AWS SNS</td><td style="padding:6px 8px;">SES bounce/complaint webhook</td><td style="padding:6px 8px;">EMAIL_SNS_WEBHOOK_SECRET</td></tr>
+    <tr><td style="padding:6px 8px;">Expo Push</td><td style="padding:6px 8px;">Mobile push notifications</td><td style="padding:6px 8px;">push_tokens</td></tr>
+    <tr><td style="padding:6px 8px;">Neon PostgreSQL</td><td style="padding:6px 8px;">Primary data store (68 tables)</td><td style="padding:6px 8px;">DATABASE_URL, pool max 30</td></tr>
+    <tr><td style="padding:6px 8px;">Fly.io</td><td style="padding:6px 8px;">Backend hosting</td><td style="padding:6px 8px;">kivquo-test-backend.fly.dev, region sin</td></tr>
+  </tbody>
+</table>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<h2 id="s23">23. Environment &amp; Runtime Notes</h2>
+<div class="diagram-container">
+<ul style="font-size:14px;line-height:1.9;padding-left:22px;">
+  <li><b>Ports:</b> server <code>5000</code> (HOST default 0.0.0.0).</li>
+  <li><b>Rate limiting</b> enabled only when NODE_ENV=production; route-level overrides inert otherwise.</li>
+  <li><b>CORS:</b> exact-origin allowlist in production; refuses to start with empty CORS_ORIGINS in prod. Mobile/curl (no Origin) always allowed.</li>
+  <li><b>TRUST_PROXY:</b> a specific CIDR (e.g. 127.0.0.1); never <code>true</code> in production.</li>
+  <li><b>DNS:</b> .neon.tech may not resolve on some networks — local Node DB work uses <code>--import ./scripts/dns-shim.mjs</code>.</li>
+  <li><b>Startup:</b> DB keepAlive + schedulers start after listen(); stopped on SIGINT/SIGTERM with a 10s forced-exit guard.</li>
+  <li><b>Auth revocation:</b> Firebase tokensValidAfterTime is second-precision; verifiedTokenCache.markTokenRevoked rejects same-second tokens.</li>
+</ul>
 </div>
 
 <script>

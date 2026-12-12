@@ -10,8 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { signOut } from 'firebase/auth';
-import { auth } from '../../firebaseConfig';
+import { performLogout } from '../../utils/logout';
 import { useUserStore } from '../../store/useUserStore';
 import { FontFamily } from '../../constants/fonts';
 import { uploadDocumentApi } from '../../api/upload';
@@ -219,7 +218,7 @@ export default function LibrarianHomeScreen() {
   };
 
   const logoutNow = async () => {
-    try { await signOut(auth); } catch { }
+    try { await performLogout(); } catch { }
     resetUser();
     router.replace('/auth');
   };

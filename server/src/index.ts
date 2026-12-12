@@ -21,7 +21,7 @@
  */
 
 import 'dotenv/config';
-import Fastify, { type FastifyError } from 'fastify';
+import Fastify from 'fastify';
 import cors, { type OriginFunction } from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -51,6 +51,7 @@ import { placementRoutes } from './modules/placement/placement.routes.js';
 import { admissionRoutes } from './modules/admission/admission.routes.js';
 import { startDbKeepAlive, stopDbKeepAlive } from './modules/shared/db/keepAlive.js';
 import { RequestProfiler, runWithProfiler, markPhase, slowRequestThresholdMs } from './modules/shared/utils/requestProfiler.js';
+import { buildRateLimitError, createApiErrorHandler } from './modules/shared/utils/apiErrors.js';
 
 const port = Number(process.env.PORT) || 5000;
 const host = process.env.HOST || '0.0.0.0';
@@ -84,6 +85,13 @@ const fastify = Fastify({
   requestTimeout,
   connectionTimeout,
 });
+
+// Register the API error handler BEFORE any plugin/route is added so every
+// encapsulated context (including @fastify/rate-limit's thrown 429) inherits
+// the { success:false, error:{...} } envelope. Fastify resolves a request's
+// error handler from the context chain that existed when its route was
+// registered, so setting this later leaves those routes on the default shape.
+fastify.setErrorHandler(createApiErrorHandler(fastify, isProduction));
 
 /**
  * CORS policy:
@@ -184,17 +192,7 @@ async function main() {
         // the real client IP from X-Forwarded-For. With trustProxy=false, it
         // resolves to the socket IP (correct for direct connections).
         keyGenerator: (req) => req.ip,
-        errorResponseBuilder: (req, context) => {
-          const afterMs = context.after ? Date.parse(context.after as string) : NaN;
-          const retryAfter = Number.isFinite(afterMs) ? Math.max(1, Math.ceil((afterMs - Date.now()) / 1000)) : 60;
-          return {
-            success: false,
-            error: {
-              message: `Too many requests. Try again in ${retryAfter} seconds.`,
-              code: 'RATE_LIMITED',
-            },
-          };
-        },
+        errorResponseBuilder: buildRateLimitError,
       });
     }
 
@@ -251,34 +249,6 @@ async function main() {
       });
     });
 
-    // Global error handler — never leak stack traces or internals in production
-    fastify.setErrorHandler((error: FastifyError, request, reply) => {
-      const statusCode = error.statusCode || 500;
-      const code = error.code || 'INTERNAL_ERROR';
-
-      // In development, include the stack for debugging.
-      // In production, log it server-side but never send it to the client.
-      if (isProduction) {
-        fastify.log.error({ err: error, req: request.method, url: request.url }, 'Unhandled error');
-      } else {
-        fastify.log.error(error);
-      }
-
-      // Don't leak internals for 5xx errors in production
-      const message =
-        statusCode >= 500 && isProduction
-          ? 'Internal server error. Please try again later.'
-          : error.message || 'Internal server error';
-
-      return reply.status(statusCode).send({
-        success: false,
-        error: {
-          message,
-          code,
-          ...(isProduction ? {} : { stack: error.stack }),
-        },
-      });
-    });
 
     // Per-request timing. Every request gets a profiler in its async scope so
     // services can mark hops with markPhase(); slow ones are logged once with

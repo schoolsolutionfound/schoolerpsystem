@@ -61,9 +61,24 @@ export function getApiBaseUrl(): string {
   return getBaseUrl();
 }
 
+/**
+ * Fire-and-forget wake-up for a cold backend (Render sleeps when idle).
+ * Called from the login screen so the instance starts booting while the user
+ * types their credentials. Never throws and never blocks.
+ */
+export function warmUpBackendApi(): void {
+  try {
+    const origin = getBaseUrl().replace(/\/api\/v1\/?$/i, '');
+    void fetch(`${origin}/health`).catch(() => {});
+  } catch {
+    // Warmup is best-effort only.
+  }
+}
+
 export async function apiClient<T = any>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  clientOptions: { timeoutMs?: number } = {}
 ): Promise<T> {
   const currentUser = auth.currentUser;
   let token = '';
@@ -98,7 +113,9 @@ export async function apiClient<T = any>(
   });
 
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  const timeoutMs = 8000;
+  // Auth bootstrap calls need headroom for a cold backend; everything else
+  // keeps the fast 8s ceiling so a broken screen cannot hang for a minute.
+  const timeoutMs = clientOptions.timeoutMs ?? 8000;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => {
       reject(new Error('REQUEST_TIMEOUT'));

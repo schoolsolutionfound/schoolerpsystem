@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { auth } from '../firebaseConfig';
 import { signInWithEmailAndPassword } from 'firebase/auth';
+import { warmUpBackendApi } from '../api/client';
 import { LoginForm } from '../features/auth/components/LoginForm';
 import { FontFamily } from '../constants/fonts';
 import { debugLog, debugWarn } from '../utils/debugLogger';
@@ -27,6 +28,24 @@ export default function AuthScreen() {
       Animated.spring(logoScale, { toValue: 1, tension: 50, friction: 7, useNativeDriver: Platform.OS !== 'web' }),
     ]).start();
   }, [fadeAnim, logoScale, slideAnim]);
+
+  // Wake a sleeping backend while the user types, so sign-in is not the first
+  // request to hit a cold instance.
+  useEffect(() => {
+    warmUpBackendApi();
+  }, []);
+
+  // Backstop: if the post-sign-in bootstrap never resolves, never leave the
+  // form locked forever. useAppSync normally takes over well before this.
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => {
+      submittingRef.current = false;
+      setLoading(false);
+      setErrorMessage('The server is taking longer than usual. Please tap Sign In to retry.');
+    }, 30000);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   const handleAuth = useCallback(async () => {
     if (submittingRef.current) return;

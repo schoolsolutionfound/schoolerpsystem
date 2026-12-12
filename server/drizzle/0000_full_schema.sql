@@ -395,6 +395,7 @@ CREATE TABLE IF NOT EXISTS "fee_structures" (
 	"id" text PRIMARY KEY NOT NULL,
 	"institution_code" varchar(100) NOT NULL,
 	"class_section_id" text,
+	"student_id" text,
 	"title" varchar(255) NOT NULL,
 	"category" varchar(50) DEFAULT 'student_fee' NOT NULL,
 	"amount" numeric(12, 2) NOT NULL,
@@ -466,6 +467,7 @@ CREATE TABLE IF NOT EXISTS "institutions" (
 	"default_temp_password" varchar(64) DEFAULT '',
 	"maintenance_enabled" boolean DEFAULT false NOT NULL,
 	"maintenance_min_version" varchar(50) DEFAULT '0.0.0' NOT NULL,
+	"timezone" varchar(64) DEFAULT 'Asia/Kolkata' NOT NULL,
 	"created_at" timestamp DEFAULT now(),
 	"updated_at" timestamp DEFAULT now(),
 	CONSTRAINT "institutions_institution_code_unique" UNIQUE("institution_code")

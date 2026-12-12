@@ -1,0 +1,42 @@
+# Fly.io deployment config for the School ERP backend.
+# Deploy from this directory (server/):  fly deploy
+#
+# REGION: `sin` (Singapore) is chosen for low latency to India and to sit next
+# to a Neon project hosted in ap-southeast-1. If you keep Neon in us-east-2
+# (Ohio) instead, change primary_region to "ord" to stay next to the database.
+app = "kivquo-test-backend"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+# Run schema sync before each release. db-push-safe.cjs exits 0 when the schema
+# is already complete, so this is safe to run on every deploy.
+[deploy]
+  release_command = "npm run db:push"
+
+[env]
+  PORT = "5000"
+  HOST = "0.0.0.0"
+  NODE_ENV = "production"
+
+[http_service]
+  internal_port = 5000
+  force_https = true
+  # The backend runs background schedulers (announcements, payroll, payment
+  # sweeper, notification queue, DB keepalive), so it must NOT scale to zero.
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+[[http_service.checks]]
+  grace_period = "15s"
+  interval = "30s"
+  method = "GET"
+  timeout = "5s"
+  path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

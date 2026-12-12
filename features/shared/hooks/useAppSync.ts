@@ -7,6 +7,14 @@ import { syncLoginApi } from '../../../api/auth';
 
 const loginSyncRequests = new Map<string, Promise<any>>();
 
+// Cold Render instances can take 30-60s to wake. Retry the bootstrap request a
+// couple of times instead of leaving the user stuck on the login screen.
+const LOGIN_SYNC_RETRY_DELAYS_MS = [2000, 5000];
+
+// After this long, proceed with the Firebase-claims profile so the app is
+// usable; the login-sync request keeps running and overwrites it when it lands.
+const LOGIN_SYNC_WATCHDOG_MS = 20000;
+
 function getLoginSyncRequest(uid: string) {
   const existing = loginSyncRequests.get(uid);
   if (existing) {
@@ -196,8 +204,19 @@ export function useAppSync(userSession: User | null) {
 
     const performBackendSync = async () => {
       await initProfileFromAuth();
+      if (isCancelled) return;
+
+      // Never let a cold backend trap the user behind the login spinner: once
+      // the claim-based profile exists, proceed after the watchdog fires.
+      const watchdog = setTimeout(() => {
+        if (isCancelled) return;
+        if (useUserStore.getState().isProfileSynced) return;
+        console.warn('[useAppSync] login-sync watchdog fired; using auth-claims profile');
+        setIsProfileSynced(true);
+      }, LOGIN_SYNC_WATCHDOG_MS);
+
       try {
-        const res = await getLoginSyncRequest(currentUser.uid);
+        const res = await fetchLoginSyncWithRetry();
         if (__DEV__) console.log('[BOOT] /auth/login-sync response', { hasData: !!res });
         if (isCancelled) return;
         if (!res) {
@@ -209,7 +228,7 @@ export function useAppSync(userSession: User | null) {
       } catch (err: any) {
         if (__DEV__) console.warn('[BOOT] /auth/login-sync failed', { code: err?.code, message: err?.message });
         if (err?.code === 'EMAIL_NOT_VERIFIED') {
-          console.warn('[useAppSync] Email not verified �?" skipping Firestore fallback, auth guard will redirect.');
+          console.warn('[useAppSync] Email not verified — skipping Firestore fallback, auth guard will redirect.');
           setIsProfileSynced(true);
           if (__DEV__) console.log('[BOOT] profile marked synced after EMAIL_NOT_VERIFIED');
           return;
@@ -225,7 +244,7 @@ export function useAppSync(userSession: User | null) {
           return;
         }
         // Only fall back when the backend is actually unreachable. 4xx/5xx
-        // (incl. 429 RATE_LIMITED) mean the backend responded �?" falling back
+        // (incl. 429 RATE_LIMITED) mean the backend responded — falling back
         // to Firestore there only piles on a second failure (its rules often
         // deny the read, spamming permission warnings).
         if (err?.code === 'NETWORK_ERROR') {
@@ -238,7 +257,27 @@ export function useAppSync(userSession: User | null) {
         // initProfileFromAuth already populated a usable claim-based profile.
         setIsProfileSynced(true);
         if (__DEV__) console.log('[BOOT] profile marked synced after backend rejection');
+      } finally {
+        clearTimeout(watchdog);
       }
+    };
+
+    const fetchLoginSyncWithRetry = async () => {
+      let lastError: any;
+      for (let attempt = 0; attempt <= LOGIN_SYNC_RETRY_DELAYS_MS.length; attempt++) {
+        try {
+          return await getLoginSyncRequest(currentUser.uid);
+        } catch (err: any) {
+          lastError = err;
+          if (isCancelled) throw err;
+          if (err?.code !== 'NETWORK_ERROR') throw err;
+          const delay = LOGIN_SYNC_RETRY_DELAYS_MS[attempt];
+          if (delay === undefined) throw err;
+          if (__DEV__) console.warn('[BOOT] login-sync network error, retrying in', delay, 'ms');
+          await new Promise<void>((resolve) => setTimeout(resolve, delay));
+        }
+      }
+      throw lastError;
     };
 
     const fallbackFirestoreSync = () => {

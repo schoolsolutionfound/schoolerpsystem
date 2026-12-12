@@ -11,9 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { signOut } from 'firebase/auth';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { auth } from '../../firebaseConfig';
+import { performLogout } from '../../utils/logout';
 import { useUserStore } from '../../store/useUserStore';
 import { BorderRadius } from '../../constants/theme';
 import { apiClient } from '../../api/client';
@@ -94,7 +93,7 @@ export default function PrincipalProfileScreen() {
   const confirmLogout = async () => {
     setLogoutConfirmVisible(false);
     try {
-      await signOut(auth);
+      await performLogout();
     } catch {}
     resetUser();
     router.replace('/auth');

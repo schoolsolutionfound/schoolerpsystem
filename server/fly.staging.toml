@@ -1,0 +1,41 @@
+# Fly.io deployment config for the STAGING School ERP backend.
+# Deploy from this directory (server/):  fly deploy --config fly.staging.toml
+#
+# STAGING DB: the `staging` Neon branch (clone of production data), wired via the
+# DATABASE_URL secret on the kivquo-backend-staging app. Never point this at the
+# production branch.
+#
+# Unlike prod, staging is allowed to scale to zero when idle to save cost; its
+# background schedulers simply won't fire while no machine is running.
+app = "kivquo-backend-staging"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  release_command = "npm run db:push"
+
+[env]
+  PORT = "5000"
+  HOST = "0.0.0.0"
+  NODE_ENV = "production"
+
+[http_service]
+  internal_port = 5000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+[[http_service.checks]]
+  grace_period = "15s"
+  interval = "30s"
+  method = "GET"
+  timeout = "5s"
+  path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

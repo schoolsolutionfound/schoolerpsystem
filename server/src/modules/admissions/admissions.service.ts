@@ -3,6 +3,7 @@ import * as schema from '../shared/db/schema.js';
 import { eq, desc, or, inArray, and, ne } from 'drizzle-orm';
 import { admin } from '../shared/config/firebase.js';
 import { insertParentLinks, getParentLinks } from '../users/parent-links.js';
+import { getPublicDirectory, setPublicDirectory } from './publicDirectoryCache.js';
 
 function newAdmId(): string {
   return `adm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -15,8 +16,20 @@ export class AdmissionsService {
    */
   public async listPublicInstitutions(type?: 'school' | 'college') {
     if (!db) return [];
+    const cacheKey = type ?? 'all';
+    const cached = getPublicDirectory(cacheKey) as
+      | Awaited<ReturnType<AdmissionsService['loadPublicInstitutions']>>
+      | undefined;
+    if (cached) return cached;
+
+    const items = await this.loadPublicInstitutions(type);
+    setPublicDirectory(cacheKey, items);
+    return items;
+  }
+
+  private async loadPublicInstitutions(type?: 'school' | 'college') {
     const where = type ? eq(schema.institutions.institutionType, type) : undefined;
-    const q = db
+    const q = db!
       .select({
         institutionCode: schema.institutions.institutionCode,
         institutionName: schema.institutions.institutionName,

@@ -11,10 +11,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { signOut } from 'firebase/auth';
 import { MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { auth } from '../../firebaseConfig';
+import { performLogout } from '../../utils/logout';
 import { useUserStore } from '../../store/useUserStore';
 import { uploadProfilePictureApi } from '../../api/upload';
 import { getProfileApi, updateMyProfileApi } from '../../api/users';
@@ -67,7 +66,7 @@ export default function StudentProfileScreen() {
   const confirmLogout = async () => {
     setLogoutConfirmVisible(false);
     try {
-      await signOut(auth);
+      await performLogout();
     } catch {}
     resetUser();
     router.replace('/auth');

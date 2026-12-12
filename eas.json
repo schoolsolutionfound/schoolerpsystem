@@ -26,7 +26,7 @@
         "gradleCommand": ":app:assembleRelease"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://kivquo-test-backend.onrender.com/api/v1"
+        "EXPO_PUBLIC_API_URL": "https://kivquo-backend-staging.fly.dev/api/v1"
       }
     },
     "production": {
@@ -38,7 +38,7 @@
         "gradleCommand": ":app:bundleRelease"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://kivquo-test-backend.onrender.com/api/v1"
+        "EXPO_PUBLIC_API_URL": "https://kivquo-test-backend.fly.dev/api/v1"
       }
     }
   },

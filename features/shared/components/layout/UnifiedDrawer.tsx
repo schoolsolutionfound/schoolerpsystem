@@ -75,6 +75,19 @@ export const UnifiedDrawer: React.FC<UnifiedDrawerProps> = ({
 
   const requestClose = (afterClose?: () => void) => {
     const useNativeDriver = Platform.OS !== 'web';
+    // The animation callback can be skipped when the animation is interrupted
+    // (e.g. a second tap while closing). Always settle so actions such as the
+    // logout confirmation are never silently dropped.
+    let settled = false;
+    let fallback: ReturnType<typeof setTimeout> | undefined;
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      if (fallback) clearTimeout(fallback);
+      onClose();
+      afterClose?.();
+    };
+    fallback = setTimeout(settle, 420);
     Animated.parallel([
       Animated.timing(slideX, {
         toValue: -width,
@@ -87,11 +100,7 @@ export const UnifiedDrawer: React.FC<UnifiedDrawerProps> = ({
         duration: 260,
         useNativeDriver,
       }),
-    ]).start(({ finished }) => {
-      if (!finished) return;
-      onClose();
-      afterClose?.();
-    });
+    ]).start(settle);
   };
 
   const handleItemPress = (item: UnifiedDrawerItem) => {

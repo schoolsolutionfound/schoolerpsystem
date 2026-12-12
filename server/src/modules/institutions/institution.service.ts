@@ -33,6 +33,7 @@ import {
   type ProfileFormField,
 } from '../admin/profileFields.schema.js';
 import { isValidTimeZone } from '../shared/utils/institutionTime.js';
+import { invalidatePublicDirectoryCache } from '../admissions/publicDirectoryCache.js';
 
 const TIMEZONE_TTL_MS = 5 * 60 * 1000;
 const timezoneCache = new Map<string, { value: string; at: number }>();
@@ -400,6 +401,7 @@ export class InstitutionService {
     const seededCount = await seedClassSectionsForInstitution(created.institutionCode, structure);
     await syncSchoolSubjects(created.institutionCode, structure);
 
+    invalidatePublicDirectoryCache();
     return { ...created, seededClassSections: seededCount };
   }
 
@@ -604,11 +606,12 @@ export class InstitutionService {
         await seedClassSectionsForInstitution(updated.institutionCode, structure);
         await syncSchoolSubjects(updated.institutionCode, structure);
       }
+      invalidatePublicDirectoryCache();
       return updated;
     }
 
     try {
-      return await db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
         const [updated] = await tx
           .update(institutions)
           .set({ ...updateData, updatedAt: new Date() })
@@ -631,6 +634,8 @@ export class InstitutionService {
         await syncSchoolSubjects(updated.institutionCode, structure, tx, true);
         return updated;
       });
+      invalidatePublicDirectoryCache();
+      return result;
     } catch (err: any) {
       // RESTRICT raises 23001; NO ACTION raises 23503.
       if (err?.code === '23001' || err?.code === '23503') {
@@ -706,6 +711,7 @@ export class InstitutionService {
     } else {
       await this.repo.delete(id);
     }
+    invalidatePublicDirectoryCache();
     return { message: 'Institution deleted successfully' };
   }
 }

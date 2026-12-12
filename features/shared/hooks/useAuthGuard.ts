@@ -42,8 +42,12 @@ export function useAuthGuard({
     }
     if (!_hasHydrated || authLoading || !isBootReady) return;
 
-    // Entry screens intended only for unauthenticated users
-    const isUnauthEntryRoute = ['/', '/auth', '/index', '/welcome', '/select-school'].includes(pathname);
+    // Public screens that unauthenticated users are allowed to stay on.
+    // /forgot-password and /reset-password are reached from the login flow and
+    // must not bounce back to /auth.
+    const isUnauthEntryRoute = [
+      '/', '/auth', '/index', '/welcome', '/select-school', '/forgot-password', '/reset-password',
+    ].includes(pathname);
 
     if (userSession) {
       // Never route an authenticated user from pre-sync data. The auth-claims
@@ -124,7 +128,11 @@ export function useAuthGuard({
         router.replace(getHomeRouteForRole(userRole) as any);
       }
     } else {
-      if (!isUnauthEntryRoute && !isRouteAllowedForRole(pathname, userRole, undefined, activeGroup)) {
+      // Signed out: never stay on an authenticated screen. Do NOT consult
+      // isRouteAllowedForRole here — on native, grouped role homes report
+      // pathname "/home", which is in SHARED_ROUTES and would otherwise keep
+      // a signed-out user on the dashboard (logout appeared to do nothing).
+      if (!isUnauthEntryRoute) {
         if (__DEV__) console.log('[BOOT] auth guard redirect unauthenticated -> /auth');
         router.replace('/auth');
       }

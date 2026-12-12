@@ -91,7 +91,10 @@ export default function NotificationsScreen() {
   }, []);
 
   useEffect(() => {
-    void loadInAppNotifications();
+    const timer = setTimeout(() => {
+      void loadInAppNotifications();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadInAppNotifications]);
 
   // Combine default system alerts with server announcements and class transfer requests

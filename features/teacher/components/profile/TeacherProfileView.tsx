@@ -14,9 +14,8 @@ import {
   Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { signOut } from 'firebase/auth';
 import { MaterialCommunityIcons, Feather } from '../common/Icons';
-import { auth } from '../../../../firebaseConfig';
+import { performLogout } from '../../../../utils/logout';
 import { useUserStore } from '../../../../store/useUserStore';
 import { FontFamily } from '../../../../constants/fonts';
 import { uploadProfilePictureApi } from '../../../../api/upload';
@@ -104,7 +103,7 @@ export const TeacherProfileView: React.FC<TeacherProfileViewProps> = ({ showBack
   const confirmLogout = async () => {
     setLogoutConfirmVisible(false);
     try {
-      await signOut(auth);
+      await performLogout();
     } catch { }
     resetUser();
     router.replace('/auth');
