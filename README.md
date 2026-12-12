@@ -1,53 +1,69 @@
-# KIVQUO - School ERP System
+# KIVQUO — School ERP System
 
-Full-stack school management system with React Native (Expo) frontend and Fastify + PostgreSQL backend. Supports 10 user roles: Developer, Admin, Teacher, Student, Parent, Principal, HOD, Accountant, Driver, Librarian.
+Full-stack school management system: a React Native (Expo) mobile app and a
+Fastify + PostgreSQL (Neon) backend. One codebase serves 13 role-scoped
+experiences — Developer, Admin, Principal, HOD, Teacher, Counselor, Student,
+Parent, Librarian, Accountant, Driver, Placement Officer, and Admission Officer.
 
 ## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | React Native 0.81.5, Expo SDK 54, Expo Router v6, TypeScript 5.9 |
-| State | Zustand 5.x, TanStack React Query 5.x |
-| Backend | Fastify 5.x, PostgreSQL, Drizzle ORM |
-| Auth | Firebase Authentication (email/password) |
-| Design | Poppins font, custom color system (#F4C430 gold, #171717 dark) |
+| Frontend | React Native 0.88.0, React 19.3, Expo SDK 58, Expo Router 58, TypeScript 5.9 |
+| State & data | Zustand 5, TanStack React Query 5 (server cache) |
+| UI/motion | react-native-reanimated 4, react-native-svg + chart-kit, react-native-maps, Expo modules |
+| Backend | Fastify 5, TypeScript 5.7, Drizzle ORM 0.38 |
+| Database | PostgreSQL on Neon (`pg` 8.13) — 68 tables |
+| Auth | Firebase Authentication (email/password), server-side `firebase-admin` |
+| Payments | Razorpay (`react-native-razorpay` + server SDK) |
+| Email | AWS SES v2 + SNS (bounce/complaint webhook) |
+| Push | Expo Push (`push_tokens`) |
+| Hosting | Fly.io (backend) · EAS (mobile builds) · Neon (database) |
+| Testing | Vitest 3 — 464 tests / 39 files (backend) |
 
 ## Quick Start
 
 ### Frontend (Mobile App)
 
 ```bash
-cd schoolerpsystem
 npm install
-npx expo start
+npx expo start          # or: npm start (--host lan)
 ```
 
-Scan QR code with Expo Go, or press `a` (Android), `i` (iOS), `w` (web).
+Scan the QR code with Expo Go, or press `a` (Android), `i` (iOS), `w` (web).
 
 ### Backend (API Server)
 
 ```bash
-cd schoolerpsystem/server
+cd server
 npm install
-npm run dev          # Development with hot reload (tsx watch)
-npm run build        # Compile TypeScript
-npm start            # Production (node dist/index.js)
+npm run dev             # hot reload (tsx watch)
+npm run build           # compile TypeScript
+npm start               # production (node dist/index.js)
 ```
 
-Server runs on `http://localhost:5000/api/v1`.
+The API listens on `http://localhost:5000/api/v1`.
 
 ### Environment Variables
 
-Copy `.env.example` to `.env` in both root and `server/` directories:
+Copy `.env.example` to `.env` in the repo root and in `server/`:
 
 ```bash
-# Root (.env) - Expo
+# Root (.env) — Expo app
 EXPO_PUBLIC_API_URL=http://localhost:5000/api/v1
 
-# Server (.env)
-DATABASE_URL=postgresql://user:pass@localhost:5432/school_erp
+# server/.env
+DATABASE_URL=postgresql://user:pass@host/db   # Neon branch connection string
 FIREBASE_PROJECT_ID=your-project-id
+FIREBASE_CLIENT_EMAIL=...
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+CORS_ORIGINS=http://localhost:5173            # required in production
+TRUST_PROXY=127.0.0.1                          # set behind a proxy; never "true" in prod
 ```
+
+See `server/.env.example` for the full list (payments, SES, scheduler cadence,
+etc.). Local Node DB work may need `NODE_OPTIONS="--import ./scripts/dns-shim.mjs"`
+if `.neon.tech` does not resolve on your network.
 
 ## Test Credentials
 
@@ -63,224 +79,171 @@ FIREBASE_PROJECT_ID=your-project-id
 | Student (Safwan) | safwanhaneef786@gmail.com | Ask a teammate | TST001 |
 | Test Students | `<name>.student@schoolerp.test` | (fake Firebase — cannot login) | TST001 |
 
-> Test students (`*.student@schoolerp.test`) have synthetic Firebase UIDs and **cannot authenticate**. Use real accounts only.
+> Test students (`*.student@schoolerp.test`) have synthetic Firebase UIDs and
+> **cannot authenticate**. Use real accounts only.
 
 ## Folder Structure
 
 ```
 schoolerpsystem/
+├── app/                       # Expo Router — file-based routing
+│   ├── _layout.tsx            #   Root layout (fonts, providers, maintenance gate)
+│   ├── auth.tsx / welcome.tsx #   Login + onboarding
+│   └── (<role>)/              #   13 role route groups:
+│       # (admin) (principal) (hod) (teacher) (counselor) (student)
+│       # (parent) (librarian) (accountant) (driver) (developer)
+│       # (admission) (placement)
 │
-├── app/                              # Expo Router (file-based routing)
-│   ├── _layout.tsx                   #   Root layout (fonts, providers)
-│   ├── auth.tsx                      #   Login screen
-│   ├── welcome.tsx                   #   Welcome/onboarding
-│   ├── (admin)/                      #   Admin route group
-│   │   ├── _layout.tsx              #     Tab layout (sidebar tabs)
-│   │   ├── home.tsx                 #     Dashboard with drawer navigation
-│   │   └── profile.tsx             #     Profile settings
-│   ├── (teacher)/                    #   Teacher route group
-│   ├── (student)/                    #   Student route group
-│   ├── (parent)/                     #   Parent route group
-│   ├── (developer)/                  #   Developer route group (most complex)
-│   ├── (driver)/                     #   Driver route group
-│   ├── (accountant)/                 #   Accountant route group
-│   ├── (principal)/                  #   Principal route group
-│   ├── (hod)/                        #   Head of Department route group
-│   └── (librarian)/                  #   Librarian route group
+├── features/                  # Role-based feature modules (~263 components)
+│   ├── admin/ teacher/ student/ parent/ accountant/ developer/
+│   ├── shared/                #   Reusable components (AppButton, AppCard, …)
+│   ├── announcements/ library/ counselor/ placement/ ... 
+│   └── <role>/
 │
-├── features/                         # Role-based feature modules
-│   ├── admin/                        #   Admin components (19 files)
-│   │   └── components/
-│   │       ├── AdminDashboardView.tsx
-│   │       ├── AdminStudentsView.tsx
-│   │       ├── AdminTeachersView.tsx    # Edit/delete teacher UI
-│   │       ├── AdminAttendanceView.tsx
-│   │       ├── AdminTimetableView.tsx
-│   │       ├── AdminDrawer.tsx
-│   │       └── ...
-│   ├── teacher/                      #   Teacher components (15 files)
-│   │   └── components/
-│   │       ├── AttendanceMarkingView.tsx
-│   │       ├── TeacherMarksView.tsx
-│   │       ├── TeacherHomeworkView.tsx
-│   │       ├── TeacherChatView.tsx
-│   │       ├── TeacherLocateStudentsView.tsx
-│   │       ├── TeacherDrawer.tsx
-│   │       └── ...
-│   ├── student/                      #   Student components (21 files)
-│   │   └── components/
-│   │       ├── StudentMarksView.tsx
-│   │       ├── StudentAttendanceView.tsx
-│   │       ├── StudentHomeworkView.tsx
-│   │       ├── StudentBusTrackingView.tsx
-│   │       ├── StudentDrawer.tsx
-│   │       └── skeletons/            #     Loading skeleton UIs
-│   ├── parent/                       #   Parent components (9 files)
-│   ├── accountant/                   #   Accountant/Finance (15 files)
-│   │   ├── components/
-│   │   ├── store/                    #     useFinanceStore (Zustand)
-│   │   ├── types/                    #     finance.ts
-│   │   └── utils/                    #     financeUtils.ts
-│   ├── developer/                    #   Developer console (18 files)
-│   │   ├── api/                      #     developer.api.ts
-│   │   ├── components/
-│   │   ├── hooks/                    #     useDeveloperQueries.ts
-│   │   ├── screens/
-│   │   ├── types/
-│   │   └── validation/
-│   ├── driver/                       #   Driver components (4 files)
-│   ├── shared/                       #   Shared/reusable components (19 files)
-│   │   └── components/
-│   │       ├── AppButton.tsx
-│   │       ├── AppCard.tsx
-│   │       ├── AppInput.tsx
-│   │       ├── AppModal.tsx
-│   │       ├── EmptyState.tsx
-│   │       ├── LoadingView.tsx
-│   │       └── ...
-│   ├── auth/                         #   Auth forms (2 files)
-│   ├── hod/                          #   HOD (stub)
-│   ├── librarian/                    #   Librarian (stub)
-│   └── principal/                    #   Principal (stub)
+├── api/                       # Client API layer (~280 functions)
+│   ├── client.ts              #   Base apiClient (auth headers, error handling)
+│   └── auth.ts academics.ts admin.ts users.ts payments.ts library.ts ...
 │
-├── api/                              # Client-side API layer
-│   ├── client.ts                     #   Base apiClient (auth headers, error handling)
-│   ├── auth.ts                       #   Login, register, sync
-│   ├── academics.ts                  #   Marks, timetable, attendance, homework
-│   ├── admin.ts                      #   Student/teacher/fee CRUD (30+ functions)
-│   ├── users.ts                      #   User management
-│   └── upload.ts                     #   File upload
+├── store/                     # Global Zustand stores
+│   ├── useUserStore.ts        #   Auth state, user, roles
+│   ├── useConfigStore.ts      #   Institution config + maintenance
+│   └── secureStorage.ts       #   Secure token persistence
 │
-├── store/                            # Global Zustand stores
-│   ├── useUserStore.ts               #   Auth state, user info, role
-│   ├── useConfigStore.ts             #   Institution config
-│   └── secureStorage.ts              #   Secure token persistence
+├── constants/                 # theme.ts (colors, spacing), fonts.ts (Poppins)
+├── utils/                     # errorHandler.ts (AppError)
+├── schemas/                   # Zod validation schemas
+├── assets/  design/           # Static assets · UI mockups
+├── docs/  specs/              # Documentation · feature specs
+├── .agents/rules/             # AI agent coding guidelines
+├── .github/workflows/         # backend.yml (CI/CD) · app.yml (lint + typecheck)
 │
-├── constants/                        # App constants
-│   ├── theme.ts                      #   Colors, spacing, design tokens
-│   └── fonts.ts                      #   FontFamily constants (Poppins)
-│
-├── utils/                            # Global utilities
-│   └── errorHandler.ts               #   AppError class, error handling
-│
-├── schemas/                          # Zod validation schemas
-│   ├── user.schema.ts
-│   └── feed.schema.ts
-│
-├── assets/                           # Static assets (icons, logos, splash)
-├── design/                           # UI mockups and screenshots
-│
-├── docs/                             # Documentation (gitignored — see note)
-├── specs/                            # Feature specifications
-├── .agents/rules/                    # AI agent coding guidelines (15 files)
-│
-├── server/                           # Fastify backend
+├── server/                    # Fastify backend
 │   ├── src/
-│   │   ├── index.ts                  #   Server entry point (route registration)
-│   │   └── modules/                  #   Backend modules
-│   │       ├── academics/            #     Marks, exams, timetable, attendance, homework
-│   │       │   ├── academics.routes.ts
-│   │       │   ├── academics.controller.ts
-│   │       │   ├── academics.service.ts
-│   │       │   ├── academics.repository.ts
-│   │       │   └── academics.schema.ts
-│   │       ├── admin/                #     Student/teacher/fee management
-│   │       ├── auth/                 #     Firebase auth, login-sync
-│   │       ├── developer/            #     Institution/admin CRUD
-│   │       ├── institutions/         #     Institution config
-│   │       ├── users/                #     User management
-│   │       └── shared/               #     Shared infra
-│   │           ├── config/firebase.ts
-│   │           ├── db/index.ts       #       DB connection + helpers
-│   │           ├── db/schema.ts      #       Drizzle schema (18 tables)
-│   │           └── middleware/auth.ts #       Auth + role-based access control
-│   ├── scripts/                      #   Migration/seed scripts (36 files)
-│   └── drizzle/                      #   SQL migrations
+│   │   ├── index.ts           #   Entry: plugins, route registration, schedulers
+│   │   └── modules/           #   18 modules, each routes → controller → service → repository
+│   │       ├── academics/ admin/ admission/ admissions/ announcements/
+│   │       ├── auth/ counseling/ developer/ hod/ institutions/ library/
+│   │       ├── notifications/ payments/ payroll/ placement/ transport/ users/
+│   │       └── shared/        #     config/firebase.ts, db/index.ts, db/schema.ts,
+│   │                          #     middleware/{auth,authCache,verifiedTokenCache}.ts,
+│   │                          #     db/keepAlive.ts, utils/
+│   ├── tests/                 #   Vitest suites (464 tests)
+│   ├── scripts/               #   Migration/seed/Ops scripts
+│   ├── drizzle/               #   0000_full_schema.sql (+ legacy history)
+│   ├── Dockerfile
+│   ├── fly.toml               #   Production Fly config
+│   └── fly.staging.toml       #   Staging Fly config
 │
-├── developer-console/                # Separate Vite+React developer console
-│   └── src/                          #   Standalone web app for super-admin
+├── developer-console/         # Standalone Vite + React super-admin console
 │
-├── ARCHITECTURE.md                   # System architecture (routes, tables, components)
-├── ARCHITECTURE.html                 # Visual architecture (interactive HTML)
-└── PHASE1.md                         # Phase 1 roadmap
+├── ARCHITECTURE.md / .html    # System architecture (routes, tables, diagrams)
+├── CONTRIBUTING.md            # Branch model, PR flow, deploys, secrets
+├── PAYMENTS.md  DEFERRED.md   # Payments design · deferred features
+└── README.md
 ```
 
 ## Backend Architecture
 
-Each backend module follows a consistent 4-layer pattern:
+Every backend module follows the same 4-layer pattern:
 
 ```
-routes.ts  →  controller.ts  →  service.ts  →  repository.ts  →  DB (Drizzle ORM)
+routes.ts  →  controller.ts  →  service.ts  →  repository.ts  →  PostgreSQL (Drizzle ORM)
 ```
 
 - **routes.ts** — Fastify route definitions with auth middleware
-- **controller.ts** — Request/response handling
-- **service.ts** — Business logic
-- **repository.ts** — Database queries (PostgreSQL + in-memory fallback)
-- **schema.ts** — Zod validation schemas (where applicable)
+- **controller.ts** — request/response handling
+- **service.ts** — business logic (`withTransaction()` on multi-write paths)
+- **repository.ts** — database queries — **no silent in-memory fallback**
+- **schema.ts** — Zod validation schemas (per module)
+
+`server/src/index.ts` composes the Fastify app and registers 21 route files,
+17 controllers, 20 services, and 11 repositories. Auth middleware verifies the
+Firebase ID token, caches the revocation check for 60s, and **fails closed**
+(503) when the database is unreachable.
+
+### Background jobs
+
+Started after `listen()`, stopped on `SIGINT`/`SIGTERM`: notification queue,
+announcement scheduler, payroll scheduler, payment-order sweeper, and DB
+keep-alive. Their cadence is env-configurable (`*_SWEEP_INTERVAL_MS`,
+`NOTIFICATION_QUEUE_INTERVAL_MS`, `DB_KEEPALIVE_INTERVAL_MS`) — see
+`server/.env.example` and `ARCHITECTURE.md` for the Neon scale-to-zero tuning.
 
 ## API Endpoints
 
-93 total endpoints across 7 modules:
+~290 endpoints registered under `/api/v1`:
 
-| Module | Prefix | Endpoints | Description |
-|--------|--------|-----------|-------------|
-| auth | `/api/v1/auth` | 5 | Login, register, sync, password reset |
-| admin | `/api/v1/admin` | 26 | Student/teacher/fee/user CRUD, multi-role editing, dashboard |
-| admissions | `/api/v1/admissions` | 4 | Application submission, multi-tenant list, status updates, entrance test scheduling |
-| academics | `/api/v1/admin` | 47 | Marks, exams, timetable, attendance, homework |
-| developer | `/api/v1/developer` | 8 | Institution/admin management |
-| institutions | `/api/v1/institutions` | 4 | Institution config |
-| users | `/api/v1/users` | 4 | User queries |
+| Prefix | Module(s) | ~Endpoints |
+|--------|-----------|-----------|
+| `/auth` | auth + email verification | 8 |
+| `/users` | users | 4 |
+| `/admin` | admin + academics | 102 |
+| `/developer` | developer | 15 |
+| `/library` | library | 42 |
+| `/notifications` | notifications | 17 |
+| `/announcements` | announcements (+ principal notices) | 19 |
+| `/email` | email config + SNS webhook | 3 |
+| `/payments` | payments (Razorpay) | 8 |
+| `/payroll` | payroll | 8 |
+| `/transport` | transport | 18 |
+| `/admission` | admission (officer) | 16 |
+| `/admissions` | admissions (public + officer) | 5 |
+| `/placement` | placement | 16 |
+| `/admin/hod` | HOD | 13 |
+| `/admin/counseling` | counseling | 3 |
+
+Full route map: `ARCHITECTURE.md` §6.
 
 ## Database
 
-19 tables managed by Drizzle ORM:
+**68 tables** managed by Drizzle ORM (`server/src/modules/shared/db/schema.ts` and
+`server/drizzle/0000_full_schema.sql`). Every table carries `institution_code`
+for multi-tenant isolation — 70 institutions / 404 users are seeded in the
+shared test project.
 
-`users`, `admissions`, `class_sections`, `subjects`, `subject_teachers`, `timetable_slots`, `attendance_sessions`, `attendance_records`, `exams`, `exam_subjects`, `marks`, `homework`, `student_classes`, `fee_structures`, `fee_payments`, `student_documents`, `notifications`, `institution_config`, `institutions`
-
-## Admissions & Multi-Tenant Enrollment (`feature/admission`)
-
-- **Two-Phase Admission Approval & Parent Decision**:
-  - **School Review**: School admins evaluate applications, schedule entrance tests, and extend admission offers (`status: 'approved'`).
-  - **Parent Decision**: Parents receive interactive offer cards with **"Accept Offer & Enroll"** and **"Decline Offer"**.
-  - **Multi-School Competing Offers**: When a parent accepts an offer from one campus, competing offers from other institutions for that student automatically transition to `'offer_declined'`.
-  - **Automated Student & Parent Linking**: Acceptance creates the official student record with USN and links the student to the parent's profile in PostgreSQL and Firestore.
-- **Entrance Test Scheduling**:
-  - Full interactive custom calendar grid, month navigator, preset date chips, visual time slot selector, and native DateTimePicker integration.
-- **Strict Multi-Tenant Isolation**:
-  - School admins are locked exclusively to their assigned institution campus. The cross-campus switcher is reserved for platform developers (`dev`).
-- **Parent School Discovery Filtering**:
-  - Once a student is accepted/enrolled, the Discover feed displays only that affiliated institution campus with an "Enrolled" badge.
-- **Multi-Role Staff & Workspace Switcher**:
-  - Staff accounts support multiple simultaneous roles (e.g. `['accountant', 'admission_officer']`) with on-the-fly workspace switching and admin role promotion.
-
-> [!NOTE]
-> **File Audit for `feature/admission`**:
-> **Zero (0) files were deleted** for this feature. All changes are strictly additive and non-breaking across existing modules.
+Domain clusters include: users & auth, academics (classes, subjects, timetable,
+attendance, exams, marks, homework), finance (fee structures, fee payments,
+payment orders/transactions, payroll), library, transport, admissions &
+placement, notifications/announcements/email, and institution/admin config.
+See `ARCHITECTURE.md` §2 for the full table list.
 
 ## Key Features
 
-- **Role-based dashboards** — Each role (admin, teacher, student, parent, accountant, admission officer, etc.) has a tailored home screen with relevant widgets
-- **Drawer navigation** — Sidebar drawers for in-page tab switching (no page reload)
-- **Attendance** — Teacher marks attendance per timetable slot; students/parents view history
-- **Marks & Exams** — Create exams, enter marks, students view per-subject scores with grades
-- **Timetable** — Class/teacher/student timetable views with weekly schedule
-- **Homework** — Teachers create, students/parents view with subject/class assignment
-- **Bus Tracking** — Real-time driver location sharing with parents/students
-- **Fee Management** — Fee structures, payment tracking, student fee summaries
-- **Chat** — Teacher-to-student messaging (prototype)
-- **Skeleton loading** — Shimmer loading states for all major views
+- **13 role-based dashboards** — tailored home screens, sidebars, and permissions per role
+- **Academics** — attendance marking/rosters, exams & marks, timetable builder, homework
+- **Finance** — fee structures, dues, online payments via Razorpay (orders, receipts, refunds), payroll schedules
+- **Library** — catalog/inventory, circulation (issue/return/renew), fines, PYQ archive, reports
+- **Transport** — driver location sharing, live bus tracking (SSE) for parents/students
+- **Admissions & placement** — two-phase admission with seat matrix, placement drives/applications
+- **Notifications** — in-app + push + email (SES) with campaigns, templates, and preferences
+- **Announcements** — targeted, scheduled, read-tracking
+- **Multi-role staff** — one account, multiple roles with workspace switching
+
+## Environment & Deployment
+
+| Branch | Backend (Fly.io) | Database (Neon) | App build (EAS) | API URL baked into app |
+|--------|------------------|-----------------|-----------------|------------------------|
+| `main` | `kivquo-test-backend` (region `sin`, always on) | `production` branch | `production` (AAB) | `https://kivquo-test-backend.fly.dev/api/v1` |
+| `staging` | `kivquo-backend-staging` (region `sin`, scales to zero) | `staging` branch | `preview` (APK, internal) | `https://kivquo-backend-staging.fly.dev/api/v1` |
+| local | `npm run dev` on `localhost:5000` | `dev` branch | dev client | `http://<lan-ip>:5000/api/v1` |
+
+- Push to `staging` → auto-deploys `kivquo-backend-staging`; push to `main` → auto-deploys `kivquo-test-backend`.
+- CI: `.github/workflows/backend.yml` (**Build & test** → deploy) and `.github/workflows/app.yml` (**Lint & typecheck**).
+- Both `main` and `staging` are protected — land changes through a pull request after checks pass.
+- EAS builds via `npx eas build --profile preview|production`; the API URL is baked at build time (OTA will not change it).
 
 ## Contributing
 
-1. Read `ARCHITECTURE.md` for system overview
-2. Check `.agents/rules/` for AI coding guidelines
-3. Each role's code lives in `features/<role>/` and `app/(<role>)/`
-4. Backend changes go in `server/src/modules/`
-5. After backend changes, rebuild with `npm run build` in `server/`
-6. Run `npx tsc --noEmit` in root to verify frontend types
+See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for the full branch model, PR flow, local checks, and deploy and secret commands.
+
+Quick version:
+
+1. Branch off `staging` (`feat/*`, `fix/*`); open a PR into `staging`. CI (`Build & test`, `Lint & typecheck`) must pass.
+2. Promote with a PR from `staging` into `main` to ship to production.
+3. Read `ARCHITECTURE.md` for the system overview and `.agents/rules/` for coding guidelines.
+4. Each role's code lives in `features/<role>/` and `app/(<role>)/`; backend changes go in `server/src/modules/`.
+5. After backend changes, rebuild with `npm run build` in `server/`; run `npx tsc --noEmit` in root to verify frontend types.
 
 ## License
 
-Private — School internal use only.
+Private — school internal use only.
