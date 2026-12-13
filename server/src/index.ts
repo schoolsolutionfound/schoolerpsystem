@@ -51,7 +51,10 @@ import { placementRoutes } from './modules/placement/placement.routes.js';
 import { admissionRoutes } from './modules/admission/admission.routes.js';
 import { startDbKeepAlive, stopDbKeepAlive } from './modules/shared/db/keepAlive.js';
 import { RequestProfiler, runWithProfiler, markPhase, slowRequestThresholdMs } from './modules/shared/utils/requestProfiler.js';
-import { buildRateLimitError, createApiErrorHandler } from './modules/shared/utils/apiErrors.js';
+import { buildRateLimitError, createApiErrorHandler, createServerErrorMasker } from './modules/shared/utils/apiErrors.js';
+import { createClientIpKeyGenerator, resolveClientIpHeader } from './modules/shared/utils/clientIp.js';
+
+const clientIpKeyGenerator = createClientIpKeyGenerator();
 
 const port = Number(process.env.PORT) || 5000;
 const host = process.env.HOST || '0.0.0.0';
@@ -92,6 +95,9 @@ const fastify = Fastify({
 // error handler from the context chain that existed when its route was
 // registered, so setting this later leaves those routes on the default shape.
 fastify.setErrorHandler(createApiErrorHandler(fastify, isProduction));
+// Controllers that catch errors and reply 500 with err.message directly bypass
+// the handler above; mask those bodies in production too.
+fastify.addHook('preSerialization', createServerErrorMasker(isProduction));
 
 /**
  * CORS policy:
@@ -188,10 +194,10 @@ async function main() {
       await fastify.register(rateLimit, {
         max: Number(process.env.RATE_LIMIT_MAX) || 300,
         timeWindow: '1 minute',
-        // With trustProxy set to a specific CIDR, req.ip correctly resolves to
-        // the real client IP from X-Forwarded-For. With trustProxy=false, it
-        // resolves to the socket IP (correct for direct connections).
-        keyGenerator: (req) => req.ip,
+        // On Fly the socket IP is Fly's proxy, so key on Fly-Client-IP there
+        // (or RATE_LIMIT_IP_HEADER); elsewhere fall back to req.ip, which
+        // honours TRUST_PROXY.
+        keyGenerator: clientIpKeyGenerator,
         errorResponseBuilder: buildRateLimitError,
       });
     }
@@ -311,7 +317,7 @@ async function main() {
     console.log(`🚀 Fastify Backend Server running on http://${host}:${port}`);
     console.log(`   Environment:  ${isProduction ? 'production' : 'development'}`);
     console.log(`   trustProxy:   ${proxyLabel}`);
-    console.log(`   rateLimit:    ${isProduction ? `enabled (${Number(process.env.RATE_LIMIT_MAX) || 300} req/min per IP)` : 'disabled (development)'}`);
+    console.log(`   rateLimit:    ${isProduction ? `enabled (${Number(process.env.RATE_LIMIT_MAX) || 300} req/min per IP, keyed on ${resolveClientIpHeader() ?? 'req.ip'})` : 'disabled (development)'}`);
     console.log(`   bodyLimit:    ${bodyLimit} bytes`);
     console.log(`   timeouts:     request=${requestTimeout}ms connection=${connectionTimeout}ms`);
 
@@ -325,6 +331,12 @@ async function main() {
       stopAnnouncementScheduler();
       stopPaymentOrderSweeper();
       stopPayrollScheduler();
+      // Arm the force-exit BEFORE awaiting close: once close() hangs (e.g. open
+      // DB connections) nothing after the await ever runs.
+      setTimeout(() => {
+        console.error('⏰ Shutdown timed out after 10s, forcing exit.');
+        process.exit(1);
+      }, 10_000).unref();
       try {
         await fastify.close();
         console.log('✅ Server closed cleanly.');
@@ -333,11 +345,6 @@ async function main() {
         console.error('❌ Error during shutdown:', err);
         process.exit(1);
       }
-      // Force exit if close hangs (e.g. open DB connections)
-      setTimeout(() => {
-        console.error('⏰ Shutdown timed out after 10s, forcing exit.');
-        process.exit(1);
-      }, 10_000).unref();
     };
     process.on('SIGINT', () => shutdown('SIGINT'));
     process.on('SIGTERM', () => shutdown('SIGTERM'));

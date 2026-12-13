@@ -210,7 +210,9 @@ export class HODService {
   async assignCourseInstructor(
     institutionCode: string,
     courseId: string,
-    input: AssignCourseInput
+    input: AssignCourseInput,
+    /** When set (HOD caller), the course must belong to this department. */
+    department?: string
   ): Promise<DepartmentCourseEntity> {
     const database = getDb();
 
@@ -227,6 +229,13 @@ export class HODService {
 
     if (!course) {
       const err: any = new Error('Course not found in current institution');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (department && department.trim() !== '' && course.department !== department) {
+      // 404 rather than 403 so other departments' course ids are not confirmed.
+      const err: any = new Error('Course not found in your department');
       err.statusCode = 404;
       throw err;
     }

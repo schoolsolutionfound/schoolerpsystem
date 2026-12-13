@@ -1,7 +1,15 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { hodService } from './hod.service.js';
 
-function getTenantAndDept(req: FastifyRequest): { instCode: string; department: string } {
+/**
+ * Resolves tenant + department scope for HOD routes.
+ *
+ * Admin/principal may pick any department via `?department=` (or the body,
+ * see resolveWriteDepartment). An HOD is always pinned to their own
+ * department: query/body overrides are ignored, and an HOD account with no
+ * department is refused rather than silently widened to every department.
+ */
+function getTenantAndDept(req: FastifyRequest): { instCode: string; department: string; isHod: boolean } {
   const user = (req as any).user;
   const instCode = user?.institutionCode;
   if (!instCode) {
@@ -26,13 +34,37 @@ function getTenantAndDept(req: FastifyRequest): { instCode: string; department: 
   // row (auth middleware exposes it as `department`); prefer it over re-parsing.
   if (!department && typeof user?.department === 'string') department = user.department;
 
-  const role = (user.role || '').toLowerCase();
-  const queryDept = (req.query as any)?.department;
-  if ((role === 'admin' || role === 'principal' || !department) && queryDept) {
-    department = queryDept;
+  const role = (user.role || '').toLowerCase().trim();
+  const isHod = role === 'hod' || role === 'hid';
+
+  if (isHod) {
+    if (!department) {
+      const err: any = new Error('No department is assigned to this HOD account. Contact your administrator.');
+      err.statusCode = 403;
+      err.code = 'DEPARTMENT_REQUIRED';
+      throw err;
+    }
+    return { instCode, department, isHod };
   }
 
-  return { instCode, department };
+  const queryDept = (req.query as any)?.department;
+  if (typeof queryDept === 'string' && queryDept.trim()) {
+    department = queryDept.trim();
+  }
+
+  return { instCode, department, isHod };
+}
+
+/** Department a write lands in: an HOD's own; admin/principal may choose. */
+function resolveWriteDepartment(scope: { department: string; isHod: boolean }, bodyDept: unknown): string {
+  if (scope.isHod) return scope.department;
+  return (typeof bodyDept === 'string' && bodyDept.trim()) || scope.department;
+}
+
+/** Name recorded on approvals; AuthenticatedUser carries no display name. */
+function actorName(req: FastifyRequest): string {
+  const r = req as any;
+  return r.dbUser?.fullName || r.user?.displayName || r.user?.email || 'Head of Department';
 }
 
 export async function getKPIsHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -76,7 +108,8 @@ export async function getCoursesHandler(request: FastifyRequest, reply: FastifyR
 
 export async function createCourseHandler(request: FastifyRequest, reply: FastifyReply) {
   try {
-    const { instCode, department } = getTenantAndDept(request);
+    const scope = getTenantAndDept(request);
+    const { instCode } = scope;
     const body = request.body as any;
     const semester = body?.semester == null ? '' : String(body.semester).trim();
     if (!body?.code || !body?.name || !semester) {
@@ -89,7 +122,7 @@ export async function createCourseHandler(request: FastifyRequest, reply: Fastif
     const created = await hodService.createCourse(instCode, {
       ...body,
       semester,
-      department: body.department || department || 'General Engineering',
+      department: resolveWriteDepartment(scope, body?.department) || 'General Engineering',
     });
     return reply.status(201).send({ success: true, data: created });
   } catch (err: any) {
@@ -102,7 +135,7 @@ export async function createCourseHandler(request: FastifyRequest, reply: Fastif
 
 export async function assignCourseInstructorHandler(request: FastifyRequest, reply: FastifyReply) {
   try {
-    const { instCode } = getTenantAndDept(request);
+    const { instCode, department, isHod } = getTenantAndDept(request);
     const { id } = request.params as { id: string };
     const body = request.body as any;
     const facultyId = body?.facultyId || body?.instructorId;
@@ -115,10 +148,12 @@ export async function assignCourseInstructorHandler(request: FastifyRequest, rep
       });
     }
 
-    const updated = await hodService.assignCourseInstructor(instCode, id, {
-      facultyId,
-      facultyName,
-    });
+    const updated = await hodService.assignCourseInstructor(
+      instCode,
+      id,
+      { facultyId, facultyName },
+      isHod ? department : undefined
+    );
 
     return reply.send({ success: true, data: updated, course: updated });
   } catch (err: any) {
@@ -165,7 +200,7 @@ export async function updateHallTicketStatusHandler(request: FastifyRequest, rep
       id,
       status,
       note,
-      user?.name || 'Head of Department',
+      actorName(request),
       department
     );
 
@@ -193,7 +228,8 @@ export async function getNoticesHandler(request: FastifyRequest, reply: FastifyR
 
 export async function createNoticeHandler(request: FastifyRequest, reply: FastifyReply) {
   try {
-    const { instCode, department } = getTenantAndDept(request);
+    const scope = getTenantAndDept(request);
+    const { instCode } = scope;
     const body = request.body as any;
     const user = (request as any).user;
 
@@ -204,10 +240,9 @@ export async function createNoticeHandler(request: FastifyRequest, reply: Fastif
       });
     }
 
-    const role = (user?.role || '').toLowerCase();
     const created = await hodService.createNotice(instCode, user, {
       ...body,
-      department: role === 'hod' ? department : body.department || department,
+      department: resolveWriteDepartment(scope, body?.department),
     });
 
     return reply.status(201).send({ success: true, data: created, notice: created });
@@ -221,11 +256,10 @@ export async function createNoticeHandler(request: FastifyRequest, reply: Fastif
 
 export async function updateNoticeHandler(request: FastifyRequest, reply: FastifyReply) {
   try {
-    const { instCode, department } = getTenantAndDept(request);
+    const scope = getTenantAndDept(request);
+    const { instCode } = scope;
     const { id } = request.params as { id: string };
     const body = request.body as any;
-    const user = (request as any).user;
-    const role = (user?.role || '').toLowerCase();
 
     if (!body?.title || !body?.content) {
       return reply.status(400).send({
@@ -239,9 +273,9 @@ export async function updateNoticeHandler(request: FastifyRequest, reply: Fastif
       id,
       {
         ...body,
-        department: role === 'hod' ? department : body.department || department,
+        department: resolveWriteDepartment(scope, body?.department),
       },
-      role === 'hod' ? department : undefined
+      scope.isHod ? scope.department : undefined
     );
 
     return reply.send({ success: true, data: updated, notice: updated });
@@ -255,12 +289,10 @@ export async function updateNoticeHandler(request: FastifyRequest, reply: Fastif
 
 export async function deleteNoticeHandler(request: FastifyRequest, reply: FastifyReply) {
   try {
-    const { instCode, department } = getTenantAndDept(request);
+    const { instCode, department, isHod } = getTenantAndDept(request);
     const { id } = request.params as { id: string };
-    const user = (request as any).user;
-    const role = (user?.role || '').toLowerCase();
 
-    await hodService.deleteNotice(instCode, id, role === 'hod' ? department : undefined);
+    await hodService.deleteNotice(instCode, id, isHod ? department : undefined);
     return reply.send({ success: true, data: { id } });
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({

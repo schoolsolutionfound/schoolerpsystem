@@ -58,7 +58,7 @@ FIREBASE_PROJECT_ID=your-project-id
 FIREBASE_CLIENT_EMAIL=...
 FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
 CORS_ORIGINS=http://localhost:5173            # required in production
-TRUST_PROXY=127.0.0.1                          # set behind a proxy; never "true" in prod
+TRUST_PROXY=                                   # self-hosted proxy CIDR; leave empty on Fly (uses Fly-Client-IP)
 ```
 
 See `server/.env.example` for the full list (payments, SES, scheduler cadence,
