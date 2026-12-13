@@ -103,7 +103,7 @@ export const DriverTripBroadcastCard: React.FC<DriverTripBroadcastCardProps> = (
             Now at: {stops[currentStopIndex]?.name || 'Route'} (Moving @ {displaySpeed || 32} km/h)
           </Text>
           <Text style={{ fontSize: 11, color: '#92400E', marginTop: 2 }}>
-            Broadcasting live coordinates every 3.5s to students & parents. Tap "Real GPS" above to switch back.
+            Broadcasting live coordinates every 3.5s to students & parents. Tap “Real GPS” above to switch back.
           </Text>
         </View>
       )}

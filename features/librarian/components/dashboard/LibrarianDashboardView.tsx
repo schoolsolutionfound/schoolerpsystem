@@ -654,7 +654,7 @@ export const LibrarianDashboardView: React.FC<LibrarianDashboardViewProps> = ({
 
       {/* 7. Today's Reminders Section */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, marginBottom: 12 }}>
-        <Text style={dashStyles.cardBoxTitle}>Today's Reminders</Text>
+        <Text style={dashStyles.cardBoxTitle}>Today’s Reminders</Text>
       </View>
 
       <View style={{ gap: 10 }}>

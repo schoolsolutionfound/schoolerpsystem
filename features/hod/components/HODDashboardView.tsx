@@ -411,7 +411,7 @@ export const HODDashboardView: React.FC<HODDashboardViewProps> = ({
               styles.highlightCol,
               bothCardsVisible && !isMobile ? styles.highlightColHalf : styles.highlightColFull,
             ]}>
-              <Text style={styles.highlightSectionTitle}>Today's Classes</Text>
+              <Text style={styles.highlightSectionTitle}>Today’s Classes</Text>
               <TouchableOpacity
                 style={styles.highlightCard}
                 onPress={onNavigateToTeacherTimetable || (() => onNavigateTab('attendance'))}

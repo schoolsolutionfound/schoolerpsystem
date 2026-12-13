@@ -167,11 +167,11 @@ export const AdmissionStudentDetailModal: React.FC<AdmissionStudentDetailModalPr
                 </Text>
               </View>
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Father's Name</Text>
+                <Text style={styles.detailLabel}>Father’s Name</Text>
                 <Text style={styles.detailValue}>{application.fatherName || '—'}</Text>
               </View>
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Mother's Name</Text>
+                <Text style={styles.detailLabel}>Mother’s Name</Text>
                 <Text style={styles.detailValue}>{application.motherName || '—'}</Text>
               </View>
               <View style={styles.detailRow}>

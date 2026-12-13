@@ -1,7 +1,7 @@
 (function () {
-  var header = document.querySelector('.site-header');
-  var toggle = document.querySelector('.nav-toggle');
-  var nav = document.getElementById('site-nav');
+  const header = document.querySelector('.site-header');
+  const toggle = document.querySelector('.nav-toggle');
+  const nav = document.getElementById('site-nav');
   if (!header || !toggle || !nav) return;
 
   function setOpen(open) {

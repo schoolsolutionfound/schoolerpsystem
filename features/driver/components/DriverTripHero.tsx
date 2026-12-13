@@ -19,7 +19,7 @@ export const DriverTripHero: React.FC<DriverTripHeroProps> = ({
     <View style={styles.heroBlock}>
       <View style={styles.cardHeader}>
         <View>
-          <Text style={styles.sectionTitle}>Today's Route</Text>
+          <Text style={styles.sectionTitle}>Today’s Route</Text>
           <View style={styles.sectionUnderline} />
         </View>
       </View>

@@ -122,7 +122,7 @@ export const InlineSearchDropdown: React.FC<InlineSearchDropdownProps> = ({
           {filteredOptions.length === 0 ? (
             <View style={styles.dropdownEmpty}>
               <Text style={styles.dropdownEmptyText}>
-                No results match "{searchQuery}"
+                No results match “{searchQuery}”
               </Text>
             </View>
           ) : (
@@ -280,7 +280,7 @@ export const InlineSearchDropdown: React.FC<InlineSearchDropdownProps> = ({
           {filteredOptions.length === 0 ? (
             <View style={styles.dropdownEmpty}>
               <Text style={styles.dropdownEmptyText}>
-                No results match "{searchQuery}"
+                No results match “{searchQuery}”
               </Text>
             </View>
           ) : (

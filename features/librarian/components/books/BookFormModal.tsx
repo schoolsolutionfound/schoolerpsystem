@@ -547,7 +547,7 @@ export const BookFormModal = ({
                           >
                             <Feather name="plus" size={13} color="#854D0E" />
                             <Text style={{ fontSize: 11.5, fontFamily: FontFamily.bold, color: '#854D0E' }}>
-                              Add "{categorySearch}" as Category
+                              Add “{categorySearch}” as Category
                             </Text>
                           </TouchableOpacity>
                         ) : null}

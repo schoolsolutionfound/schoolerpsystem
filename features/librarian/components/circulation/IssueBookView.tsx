@@ -955,7 +955,7 @@ export const IssueBookView: React.FC<IssueBookViewProps> = ({
                         <View style={circStyles.dropdownEmpty}>
                           <MaterialCommunityIcons name="account-search-outline" size={24} color="#94A3B8" />
                           <Text style={circStyles.dropdownEmptyText}>
-                            No student found matching "{memberQuery}"
+                            No student found matching “{memberQuery}”
                           </Text>
                         </View>
                       ) : (
@@ -1142,7 +1142,7 @@ export const IssueBookView: React.FC<IssueBookViewProps> = ({
                         <View style={circStyles.dropdownEmpty}>
                           <MaterialCommunityIcons name="account-search-outline" size={24} color="#94A3B8" />
                           <Text style={circStyles.dropdownEmptyText}>
-                            No student found matching "{returnMemberQuery}"
+                            No student found matching “{returnMemberQuery}”
                           </Text>
                         </View>
                       ) : (

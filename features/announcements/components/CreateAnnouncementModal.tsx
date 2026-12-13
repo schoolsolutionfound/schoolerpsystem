@@ -290,7 +290,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
     }
   }, [initialData, visible]);
 
-  const resetForm = () => {
+  function resetForm() {
     setTitle('');
     setContent('');
     setSelectedRole('all');

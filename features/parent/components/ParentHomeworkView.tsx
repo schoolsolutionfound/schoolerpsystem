@@ -87,7 +87,7 @@ export const ParentHomeworkView: React.FC = () => {
           <View style={styles.emptyWrap}>
             <MaterialCommunityIcons name="book-check-outline" size={48} color="#E8E5DC" />
             <Text style={styles.emptyTitle}>No Homework</Text>
-            <Text style={styles.emptySub}>Your child's homework will appear here.</Text>
+            <Text style={styles.emptySub}>Your child’s homework will appear here.</Text>
           </View>
         ) : (
           homework.map((hw) => {

@@ -32,26 +32,6 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
     }
   }, [visible, annId, isUserFeed, isRead, onMarkRead]);
 
-  if (!announcement) return null;
-
-  const formatDate = (dateStr: string | null | undefined): string => {
-    if (!dateStr) return '';
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
-
-  const startDate = formatDate(announcement.publishAt || announcement.createdAt);
-  const endDate = formatDate(announcement.expiresAt);
-
-  const timePeriodText = endDate
-    ? `${startDate} – ${endDate}`
-    : `From ${startDate}`;
-
   const targetRoleInfo = React.useMemo(() => {
     if (!announcement?.targets || announcement.targets.length === 0) {
       return { label: 'All', icon: 'account-group-outline' as const, desc: 'Visible to everyone (Students & Teachers)' };
@@ -73,6 +53,26 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
       desc: 'Targeted role',
     };
   }, [announcement?.targets]);
+
+  if (!announcement) return null;
+
+  const formatDate = (dateStr: string | null | undefined): string => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  };
+
+  const startDate = formatDate(announcement.publishAt || announcement.createdAt);
+  const endDate = formatDate(announcement.expiresAt);
+
+  const timePeriodText = endDate
+    ? `${startDate} – ${endDate}`
+    : `From ${startDate}`;
 
   const handleDeletePress = () => {
     Alert.alert(

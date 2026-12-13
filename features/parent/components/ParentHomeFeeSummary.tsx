@@ -76,7 +76,7 @@ interface FeeRecord {
 export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBack }) => {
   const fullName = useUserStore((s) => s.fullName) || '';
   const childName = useUserStore((s) => s.childName) || '';
-  const linkedStudentUSN = useUserStore((s) => s.linkedStudentUSN) || useUserStore((s) => s.rollNoOrUSN) || '';
+  const linkedStudentUSN = useUserStore((s) => s.linkedStudentUSN || s.rollNoOrUSN) || '';
 
   const [activeTab, setActiveTab] = useState<TabType>('payment');
   const [feeRecords, setFeeRecords] = useState<FeeRecord[]>([]);

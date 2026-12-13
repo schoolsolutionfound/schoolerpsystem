@@ -386,7 +386,7 @@ export const TeacherHomeworkView: React.FC = () => {
             <MaterialCommunityIcons name="book-plus-outline" size={44} color="#9CA3AF" />
             <Text style={styles.emptyTitle}>No Homework Found</Text>
             <Text style={styles.emptySub}>
-              Tap "New" to assign homework to your classes.
+              Tap “New” to assign homework to your classes.
             </Text>
           </View>
         ) : (

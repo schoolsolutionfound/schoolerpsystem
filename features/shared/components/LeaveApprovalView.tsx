@@ -649,7 +649,7 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
                           <Text style={styles.auditText}>
                             {isApproved ? 'Approved' : 'Rejected'} by {r.reviewedBy} on {r.reviewDate}
                           </Text>
-                          {r.reviewRemarks ? <Text style={styles.auditRemarks}>"{r.reviewRemarks}"</Text> : null}
+                          {r.reviewRemarks ? <Text style={styles.auditRemarks}>“{r.reviewRemarks}”</Text> : null}
                         </View>
                       )}
 

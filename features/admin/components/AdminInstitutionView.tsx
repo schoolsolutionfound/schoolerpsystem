@@ -427,7 +427,7 @@ export const AdminInstitutionView: React.FC<AdminInstitutionViewProps> = ({ conf
         </View>
         {!isSchool && (
           <Text style={styles.emptyHint}>
-            Optional. Used in class names such as "CSE 2nd Year B".
+            Optional. Used in class names such as “CSE 2nd Year B”.
           </Text>
         )}
         <View style={styles.inputRow}>

@@ -967,7 +967,7 @@ export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
             {isSearching && (
               <View style={styles.searchResultsBanner}>
                 <Text style={styles.searchResultsText}>
-                  Showing {searchFilteredStudents.length} results for "{searchQuery}"
+                  Showing {searchFilteredStudents.length} results for “{searchQuery}”
                 </Text>
                 <TouchableOpacity onPress={() => setSearchQuery('')}>
                   <Text style={styles.clearSearchLink}>Clear</Text>

@@ -162,7 +162,7 @@ export const ApplicationStatusTracker = () => {
       contentContainerStyle={styles.listContainer}
       ListEmptyComponent={
         <View style={styles.center}>
-          <Text style={styles.emptyText}>You haven't applied to any schools yet.</Text>
+          <Text style={styles.emptyText}>You haven’t applied to any schools yet.</Text>
         </View>
       }
       renderItem={({ item }) => {

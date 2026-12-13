@@ -770,7 +770,7 @@ export const PrincipalStaffDirectoryView: React.FC<PrincipalStaffDirectoryViewPr
               {/* TAB 3: LEAVES & ATTENDANCE */}
               {staffModalTab === 'leaves' && (
                 <View style={styles.dossierSection}>
-                  <Text style={styles.dossierSectionTitle}>TODAY'S CAMPUS ATTENDANCE</Text>
+                  <Text style={styles.dossierSectionTitle}>TODAY’S CAMPUS ATTENDANCE</Text>
 
                   {/* Today's Punch Banner */}
                   <View
