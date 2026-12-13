@@ -18,7 +18,7 @@ interface StudentDrawerProps {
 const PRIMARY = [
   { key: 'home', label: 'Home', icon: 'home-outline', tab: 'home' },
   { key: 'attendance', label: 'Attendance', icon: 'book-outline', tab: 'attendance' },
-  { key: 'homework', label: 'Assignment', icon: 'book-plus-outline', tab: 'homework' },
+  { key: 'homework', label: 'Homework', icon: 'book-plus-outline', tab: 'homework' },
   { key: 'bus', label: 'Bus Tracking', icon: 'bus', tab: 'bus' },
   { key: 'marks', label: 'Marks', icon: 'certificate-outline', tab: 'marks' },
   { key: 'fees', label: 'Fee Summary', icon: 'cash', tab: 'fees' },

@@ -1700,7 +1700,11 @@ export class AcademicsService {
   // ---------- Exams / Marks ----------
 
   public async listExams(institutionCode: string) {
-    return academicsRepository.listExams(institutionCode);
+    // Include each exam's subjects: the admin screen counts them and opens
+    // marks entry on the first one; without them every exam read "0 subjects".
+    const list = await academicsRepository.listExams(institutionCode);
+    const subjects = await Promise.all(list.map((e) => academicsRepository.listExamSubjects(e.id)));
+    return list.map((e, i) => ({ ...e, subjects: subjects[i] || [] }));
   }
 
   public async getExamDetails(institutionCode: string, examId: string) {

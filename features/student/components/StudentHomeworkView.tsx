@@ -62,7 +62,7 @@ export const StudentHomeworkView: React.FC = () => {
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={styles.title}>Assignment</Text>
+          <Text style={styles.title}>Homework</Text>
           <View style={styles.countBadge}>
             <Text style={styles.countText}>{homework.length}</Text>
           </View>

@@ -1587,11 +1587,19 @@ function MarksTab({ classSections, subjects, onDataChange }: any) {
     }
   };
 
-  const handlePublish = async (exam: any) => {
-    try {
-      await updateExamApi(exam.id, { status: 'published' });
-      await loadExams();
-    } catch (err: any) { Alert.alert('Error', err.message); }
+  const handlePublish = (exam: any) => {
+    // Publishing releases results to every student and parent at once.
+    Alert.alert('Publish results?', `${exam.name} results will be visible to students and parents.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Publish', onPress: async () => {
+          try {
+            await updateExamApi(exam.id, { status: 'published' });
+            await loadExams();
+          } catch (err: any) { Alert.alert('Error', err.message); }
+        },
+      },
+    ]);
   };
 
   const handleLock = async (exam: any) => {
