@@ -1,4 +1,13 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
+import { parseBody } from '../shared/utils/validation.js';
+import {
+  CreateCampaignSchema,
+  RegisterTokenSchema,
+  SendBatchSchema,
+  SendToUserSchema,
+  UnregisterTokenSchema,
+  UpsertTemplateSchema,
+} from './notification.schema.js';
 import { notificationService } from './notification.service.js';
 
 function extractInstCode(req: FastifyRequest): string {
@@ -83,17 +92,11 @@ export async function registerTokenHandler(req: FastifyRequest, reply: FastifyRe
   try {
     const userId = extractUserId(req);
     const instCode = extractInstCode(req);
-    const body = req.body as any;
-    if (!body?.token || !body?.platform) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'token and platform are required', code: 'VALIDATION_ERROR' },
-      });
-    }
+    const body = parseBody(RegisterTokenSchema, req.body);
     const data = await notificationService.registerToken(userId, instCode, {
       token: body.token,
       platform: body.platform,
-      deviceName: body.deviceName || '',
+      deviceName: body.deviceName,
     });
     return reply.send({ success: true, data });
   } catch (err: any) {
@@ -103,13 +106,7 @@ export async function registerTokenHandler(req: FastifyRequest, reply: FastifyRe
 
 export async function unregisterTokenHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
-    const body = req.body as any;
-    if (!body?.token) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'token is required', code: 'VALIDATION_ERROR' },
-      });
-    }
+    const body = parseBody(UnregisterTokenSchema, req.body);
     await notificationService.unregisterToken(body.token, extractUserId(req));
     return reply.send({ success: true, data: { unregistered: true } });
   } catch (err: any) {
@@ -159,13 +156,7 @@ export async function updatePreferencesHandler(req: FastifyRequest, reply: Fasti
 export async function sendToUserHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const instCode = extractInstCode(req);
-    const body = req.body as any;
-    if (!body?.userId || !body?.title || !body?.body) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'userId, title, body are required', code: 'VALIDATION_ERROR' },
-      });
-    }
+    const body = parseBody(SendToUserSchema, req.body);
     const id = await notificationService.sendToUser({
       institutionCode: instCode,
       recipientId: body.userId,
@@ -184,19 +175,7 @@ export async function sendToUserHandler(req: FastifyRequest, reply: FastifyReply
 export async function sendBatchHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const instCode = extractInstCode(req);
-    const body = req.body as any;
-    if (!body?.recipientIds || !Array.isArray(body.recipientIds) || body.recipientIds.length === 0) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'recipientIds array is required', code: 'VALIDATION_ERROR' },
-      });
-    }
-    if (!body?.title || !body?.body) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'title and body are required', code: 'VALIDATION_ERROR' },
-      });
-    }
+    const body = parseBody(SendBatchSchema, req.body);
     const data = await notificationService.sendToUsers({
       institutionCode: instCode,
       recipientIds: body.recipientIds,
@@ -221,13 +200,7 @@ export async function createCampaignHandler(req: FastifyRequest, reply: FastifyR
   try {
     const instCode = extractInstCode(req);
     const userId = extractUserId(req);
-    const body = req.body as any;
-    if (!body?.title || !body?.body || !body?.target) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'title, body, target are required', code: 'VALIDATION_ERROR' },
-      });
-    }
+    const body = parseBody(CreateCampaignSchema, req.body);
     const id = await notificationService.createCampaign({
       institutionCode: instCode,
       title: body.title,
@@ -313,21 +286,15 @@ export async function getTemplatesHandler(req: FastifyRequest, reply: FastifyRep
 export async function upsertTemplateHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const instCode = extractInstCode(req);
-    const body = req.body as any;
-    if (!body?.type || !body?.titleTemplate || !body?.bodyTemplate) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'type, titleTemplate, bodyTemplate are required', code: 'VALIDATION_ERROR' },
-      });
-    }
+    const body = parseBody(UpsertTemplateSchema, req.body);
     const data = await notificationService.upsertTemplate({
       institutionCode: instCode,
       type: body.type,
-      channel: body.channel || 'push',
+      channel: body.channel,
       titleTemplate: body.titleTemplate,
       bodyTemplate: body.bodyTemplate,
-      locale: body.locale || 'en',
-      isActive: body.isActive ?? true,
+      locale: body.locale,
+      isActive: body.isActive,
     });
     return reply.send({ success: true, data });
   } catch (err: any) {

@@ -1,5 +1,7 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { hodService } from './hod.service.js';
+import { parseBody } from '../shared/utils/validation.js';
+import { AssignInstructorSchema, CreateCourseSchema, HallTicketStatusSchema, NoticeSchema } from './hod.schema.js';
 
 /**
  * Resolves tenant + department scope for HOD routes.
@@ -75,7 +77,7 @@ export async function getKPIsHandler(request: FastifyRequest, reply: FastifyRepl
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to fetch HOD KPIs' },
+      error: { code: err.code, message: err.message || 'Failed to fetch HOD KPIs' },
     });
   }
 }
@@ -88,7 +90,7 @@ export async function getFacultyHandler(request: FastifyRequest, reply: FastifyR
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to fetch HOD faculty' },
+      error: { code: err.code, message: err.message || 'Failed to fetch HOD faculty' },
     });
   }
 }
@@ -101,7 +103,7 @@ export async function getCoursesHandler(request: FastifyRequest, reply: FastifyR
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to fetch department courses' },
+      error: { code: err.code, message: err.message || 'Failed to fetch department courses' },
     });
   }
 }
@@ -110,25 +112,17 @@ export async function createCourseHandler(request: FastifyRequest, reply: Fastif
   try {
     const scope = getTenantAndDept(request);
     const { instCode } = scope;
-    const body = request.body as any;
-    const semester = body?.semester == null ? '' : String(body.semester).trim();
-    if (!body?.code || !body?.name || !semester) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'Course code, name, and semester are required' },
-      });
-    }
+    const body = parseBody(CreateCourseSchema, request.body);
 
     const created = await hodService.createCourse(instCode, {
       ...body,
-      semester,
       department: resolveWriteDepartment(scope, body?.department) || 'General Engineering',
     });
     return reply.status(201).send({ success: true, data: created });
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to create department course' },
+      error: { code: err.code, message: err.message || 'Failed to create department course' },
     });
   }
 }
@@ -137,16 +131,7 @@ export async function assignCourseInstructorHandler(request: FastifyRequest, rep
   try {
     const { instCode, department, isHod } = getTenantAndDept(request);
     const { id } = request.params as { id: string };
-    const body = request.body as any;
-    const facultyId = body?.facultyId || body?.instructorId;
-    const facultyName = body?.facultyName || body?.instructorName;
-
-    if (!facultyId) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'facultyId is required to assign instructor' },
-      });
-    }
+    const { facultyId, facultyName } = parseBody(AssignInstructorSchema, request.body);
 
     const updated = await hodService.assignCourseInstructor(
       instCode,
@@ -159,7 +144,7 @@ export async function assignCourseInstructorHandler(request: FastifyRequest, rep
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to assign instructor to course' },
+      error: { code: err.code, message: err.message || 'Failed to assign instructor to course' },
     });
   }
 }
@@ -173,7 +158,7 @@ export async function getExamEligibilityHandler(request: FastifyRequest, reply: 
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to fetch exam eligibility records' },
+      error: { code: err.code, message: err.message || 'Failed to fetch exam eligibility records' },
     });
   }
 }
@@ -182,18 +167,9 @@ export async function updateHallTicketStatusHandler(request: FastifyRequest, rep
   try {
     const { instCode, department } = getTenantAndDept(request);
     const { id } = request.params as { id: string };
-    const body = request.body as any;
-    const user = (request as any).user;
-
-    const status = body?.status;
-    const note = body?.note || body?.remarks;
-
-    if (!status) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'Status is required (eligible | condonation_needed | detained)' },
-      });
-    }
+    const body = parseBody(HallTicketStatusSchema, request.body);
+    const status = body.status;
+    const note = body.note || body.remarks;
 
     const updated = await hodService.updateHallTicketStatus(
       instCode,
@@ -208,7 +184,7 @@ export async function updateHallTicketStatusHandler(request: FastifyRequest, rep
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to update hall ticket status' },
+      error: { code: err.code, message: err.message || 'Failed to update hall ticket status' },
     });
   }
 }
@@ -221,7 +197,7 @@ export async function getNoticesHandler(request: FastifyRequest, reply: FastifyR
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to fetch department notices' },
+      error: { code: err.code, message: err.message || 'Failed to fetch department notices' },
     });
   }
 }
@@ -230,15 +206,9 @@ export async function createNoticeHandler(request: FastifyRequest, reply: Fastif
   try {
     const scope = getTenantAndDept(request);
     const { instCode } = scope;
-    const body = request.body as any;
-    const user = (request as any).user;
-
-    if (!body?.title || !body?.content) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'Title and content are required' },
-      });
-    }
+    const body = parseBody(NoticeSchema, request.body);
+    // Author is always the signed-in user; never a client-supplied name.
+    const user = { ...(request as any).user, name: actorName(request) };
 
     const created = await hodService.createNotice(instCode, user, {
       ...body,
@@ -249,7 +219,7 @@ export async function createNoticeHandler(request: FastifyRequest, reply: Fastif
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to create department notice' },
+      error: { code: err.code, message: err.message || 'Failed to create department notice' },
     });
   }
 }
@@ -259,14 +229,7 @@ export async function updateNoticeHandler(request: FastifyRequest, reply: Fastif
     const scope = getTenantAndDept(request);
     const { instCode } = scope;
     const { id } = request.params as { id: string };
-    const body = request.body as any;
-
-    if (!body?.title || !body?.content) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'Title and content are required' },
-      });
-    }
+    const body = parseBody(NoticeSchema, request.body);
 
     const updated = await hodService.updateNotice(
       instCode,
@@ -282,7 +245,7 @@ export async function updateNoticeHandler(request: FastifyRequest, reply: Fastif
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to update department notice' },
+      error: { code: err.code, message: err.message || 'Failed to update department notice' },
     });
   }
 }
@@ -297,7 +260,7 @@ export async function deleteNoticeHandler(request: FastifyRequest, reply: Fastif
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to delete department notice' },
+      error: { code: err.code, message: err.message || 'Failed to delete department notice' },
     });
   }
 }
@@ -311,7 +274,7 @@ export async function getStudentsHandler(request: FastifyRequest, reply: Fastify
   } catch (err: any) {
     return reply.status(err.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to fetch department students' },
+      error: { code: err.code, message: err.message || 'Failed to fetch department students' },
     });
   }
 }

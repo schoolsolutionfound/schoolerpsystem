@@ -9,7 +9,14 @@ import {
   UpdateExpenseSchema,
   CreateUserSchema,
   BulkCreateUsersSchema,
+  UpdateInstitutionConfigSchema,
+  UpdateStudentSchema,
+  UpdateTeacherSchema,
+  UpdateUserSchema,
+  PromoteStudentsSchema,
+  GraduateStudentsSchema,
 } from './admin.schema.js';
+import { parseBody } from '../shared/utils/validation.js';
 import { notifyFeePaid } from '../notifications/notification.triggers.js';
 import { dbFindUserByIdOrUid } from '../shared/db/index.js';
 
@@ -50,7 +57,7 @@ export async function getInstitutionConfigHandler(request: FastifyRequest, reply
 export async function updateInstitutionConfigHandler(request: FastifyRequest, reply: FastifyReply) {
   try {
     const instCode = extractInstCode(request);
-    const body = request.body as any;
+    const body = parseBody(UpdateInstitutionConfigSchema, request.body);
     const actorRole = (request.user as any)?.role || '';
     const data = await adminService.updateInstitutionConfig(instCode, body, actorRole);
     return reply.send({ success: true, data });
@@ -152,7 +159,7 @@ export async function updateStudentHandler(request: FastifyRequest, reply: Fasti
   try {
     const instCode = extractInstCode(request);
     const { id } = request.params as { id: string };
-    const body = request.body as any;
+    const body = parseBody(UpdateStudentSchema, request.body);
     const data = await adminService.updateStudent(id, body, instCode);
     return reply.send({ success: true, data });
   } catch (err: any) {
@@ -180,7 +187,7 @@ export async function deleteStudentHandler(request: FastifyRequest, reply: Fasti
 export async function promoteStudentsHandler(request: FastifyRequest, reply: FastifyReply) {
   try {
     const instCode = extractInstCode(request);
-    const { studentIds, targetClassSectionId, academicYear } = request.body as any;
+    const { studentIds, targetClassSectionId, academicYear } = parseBody(PromoteStudentsSchema, request.body);
     const data = await adminService.promoteStudents(studentIds, targetClassSectionId, academicYear, instCode);
     return reply.send({ success: true, data });
   } catch (err: any) {
@@ -194,7 +201,7 @@ export async function promoteStudentsHandler(request: FastifyRequest, reply: Fas
 export async function graduateStudentsHandler(request: FastifyRequest, reply: FastifyReply) {
   try {
     const instCode = extractInstCode(request);
-    const { studentIds } = request.body as any;
+    const { studentIds } = parseBody(GraduateStudentsSchema, request.body);
     const data = await adminService.graduateStudents(studentIds, instCode);
     return reply.send({ success: true, data });
   } catch (err: any) {
@@ -361,7 +368,7 @@ export async function updateTeacherHandler(request: FastifyRequest, reply: Fasti
   try {
     const instCode = extractInstCode(request);
     const { id } = request.params as { id: string };
-    const body = request.body as any;
+    const body = parseBody(UpdateTeacherSchema, request.body);
     const data = await adminService.updateTeacher(id, body, instCode);
     return reply.send({ success: true, data });
   } catch (err: any) {
@@ -463,7 +470,7 @@ export async function updateUserHandler(request: FastifyRequest, reply: FastifyR
   try {
     const instCode = extractInstCode(request);
     const { id } = request.params as { id: string };
-    const body = request.body as any;
+    const body = parseBody(UpdateUserSchema, request.body);
     const data = await adminService.updateUser(id, instCode, body, request.user?.role);
     return reply.send({ success: true, data });
   } catch (err: any) {

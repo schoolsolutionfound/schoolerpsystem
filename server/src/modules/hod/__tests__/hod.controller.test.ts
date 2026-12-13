@@ -1,16 +1,24 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { createCourse, assignCourseInstructor, getKPIs } = vi.hoisted(() => ({
+const { createCourse, assignCourseInstructor, getKPIs, createNotice, updateHallTicketStatus } = vi.hoisted(() => ({
   createCourse: vi.fn(),
   assignCourseInstructor: vi.fn(),
   getKPIs: vi.fn(),
+  createNotice: vi.fn(),
+  updateHallTicketStatus: vi.fn(),
 }));
 
 vi.mock('../hod.service.js', () => ({
-  hodService: { createCourse, assignCourseInstructor, getKPIs },
+  hodService: { createCourse, assignCourseInstructor, getKPIs, createNotice, updateHallTicketStatus },
 }));
 
-import { assignCourseInstructorHandler, createCourseHandler, getKPIsHandler } from '../hod.controller.js';
+import {
+  assignCourseInstructorHandler,
+  createCourseHandler,
+  createNoticeHandler,
+  getKPIsHandler,
+  updateHallTicketStatusHandler,
+} from '../hod.controller.js';
 
 function mockReply() {
   return {
@@ -45,7 +53,8 @@ describe('createCourseHandler semester validation', () => {
     await createCourseHandler(request({ code: 'CS101', name: 'Intro to CS' }), reply as any);
 
     expect(reply.statusCode).toBe(400);
-    expect(reply.payload.error.message).toMatch(/semester are required/);
+    expect(reply.payload.error.code).toBe('VALIDATION_ERROR');
+    expect(reply.payload.error.message).toMatch(/^semester:/);
     expect(createCourse).not.toHaveBeenCalled();
   });
 
@@ -126,3 +135,53 @@ describe('HOD department scoping', () => {
     expect(assignCourseInstructor).toHaveBeenLastCalledWith('GIS001', 'c1', expect.any(Object), undefined);
   });
 });
+
+describe('HOD request validation', () => {
+  const hod = { role: 'hod', department: 'Computer Science', email: 'hod@x.test' };
+
+  it('drops unverified instructor fields from course creation', async () => {
+    createCourse.mockResolvedValue({ id: 'c' });
+    await createCourseHandler(
+      requestAs(hod, { body: { code: 'C1', name: 'N', semester: '1', instructorId: 'someone', credits: '4' } }),
+      mockReply() as any
+    );
+    const payload = createCourse.mock.calls[0][1];
+    expect(payload.instructorId).toBeUndefined();
+    expect(payload.credits).toBe(4);
+  });
+
+  it('rejects an unknown course type', async () => {
+    const reply = mockReply();
+    await createCourseHandler(requestAs(hod, { body: { code: 'C1', name: 'N', semester: '1', type: 'bogus' } }), reply as any);
+    expect(reply.statusCode).toBe(400);
+    expect(createCourse).not.toHaveBeenCalled();
+  });
+
+  it('requires a faculty id (accepting the instructorId alias) to assign', async () => {
+    const reply = mockReply();
+    await assignCourseInstructorHandler(requestAs(hod, { params: { id: 'c1' }, body: {} }), reply as any);
+    expect(reply.statusCode).toBe(400);
+
+    assignCourseInstructor.mockResolvedValue({ id: 'c1' });
+    await assignCourseInstructorHandler(requestAs(hod, { params: { id: 'c1' }, body: { instructorId: 'f9' } }), mockReply() as any);
+    expect(assignCourseInstructor).toHaveBeenCalledWith('GIS001', 'c1', { facultyId: 'f9', facultyName: undefined }, 'Computer Science');
+  });
+
+  it('rejects an invalid hall-ticket status', async () => {
+    const reply = mockReply();
+    await updateHallTicketStatusHandler(requestAs(hod, { params: { id: 'e1' }, body: { status: 'approved' } }), reply as any);
+    expect(reply.statusCode).toBe(400);
+    expect(updateHallTicketStatus).not.toHaveBeenCalled();
+  });
+
+  it('records the signed-in user as notice author, ignoring a client authorName', async () => {
+    createNotice.mockResolvedValue({ id: 'n' });
+    const req = requestAs(hod, { body: { title: 'T', content: 'C', authorName: 'The Principal' } });
+    req.dbUser = { fullName: 'Dr. Real HOD' };
+    await createNoticeHandler(req, mockReply() as any);
+    const [, user, payload] = createNotice.mock.calls[0];
+    expect(user.name).toBe('Dr. Real HOD');
+    expect(payload.authorName).toBeUndefined();
+  });
+});
+

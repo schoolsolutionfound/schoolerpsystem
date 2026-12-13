@@ -1,4 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
+import { parseBody } from '../shared/utils/validation.js';
+import { CreateSchoolNoticeSchema, UpdateSchoolNoticeSchema } from './announcements.schema.js';
 import { announcementsService } from './announcements.service.js';
 
 export async function listAnnouncementsHandler(request: FastifyRequest, reply: FastifyReply) {
@@ -22,9 +24,9 @@ export async function listAnnouncementsHandler(request: FastifyRequest, reply: F
 
     return reply.send({ success: true, data: announcements });
   } catch (err: any) {
-    return reply.status(500).send({
+    return reply.status(err?.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to list announcements' },
+      error: { code: err?.code, message: err.message || 'Failed to list announcements' },
     });
   }
 }
@@ -40,30 +42,25 @@ export async function createAnnouncementHandler(request: FastifyRequest, reply: 
       });
     }
 
-    const body = request.body as any;
-    if (!body?.title?.trim() || !body?.content?.trim()) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'Title and content are required' },
-      });
-    }
+    const body = parseBody(CreateSchoolNoticeSchema, request.body);
 
     const created = await announcementsService.createAnnouncement(instCode, {
-      title: body.title.trim(),
-      content: body.content.trim(),
+      title: body.title,
+      content: body.content,
       targetAudience: body.targetAudience,
       department: body.department,
       priority: body.priority,
       authorId: user.uid,
-      authorName: (request as any).dbUser?.fullName || body.author || 'School Administration',
+      // Never a client-supplied name: authorship comes from the signed-in user.
+      authorName: (request as any).dbUser?.fullName || user.email || 'School Administration',
       authorRole: user.role,
     });
 
     return reply.status(201).send({ success: true, data: created });
   } catch (err: any) {
-    return reply.status(500).send({
+    return reply.status(err?.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to create announcement' },
+      error: { code: err?.code, message: err.message || 'Failed to create announcement' },
     });
   }
 }
@@ -80,7 +77,7 @@ export async function updateAnnouncementHandler(request: FastifyRequest, reply: 
     }
 
     const { id } = request.params as { id: string };
-    const body = (request.body as any) || {};
+    const body = parseBody(UpdateSchoolNoticeSchema, request.body);
     const updated = await announcementsService.updateAnnouncement(
       instCode,
       id,
@@ -104,9 +101,9 @@ export async function updateAnnouncementHandler(request: FastifyRequest, reply: 
 
     return reply.send({ success: true, data: updated });
   } catch (err: any) {
-    return reply.status(500).send({
+    return reply.status(err?.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to update announcement' },
+      error: { code: err?.code, message: err.message || 'Failed to update announcement' },
     });
   }
 }
@@ -139,9 +136,9 @@ export async function deleteAnnouncementHandler(request: FastifyRequest, reply: 
 
     return reply.send({ success: true, message: 'Announcement deleted' });
   } catch (err: any) {
-    return reply.status(500).send({
+    return reply.status(err?.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to delete announcement' },
+      error: { code: err?.code, message: err.message || 'Failed to delete announcement' },
     });
   }
 }

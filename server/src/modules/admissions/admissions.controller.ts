@@ -1,4 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
+import { parseBody } from '../shared/utils/validation.js';
+import { CreateAdmissionSchema, UpdateAdmissionStatusSchema } from './admissions.schema.js';
 import { admissionsService } from './admissions.service.js';
 import { normalizeRole } from '../shared/middleware/auth.js';
 import { dbFindUserByIdOrUid } from '../shared/db/index.js';
@@ -94,7 +96,7 @@ export class AdmissionsController {
 
   public async createAdmission(request: FastifyRequest, reply: FastifyReply) {
     try {
-      const body = request.body as any;
+      const body = parseBody(CreateAdmissionSchema, request.body);
       const user = request.user;
       if (!user) {
         return reply.status(401).send({
@@ -110,13 +112,6 @@ export class AdmissionsController {
 
       if (!isDev && !isStaff && !isParent) {
         return forbidden(reply, 'Only parents and admission staff can submit admission applications.');
-      }
-
-      if (!body?.schoolId) {
-        return reply.status(400).send({
-          success: false,
-          error: { message: 'schoolId is required', code: 'VALIDATION_ERROR' },
-        });
       }
 
       let parentId = body.parentId;
@@ -171,7 +166,10 @@ export class AdmissionsController {
   public async updateAdmissionStatus(request: FastifyRequest, reply: FastifyReply) {
     try {
       const { id } = request.params as any;
-      const { status, entranceTestDate, entranceTestVenue, entranceTestInstructions } = request.body as any;
+      const { status, entranceTestDate, entranceTestVenue, entranceTestInstructions } = parseBody(
+        UpdateAdmissionStatusSchema,
+        request.body
+      );
       const user = request.user;
       if (!user) {
         return reply.status(401).send({

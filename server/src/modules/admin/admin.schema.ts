@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { idList, stringList, text } from '../shared/utils/validation.js';
 
 const amount = z.coerce.number().positive('amount must be greater than 0').max(999999999);
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
@@ -157,3 +158,98 @@ export const BulkCreateUsersSchema = z.object({
 });
 
 export type BulkCreateRecordInput = z.infer<typeof BulkCreateRecordSchema>;
+
+// ── Bodies that were previously passed to services unvalidated ──────────────
+// Fields mirror what each service reads; unknown keys are stripped.
+
+/** Optional email: '' is allowed (no change), anything else must be an email. */
+const optionalEmail = z
+  .string()
+  .trim()
+  .max(255)
+  .refine((v) => v === '' || z.string().email().safeParse(v).success, 'must be a valid email address')
+  .optional();
+
+const classSubjects = z.record(z.string().max(255), stringList(200, 255));
+
+export const UpdateInstitutionConfigSchema = z.object({
+  departments: stringList().optional(),
+  academicYears: stringList().optional(),
+  yearsOfStudy: stringList().optional(),
+  courses: stringList().optional(),
+  sections: stringList().optional(),
+  classSubjects: classSubjects.optional(),
+  // Shapes are owned by the service/academicStructure; only bound the size here.
+  terms: z.array(z.unknown()).max(500).optional(),
+  blockedDates: z.array(z.unknown()).max(2000).optional(),
+  defaultTempPassword: z.string().max(128).optional(),
+  maintenanceEnabled: z.boolean().optional(),
+  maintenanceMinVersion: text(50).optional(),
+  timezone: z.string().max(100).optional(),
+  clearStructure: z.boolean().optional(),
+});
+
+export const UpdateStudentSchema = z.object({
+  firstName: text(100).optional(),
+  lastName: text(100).optional(),
+  email: optionalEmail,
+  rollNoOrUSN: text(100).optional(),
+  department: text(255).optional(),
+  academicYear: text(50).optional(),
+  section: text(100).optional(),
+  phone: text(20).optional(),
+  parentPhone: text(20).optional(),
+  dob: text(20).optional(),
+  gender: text(20).optional(),
+  admissionNo: text(100).optional(),
+  admissionDate: text(20).optional(),
+  sessionId: text(100).optional(),
+  tenthPercentage: text(10).optional(),
+  twelfthPercentage: text(10).optional(),
+});
+
+export const UpdateTeacherSchema = z.object({
+  firstName: text(100).optional(),
+  lastName: text(100).optional(),
+  email: optionalEmail,
+  employeeId: text(100).optional(),
+  department: text(255).optional(),
+  phone: text(20).optional(),
+  dob: text(20).optional(),
+  gender: text(20).optional(),
+  designation: text(100).optional(),
+  employmentType: text(50).optional(),
+  joiningDate: text(20).optional(),
+  classSection: z
+    .object({
+      department: text(255),
+      academicYear: text(50),
+      section: text(100),
+    })
+    .optional(),
+  program: text(255).optional(),
+  semester: text(50).optional(),
+});
+
+export const UpdateUserSchema = z.object({
+  fullName: text(200).optional(),
+  email: optionalEmail,
+  role: z.string().trim().max(50).optional(),
+  roles: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
+  phone: text(20).optional(),
+  parentPhone: text(20).optional(),
+  employeeId: text(100).optional(),
+  rollNoOrUSN: text(100).optional(),
+  department: text(255).optional(),
+  title: text(200).optional(),
+});
+
+export const PromoteStudentsSchema = z.object({
+  studentIds: idList(),
+  targetClassSectionId: z.string().min(1, 'targetClassSectionId is required').max(100),
+  academicYear: text(50).optional().default(''),
+});
+
+export const GraduateStudentsSchema = z.object({
+  studentIds: idList(),
+});
