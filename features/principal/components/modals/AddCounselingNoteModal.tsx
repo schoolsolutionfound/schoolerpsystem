@@ -21,6 +21,7 @@ import {
   CounselingConcernCategory,
   CONCERN_LABELS,
 } from '../../types/principal.types';
+import { toLocalYMD } from '../../../../utils/localDate';
 
 interface AddCounselingNoteModalProps {
   visible: boolean;
@@ -118,7 +119,7 @@ export const AddCounselingNoteModal: React.FC<AddCounselingNoteModalProps> = ({
         actionPlan: actionPlan.trim(),
         parentContacted,
         status: 'active',
-        date: new Date().toISOString().split('T')[0],
+        date: toLocalYMD(),
       });
       reset();
       onClose();

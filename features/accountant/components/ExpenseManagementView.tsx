@@ -45,6 +45,7 @@ import {
   FREQUENCY_OPTIONS,
   payrollFrequencyLabel,
 } from '../utils/payrollUtils';
+import { toLocalYMD } from '../../../utils/localDate';
 
 const METHOD_LABELS: Record<PaymentMethod, string> = {
   bank_transfer: 'Bank Transfer',
@@ -295,7 +296,7 @@ export const ExpenseManagementView: React.FC = () => {
         vehicleNo: vehicleNo.trim() || undefined,
         amount: numAmount,
         paymentMethod,
-        paymentDate: new Date().toISOString().split('T')[0],
+        paymentDate: toLocalYMD(),
         status,
         notes: notes.trim() || undefined,
       });

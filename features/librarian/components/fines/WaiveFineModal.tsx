@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Feather } from '../common/Icons';
 import { Fine, StudentProfile } from '../../types';
+import { toLocalYMD } from '../../../../utils/localDate';
 
 export const WaiveFineModal = ({
   visible,
@@ -60,7 +61,7 @@ export const WaiveFineModal = ({
     const waivedFine: Fine = {
       ...fine,
       status: 'WAIVED',
-      updatedAt: new Date().toISOString().split('T')[0],
+      updatedAt: toLocalYMD(),
     };
 
     setSubmitting(false);

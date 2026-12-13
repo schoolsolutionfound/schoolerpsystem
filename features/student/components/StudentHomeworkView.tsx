@@ -4,6 +4,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BorderRadius } from '../../../constants/theme';
 import { FontFamily } from '../../../constants/fonts';
 import { fetchStudentHomeworkApi } from '../../../api/academics';
+import { toLocalYMD } from '../../../utils/localDate';
 
 interface HomeworkItem {
   id: string;
@@ -54,7 +55,7 @@ export const StudentHomeworkView: React.FC = () => {
   };
 
   const isOverdue = (dueDate: string) => {
-    return new Date(dueDate) < new Date(new Date().toISOString().slice(0, 10));
+    return new Date(dueDate) < new Date(toLocalYMD());
   };
 
   return (

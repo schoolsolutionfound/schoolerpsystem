@@ -15,6 +15,7 @@ import { TimetableSkeleton } from './skeletons';
 import { ShimmerProvider } from './ShimmerSkeleton';
 import { FontFamily } from '../../../constants/fonts';
 import { useUserStore } from '../../../store/useUserStore';
+import { toLocalYMD } from '../../../utils/localDate';
 
 interface PeriodItem {
   id: string;
@@ -42,7 +43,7 @@ function getWeekDays(baseDate: Date) {
       dayNumber: d.getDate(),
       dayName: dayNames[i],
       monthName: d.toLocaleDateString('en-US', { month: 'short' }),
-      dateString: d.toISOString().slice(0, 10),
+      dateString: toLocalYMD(d),
       dayOfWeek: i + 1,
     });
   }

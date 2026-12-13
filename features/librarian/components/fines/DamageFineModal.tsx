@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '../common/Icons';
 import { Fine, StudentProfile, BookCopy, Book, DamageType, CopyCondition, CopyStatus, Loan } from '../../types';
+import { toLocalYMD } from '../../../../utils/localDate';
 
 export const DamageFineModal = ({
   visible,
@@ -269,8 +270,8 @@ export const DamageFineModal = ({
       amount: amt,
       paidAmount: amt,
       status: 'PAID',
-      createdAt: new Date().toISOString().split('T')[0],
-      updatedAt: new Date().toISOString().split('T')[0],
+      createdAt: toLocalYMD(),
+      updatedAt: toLocalYMD(),
     };
 
     let updatedCopy: BookCopy | undefined;
@@ -279,7 +280,7 @@ export const DamageFineModal = ({
         ...selectedCopy,
         condition: isLost ? 'BAD' : copyCondition,
         status: isLost ? 'LOST' : isDue ? selectedCopy.status : copyStatus,
-        updatedAt: new Date().toISOString().split('T')[0],
+        updatedAt: toLocalYMD(),
       };
     }
 

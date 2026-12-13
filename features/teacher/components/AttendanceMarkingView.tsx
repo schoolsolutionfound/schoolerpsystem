@@ -25,6 +25,7 @@ import {
 import { TeacherAttendanceSkeleton } from './skeletons';
 
 import { useAttendanceStore } from '../services/attendanceStore';
+import { toLocalYMD } from '../../../utils/localDate';
 
 export interface TeacherClassCard {
   id: string;
@@ -234,7 +235,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
   // Check if attendance is already marked today for this class card
   const isCardMarked = useCallback(
     (item: TeacherClassCard) => {
-      const today = selectedDate || new Date().toISOString().slice(0, 10);
+      const today = selectedDate || toLocalYMD();
       const norm = normalizeClassAndSection(item.className);
       const fullClsStr = `${item.className}-${item.sectionName}`;
       const normClsStr = `Class ${norm.className}-${item.sectionName}`;
@@ -397,6 +398,10 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
       }
 
       setLocked(existingRes?.record?.status === 'locked');
+      // A register that has never been saved starts editable; saved attendance
+      // stays protected until the teacher taps Edit / the row pencil.
+      setIsAllEditable(!existingRes?.record);
+      setEditingStudentIds(new Set());
       const initial: Record<string, Status> = {};
       if (existingRes?.record) {
         for (const e of existingRes.entries || []) {

@@ -20,6 +20,7 @@ import { FontFamily } from '../../constants/fonts';
 import { fetchMyTimetableApi } from '../../api/academics';
 import { useUserStore } from '../../store/useUserStore';
 import { FeedbackSkeleton } from '../../features/shared/components/skeletons/SharedSkeletons';
+import { toLocalYMD } from '../../utils/localDate';
 
 interface SubjectItem {
   id: string;
@@ -67,7 +68,7 @@ export default function StudentFeedbackScreen() {
   // Dynamically load enrolled subjects and teachers from student's timetable API
   const loadSubjects = useCallback(async () => {
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = toLocalYMD();
       const res = await fetchMyTimetableApi(today);
       const slots = res?.slots || [];
       const className = res?.classSection?.name || userDept || '';

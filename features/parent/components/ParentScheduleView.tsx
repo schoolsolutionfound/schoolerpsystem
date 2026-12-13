@@ -4,11 +4,12 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BorderRadius } from '../../../constants/theme';
 import { FontFamily } from '../../../constants/fonts';
 import { fetchParentTimetableApi } from '../../../api/academics';
+import { toLocalYMD } from '../../../utils/localDate';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const ParentScheduleView: React.FC = () => {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(toLocalYMD());
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -145,7 +146,7 @@ export const ParentScheduleView: React.FC = () => {
                   <Text style={styles.cornerHeaderText}>Period</Text>
                 </View>
                 {weekDays.map((d) => {
-                  const isToday = d === new Date().getUTCDay();
+                  const isToday = d === new Date().getDay();
                   return (
                     <View
                       key={d}
@@ -167,7 +168,7 @@ export const ParentScheduleView: React.FC = () => {
                   </View>
                   {weekDays.map((d) => {
                     const s = slotFor(d, p);
-                    const isToday = d === new Date().getUTCDay();
+                    const isToday = d === new Date().getDay();
                     return (
                       <View
                         key={`${d}-${p.id}`}

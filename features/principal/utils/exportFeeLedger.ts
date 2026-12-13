@@ -3,6 +3,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import { StudentFeeRecord } from '../types/principal.types';
+import { toLocalYMD } from '../../../utils/localDate';
 
 function escapeCsvField(val: string | number | undefined | null): string {
   if (val === undefined || val === null) return '""';
@@ -84,7 +85,7 @@ export async function exportFeeListCSV(
     }
 
     const csvContent = generateFeeCsvString(type, records, institutionName);
-    const timestamp = new Date().toISOString().slice(0, 10);
+    const timestamp = toLocalYMD();
     const filename = `Fee_${type === 'dues' ? 'Outstanding_Dues' : 'Collection_Audit'}_${timestamp}.csv`;
 
     if (Platform.OS === 'web') {

@@ -16,6 +16,7 @@ import {
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { useConfigStore } from '../../../store/useConfigStore';
+import { toLocalYMD } from '../../../utils/localDate';
 
 export type LeaveType = 'casual' | 'medical' | 'earned' | 'duty' | 'other';
 export type LeaveStatus = 'pending' | 'approved' | 'rejected';
@@ -224,7 +225,7 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
   const approvedCount = useMemo(() => baseRequests.filter((r) => r.status === 'approved').length, [baseRequests]);
   const rejectedCount = useMemo(() => baseRequests.filter((r) => r.status === 'rejected').length, [baseRequests]);
   const onLeaveTodayCount = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toLocalYMD();
     return baseRequests.filter((r) => r.status === 'approved' && r.startDate <= today && r.endDate >= today).length;
   }, [baseRequests]);
 

@@ -8,6 +8,7 @@ import {
   HallTicketStatus,
   HODDepartmentStudent,
 } from '../features/hod/types/hod.types';
+import { toLocalYMD } from '../utils/localDate';
 
 export async function fetchHODKPIsApi(department?: string): Promise<HODKPIs> {
   try {
@@ -180,8 +181,8 @@ export async function fetchDepartmentNoticesApi(department?: string): Promise<De
       priority: n.priority || 'normal',
       targetAudience: n.targetAudience || 'faculty',
       publishedDate: n.createdAt
-        ? new Date(n.createdAt).toISOString().split('T')[0]
-        : new Date().toISOString().split('T')[0],
+        ? toLocalYMD(new Date(n.createdAt))
+        : toLocalYMD(),
       authorName: n.authorName || 'Head of Department',
       authorRole: n.authorRole || 'hod',
     }));
@@ -213,8 +214,8 @@ export async function createDepartmentNoticeApi(
       priority: n?.priority || noticeData.priority,
       targetAudience: n?.targetAudience || noticeData.targetAudience,
       publishedDate: n?.createdAt
-        ? new Date(n.createdAt).toISOString().split('T')[0]
-        : new Date().toISOString().split('T')[0],
+        ? toLocalYMD(new Date(n.createdAt))
+        : toLocalYMD(),
       authorName: n?.authorName || 'Head of Department',
       authorRole: n?.authorRole || 'hod',
     },
@@ -241,8 +242,8 @@ export async function updateDepartmentNoticeApi(
       priority: n?.priority || noticeData.priority,
       targetAudience: n?.targetAudience || noticeData.targetAudience,
       publishedDate: n?.createdAt
-        ? new Date(n.createdAt).toISOString().split('T')[0]
-        : new Date().toISOString().split('T')[0],
+        ? toLocalYMD(new Date(n.createdAt))
+        : toLocalYMD(),
       authorName: n?.authorName || 'Head of Department',
       authorRole: n?.authorRole || 'hod',
     },
