@@ -49,6 +49,7 @@ import { FloatingFooter } from '../../features/shared/components/layout/Floating
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
 import { AdminDrawer } from '../../features/admin/components/AdminDrawer';
 import { AdminPaymentSettingsView } from '../../features/admin/components/AdminPaymentSettingsView';
+import { AdminFeesView } from '../../features/admin/components/AdminFeesView';
 import { AdminSettingsView } from '../../features/admin/components/AdminSettingsView';
 import { AdminAnnouncementsView } from '../../features/announcements';
 import { TransportManagementView } from '../../features/shared/transport/TransportManagementView';
@@ -88,7 +89,7 @@ export default function AdminHomeScreen() {
     };
   };
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'institution' | 'students' | 'teachers' | 'users' | 'parents' | 'academics' | 'timetable' | 'attendance' | 'announcements' | 'payments' | 'transport' | 'settings' | 'profile'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'institution' | 'students' | 'teachers' | 'users' | 'parents' | 'academics' | 'timetable' | 'attendance' | 'announcements' | 'payments' | 'fees' | 'transport' | 'settings' | 'profile'>('dashboard');
   useDebugTab('admin', activeTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
@@ -98,7 +99,7 @@ export default function AdminHomeScreen() {
   useEffect(() => {
     if (searchParams.tab) {
       const tab = searchParams.tab as any;
-      if (['dashboard', 'institution', 'students', 'teachers', 'users', 'parents', 'academics', 'timetable', 'attendance', 'announcements', 'payments', 'transport', 'settings', 'profile'].includes(tab)) {
+      if (['dashboard', 'institution', 'students', 'teachers', 'users', 'parents', 'academics', 'timetable', 'attendance', 'announcements', 'payments', 'fees', 'transport', 'settings', 'profile'].includes(tab)) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setActiveTab(tab);
       }
@@ -580,6 +581,8 @@ export default function AdminHomeScreen() {
               {activeTab === 'payments' && (
                 <AdminPaymentSettingsView refreshing={refreshing} onRefresh={handleRefresh} />
               )}
+
+              {activeTab === 'fees' && <AdminFeesView />}
 
               {activeTab === 'transport' && (
                 <TransportManagementView roleLabel="Institution transport manager" />
