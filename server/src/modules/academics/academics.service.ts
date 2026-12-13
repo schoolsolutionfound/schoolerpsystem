@@ -4,7 +4,9 @@ import { institutionService } from '../institutions/institution.service.js';
 import { adaptLegacySchoolClassSection } from '../shared/academicStructure.js';
 import { db, withTransaction, dbFindUsersByInstitution, dbFindUserByIdOrUid, dbFindUsersByIdsOrUids, dbFindStudentByUsnInInstitution, dbFindStudentsByClassScope, dbFindStudentClassSectionId } from '../shared/db/index.js';
 import { getPrimaryParentChild } from '../users/parent-links.js';
-import { eq as eqSql, and as andSql, sql as sqlDrizzle } from 'drizzle-orm';
+import { eq as eqSql, and as andSql, inArray as inArraySql, sql as sqlDrizzle } from 'drizzle-orm';
+import { getInstitutionTimezone } from '../institutions/institution.service.js';
+import { todayInZone } from '../shared/utils/institutionTime.js';
 import {
   studentClasses,
   users as usersTable,
@@ -148,7 +150,10 @@ export class AcademicsService {
         const teacherIds = sections.map((s) => s.classTeacherId).filter(Boolean);
         const teacherNameMap = new Map<string, string>();
         if (teacherIds.length > 0) {
-          const teachers = await db.select({ id: usersTable.id, fullName: usersTable.fullName }).from(usersTable);
+          const teachers = await db
+            .select({ id: usersTable.id, fullName: usersTable.fullName })
+            .from(usersTable)
+            .where(andSql(eqSql(usersTable.institutionCode, institutionCode), inArraySql(usersTable.id, teacherIds)));
           teachers.forEach((t) => teacherNameMap.set(t.id, t.fullName));
         }
 
@@ -161,7 +166,11 @@ export class AcademicsService {
           .from(attendanceEntries)
           .innerJoin(attendanceRecords, eqSql(attendanceEntries.attendanceRecordId, attendanceRecords.id))
           .innerJoin(timetableSlots, eqSql(attendanceRecords.timetableSlotId, timetableSlots.id))
-          .where(eqSql(timetableSlots.institutionCode, institutionCode))
+          .where(andSql(
+            eqSql(timetableSlots.institutionCode, institutionCode),
+            // Today's attendance only (institution-local day), not all-time.
+            eqSql(attendanceRecords.date, todayInZone(await getInstitutionTimezone(institutionCode)))
+          ))
           .groupBy(timetableSlots.classSectionId);
 
         const attendanceMap = new Map<string, { present: number; total: number }>();
@@ -178,6 +187,8 @@ export class AcademicsService {
             ...s,
             studentCount,
             presentCount,
+            // Students with any attendance mark today; the rest are "not marked".
+            markedCount: attendance?.total ?? 0,
             attendanceRate,
             classTeacherName: teacherNameMap.get(s.classTeacherId) || s.classTeacherName || '',
           };

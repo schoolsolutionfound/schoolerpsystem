@@ -79,7 +79,10 @@ export class AuthService {
       Boolean(user.mustChangePassword),
       user.emailVerified ?? true,
       user.department || '',
-      placementAccess
+      placementAccess,
+      // Keep the user row with the cached auth: requests served from cache
+      // read request.dbUser (e.g. the name recorded on fee approvals).
+      user
     );
 
     // Profile-form fields come from the institution row already loaded above;

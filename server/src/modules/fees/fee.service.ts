@@ -1161,7 +1161,7 @@ export class FeeService {
     for (const r of ledger) {
       const dept = (r.charge.classSectionId && sections.get(r.charge.classSectionId)?.department) || 'General';
       add(depts, dept, r);
-      add(terms, (r.charge.term || '').trim() || 'Unspecified', r);
+      add(terms, (r.charge.term || '').trim() || 'Annual', r);
       add(years, (r.charge.academicYear || '').trim() || 'Unspecified', r);
     }
     const rate = (b: Bucket) => (b.expected > 0 ? Math.round((b.collected / b.expected) * 100) : 0);

@@ -29,7 +29,7 @@ import {
   type LedgerCharge,
   type StudentLedger,
 } from '../../../../api/fees';
-import { ChoiceChips, MoneyRow, ReasonModal, StatusPill, feeUiStyles, parseAmount } from './feeUi';
+import { ChoiceChips, MoneyRow, ReasonModal, StatusPill, ADJUSTMENT_STATUS_LABELS, canWithdrawAdjustment, localDay, feeUiStyles, parseAmount } from './feeUi';
 
 export interface FeeLedgerPermissions {
   /** Record counter payments and cancel receipts (accountant, admin). */
@@ -309,7 +309,7 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
           </Text>
           <Text style={feeUiStyles.cardMeta}>{a.chargeTitle || chargeTitle(a.chargeId)}</Text>
         </View>
-        <StatusPill status={a.status} />
+        <StatusPill status={a.status} label={ADJUSTMENT_STATUS_LABELS[a.status]} />
       </View>
       <Text style={styles.reason}>“{a.reason}”</Text>
       <Text style={feeUiStyles.cardMeta}>
@@ -334,7 +334,7 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
             </TouchableOpacity>
           </>
         ) : null}
-        {(a.status === 'pending' && permissions.canRequest) || (a.status === 'approved' && permissions.canDecide) ? (
+        {canWithdrawAdjustment(a, permissions) ? (
           <TouchableOpacity style={feeUiStyles.smallBtn} onPress={() => withdraw(a)}>
             <Text style={feeUiStyles.smallBtnText}>Withdraw</Text>
           </TouchableOpacity>
@@ -351,7 +351,7 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
             {r.receiptNo || 'Receipt'} · {formatRupees(r.amount)}
           </Text>
           <Text style={feeUiStyles.cardMeta}>
-            {(r.paymentDate || r.createdAt || '').slice(0, 10)} · {r.paymentOrderId ? 'Online' : r.paymentMethod}
+            {localDay(r.paymentDate || r.createdAt)} · {r.paymentOrderId ? 'Online' : r.paymentMethod}
           </Text>
         </View>
         <StatusPill status={r.status === 'paid' ? 'paid' : r.status === 'cancelled' ? 'cancelled' : 'pending'} label={r.status} />

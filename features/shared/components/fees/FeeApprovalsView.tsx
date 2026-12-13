@@ -12,7 +12,7 @@ import {
   type AdjustmentStatus,
   type FeeAdjustment,
 } from '../../../../api/fees';
-import { ChoiceChips, ReasonModal, StatusPill, feeUiStyles } from './feeUi';
+import { ChoiceChips, ReasonModal, StatusPill, ADJUSTMENT_STATUS_LABELS, canWithdrawAdjustment, localDay, feeUiStyles } from './feeUi';
 import { StudentLedgerModal, type FeeLedgerPermissions } from './StudentLedgerModal';
 
 /**
@@ -124,14 +124,14 @@ export function FeeApprovalsView({
                 {a.chargeAmount ? ` (${formatRupees(a.chargeAmount)})` : ''}
               </Text>
             </TouchableOpacity>
-            <StatusPill status={a.status} />
+            <StatusPill status={a.status} label={ADJUSTMENT_STATUS_LABELS[a.status]} />
           </View>
           <Text style={styles.amount}>
             {ADJUSTMENT_LABELS[a.type]} · {a.amount === null ? 'whole late fee' : formatRupees(a.amount)}
           </Text>
           <Text style={styles.reason}>“{a.reason}”</Text>
           <Text style={feeUiStyles.cardMeta}>
-            By {a.requestedByName || 'staff'} on {(a.createdAt || '').slice(0, 10)}
+            By {a.requestedByName || 'staff'} on {localDay(a.createdAt)}
             {a.decidedByName && a.status !== 'pending' ? ` · ${a.status} by ${a.decidedByName}` : ''}
             {a.decisionNote ? ` · ${a.decisionNote}` : ''}
           </Text>
@@ -152,7 +152,7 @@ export function FeeApprovalsView({
                 </TouchableOpacity>
               </>
             ) : null}
-            {(a.status === 'pending' && permissions.canRequest) || (a.status === 'approved' && permissions.canDecide) ? (
+            {canWithdrawAdjustment(a, permissions) ? (
               <TouchableOpacity style={feeUiStyles.smallBtn} onPress={() => withdraw(a)}>
                 <Text style={feeUiStyles.smallBtnText}>Withdraw</Text>
               </TouchableOpacity>

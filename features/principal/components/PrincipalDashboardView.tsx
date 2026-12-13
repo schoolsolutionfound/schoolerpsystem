@@ -129,14 +129,18 @@ export const PrincipalDashboardView: React.FC<PrincipalDashboardViewProps> = ({
     return sum > 0 ? sum : (kpis.presentStudents || 0);
   }, [rawHomerooms, kpis.presentStudents]);
 
-  const dynamicTotalAbsent = Math.max(0, dynamicTotalEnrolled - dynamicTotalPresent);
+  // Only students actually marked today count as absent; unmarked students
+  // are "not marked yet", not absent.
+  const dynamicTotalMarked = rawHomerooms.reduce((acc, h) => acc + (h.markedCount || 0), 0);
+  const dynamicTotalAbsent = Math.max(0, dynamicTotalMarked - dynamicTotalPresent);
+  const notMarkedYet = dynamicTotalEnrolled > 0 && dynamicTotalMarked === 0;
 
   const dynamicAttendancePct = useMemo(() => {
-    if (dynamicTotalEnrolled > 0) {
-      return Math.round((dynamicTotalPresent / dynamicTotalEnrolled) * 100);
+    if (dynamicTotalMarked > 0) {
+      return Math.round((dynamicTotalPresent / dynamicTotalMarked) * 100);
     }
-    return kpis.studentAttendancePct || 0;
-  }, [dynamicTotalEnrolled, dynamicTotalPresent, kpis.studentAttendancePct]);
+    return 0;
+  }, [dynamicTotalMarked, dynamicTotalPresent]);
 
   type DeptFeePoint = { label: string; paid: number; unpaid: number };
   const deptFeeAnalytics = useMemo<{
@@ -217,8 +221,8 @@ export const PrincipalDashboardView: React.FC<PrincipalDashboardViewProps> = ({
           {/* Circular Status Ring Gauge */}
           <View style={styles.circularGaugeBox}>
             <View style={styles.circularGaugeOuter}>
-              <Text style={styles.circularGaugeVal}>{dynamicAttendancePct}%</Text>
-              <Text style={styles.circularGaugeLabel}>ATTENDANCE</Text>
+              <Text style={styles.circularGaugeVal}>{notMarkedYet ? '—' : `${dynamicAttendancePct}%`}</Text>
+              <Text style={styles.circularGaugeLabel}>{notMarkedYet ? 'NOT MARKED' : 'ATTENDANCE'}</Text>
             </View>
           </View>
 

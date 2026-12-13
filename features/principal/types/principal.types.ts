@@ -64,6 +64,8 @@ export interface HomeroomSection {
   homeroomTeacherName?: string;
   studentCount: number;
   presentCount: number;
+  /** Students with an attendance mark today; the rest are not marked yet. */
+  markedCount?: number;
   attendanceRate: number; // percentage e.g. 94.2
   classRepName?: string;
   dailyNotes?: string;

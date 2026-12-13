@@ -266,6 +266,8 @@ export const CHARGE_STATUS_LABELS: Record<ChargeStatus, string> = {
 };
 
 export function formatRupees(value: number | string | null | undefined): string {
-  const n = typeof value === 'number' ? value : Number(value);
-  return `₹${(Number.isFinite(n) ? n : 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const raw = typeof value === 'number' ? value : Number(value);
+  const n = Number.isFinite(raw) ? raw : 0;
+  const text = `₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  return n < 0 ? `−${text}` : text; // "−₹1,000", not "₹-1,000"
 }

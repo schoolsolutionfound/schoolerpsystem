@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { FontFamily } from '../../../../constants/fonts';
 import { CHARGE_STATUS_LABELS, formatRupees, type ChargeStatus } from '../../../../api/fees';
+import { auth } from '../../../../firebaseConfig';
 
 /** Small building blocks shared by the accountant, principal and admin fee screens. */
 
@@ -17,6 +18,42 @@ const STATUS_COLORS: Record<string, { bg: string; fg: string }> = {
   active: { bg: '#DCFCE7', fg: '#15803D' },
   archived: { bg: '#F3F4F6', fg: '#6B7280' },
   inactive: { bg: '#F3F4F6', fg: '#6B7280' },
+};
+
+/**
+ * Local calendar day (YYYY-MM-DD) of a server timestamp. Slicing the ISO
+ * string gives the UTC day, which is a day behind in India before 05:30.
+ * Plain dates (no time part) are returned unchanged.
+ */
+export function localDay(value?: string | null): string {
+  if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value.slice(0, 10);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * Who may withdraw a request: a pending one only by the person who made it
+ * (approvers use Reject instead); an approved one only by an approver, which
+ * reverses the concession.
+ */
+export function canWithdrawAdjustment(
+  a: { status: string; requestedBy?: string | null },
+  permissions: { canRequest: boolean; canDecide: boolean },
+): boolean {
+  if (a.status === 'pending') return permissions.canRequest && !!a.requestedBy && a.requestedBy === auth.currentUser?.uid;
+  if (a.status === 'approved') return permissions.canDecide;
+  return false;
+}
+
+/** Labels for concession/waiver request states (not charge states). */
+export const ADJUSTMENT_STATUS_LABELS: Record<string, string> = {
+  pending: 'Pending approval',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  cancelled: 'Withdrawn',
 };
 
 export function StatusPill({ status, label }: { status: string; label?: string }) {

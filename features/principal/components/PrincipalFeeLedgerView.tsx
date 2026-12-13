@@ -253,6 +253,16 @@ interface PrincipalFeeLedgerViewProps {
   lockedDepartment?: string;
 }
 
+
+/** ₹ amount for summary cards: Cr / L / k, or the exact amount when small. */
+function compactRupees(n: number): string {
+  const v = Number(n) || 0;
+  if (v >= 10000000) return `₹${(v / 10000000).toFixed(2)}Cr`;
+  if (v >= 100000) return `₹${(v / 100000).toFixed(1)}L`;
+  if (v >= 10000) return `₹${(v / 1000).toFixed(1)}k`;
+  return `₹${v.toLocaleString('en-IN')}`;
+}
+
 export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
   onBack,
   homerooms,
@@ -836,11 +846,7 @@ export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
                 activeOpacity={0.7}
               >
                 <Text style={[styles.summaryValText, { color: '#D97706' }]}>
-                  {stats.totalDue >= 10000000
-                    ? `₹${(stats.totalDue / 10000000).toFixed(2)}Cr`
-                    : stats.totalDue >= 100000
-                    ? `₹${(stats.totalDue / 100000).toFixed(1)}L`
-                    : `₹${(stats.totalDue / 1000).toFixed(0)}k`}
+                  {compactRupees(stats.totalDue)}
                 </Text>
                 <Text style={styles.summaryLabelText}>Total Dues</Text>
               </TouchableOpacity>
@@ -854,9 +860,7 @@ export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
                 activeOpacity={0.7}
               >
                 <Text style={[styles.summaryValText, { color: '#111827' }]}>
-                  {stats.totalPaid >= 10000000
-                    ? `₹${(stats.totalPaid / 10000000).toFixed(2)}Cr`
-                    : `₹${(stats.totalPaid / 100000).toFixed(1)}L`}
+                  {compactRupees(stats.totalPaid)}
                 </Text>
                 <Text style={styles.summaryLabelText}>Collected</Text>
               </TouchableOpacity>
