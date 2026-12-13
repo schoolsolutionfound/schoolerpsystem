@@ -121,6 +121,7 @@ export interface LedgerRow {
 
 interface LoadFilter {
   studentId?: string;
+  studentIds?: string[];
   chargeIds?: string[];
   feeStructureId?: string;
   includeCancelled?: boolean;
@@ -228,6 +229,10 @@ export class FeeService {
   async loadLedger(institutionCode: string, filter: LoadFilter, today: string, exec: Exec = requireDb()): Promise<LedgerRow[]> {
     const conditions = [eq(studentFeeCharges.institutionCode, institutionCode)];
     if (filter.studentId) conditions.push(eq(studentFeeCharges.studentId, filter.studentId));
+    if (filter.studentIds) {
+      if (filter.studentIds.length === 0) return [];
+      conditions.push(inArray(studentFeeCharges.studentId, filter.studentIds));
+    }
     if (filter.chargeIds) {
       if (filter.chargeIds.length === 0) return [];
       conditions.push(inArray(studentFeeCharges.id, filter.chargeIds));
@@ -257,7 +262,7 @@ export class FeeService {
 
     const ids = chargeRows.map((r: any) => r.charge.id);
     // Whole-institution loads filter by tenant only; per-student loads by id.
-    const narrow = filter.studentId || filter.chargeIds || filter.feeStructureId;
+    const narrow = filter.studentId || filter.studentIds || filter.chargeIds || filter.feeStructureId;
 
     const adjustments = await exec
       .select({
@@ -980,6 +985,50 @@ export class FeeService {
       adjustments,
       receipts,
     };
+  }
+
+  /**
+   * Per-student totals for a set of students (class lists, principal ledger).
+   * Students with no charges are absent from the map.
+   */
+  async balancesForStudents(institutionCode: string, studentIds: string[]) {
+    const result = new Map<
+      string,
+      { totalFee: number; paidFee: number; pendingFee: number; concession: number; lateFee: number; status: string; dueDate: string }
+    >();
+    if (!db || studentIds.length === 0) return result;
+    await this.syncCharges(institutionCode);
+    const today = await institutionToday(institutionCode);
+    const ledger = await this.loadLedger(institutionCode, { studentIds }, today);
+    const byStudent = new Map<string, LedgerRow[]>();
+    for (const r of ledger) {
+      const list = byStudent.get(r.charge.studentId) || [];
+      list.push(r);
+      byStudent.set(r.charge.studentId, list);
+    }
+    for (const [studentId, list] of byStudent) {
+      const t = totalsOf(list);
+      const open = list.filter((r) => r.balance.balancePaise > 0);
+      const status =
+        t.balance <= 0
+          ? 'paid'
+          : open.some((r) => r.balance.status === 'overdue')
+            ? 'overdue'
+            : t.paid > 0
+              ? 'partial'
+              : 'pending';
+      const nextDue = open.map((r) => dateOnly(r.charge.dueDate)).filter(Boolean).sort()[0] || '';
+      result.set(studentId, {
+        totalFee: t.totalDue,
+        paidFee: t.paid,
+        pendingFee: t.balance,
+        concession: t.concessions,
+        lateFee: t.lateFee,
+        status,
+        dueDate: nextDue,
+      });
+    }
+    return result;
   }
 
   /** Students with money owed (optionally only overdue), worst first. */

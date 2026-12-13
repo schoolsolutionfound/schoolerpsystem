@@ -8,6 +8,7 @@ import {
   Pressable,
   FlatList,
   Modal,
+  Platform,
   Alert,
   useWindowDimensions,
   ScrollView,
@@ -16,10 +17,9 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { StudentFeeRecord, HomeroomSection } from '../types/principal.types';
 import { fetchClassSectionStudentsApi } from '../../../api/principal';
-import {
-  FeeConcessionModal,
-  FeeConcessionPayload,
-} from '../../shared/components/FeeConcessionModal';
+import { StudentLedgerModal, feePermissionsFor } from '../../shared/components/fees/StudentLedgerModal';
+import { FeeApprovalsView } from '../../shared/components/fees/FeeApprovalsView';
+import { fetchFeeAdjustmentsApi } from '../../../api/fees';
 import { useUserStore } from '../../../store/useUserStore';
 
 // Detection helper functions shared with PrincipalHomeroomsView
@@ -285,6 +285,23 @@ export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
 
   // Modular Fee Concession State
   const [concessionStudent, setConcessionStudent] = useState<StudentFeeRecord | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [pendingApprovals, setPendingApprovals] = useState(0);
+  const userRole = useUserStore((state) => state.userRole);
+  const feePermissions = feePermissionsFor(String(userRole));
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchFeeAdjustmentsApi({ status: 'pending' })
+      .then((list) => {
+        if (!cancelled) setPendingApprovals(list.length);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadTick, approvalsOpen]);
 
   // State to support live fee updates when concessions are granted
   const [updatedFeeRecords, setUpdatedFeeRecords] = useState<StudentFeeRecord[] | null>(null);
@@ -299,6 +316,7 @@ export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
       return () => { cancelled = true; };
     }
 
+    setUpdatedFeeRecords(null);
     Promise.all(
       activeHomerooms.map(async (section) => {
         try {
@@ -345,7 +363,7 @@ export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
       });
 
     return () => { cancelled = true; };
-  }, [activeHomerooms]);
+  }, [activeHomerooms, reloadTick]);
 
   const allFeeRecords = updatedFeeRecords || feeRecords;
 
@@ -581,26 +599,6 @@ export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
     );
   };
 
-  // Handle granting fee concession & live update
-  const handleApplyConcession = (payload: FeeConcessionPayload) => {
-    const updatedList = (updatedFeeRecords || [...allFeeRecords]).map((student) => {
-      if (student.id === payload.studentId) {
-        const updatedTotal = Math.max(0, student.totalFee - payload.concessionAmount);
-        const updatedDue = payload.newDue;
-        return {
-          ...student,
-          totalFee: updatedTotal,
-          dueAmount: updatedDue,
-          status: (updatedDue === 0 ? 'paid' : student.status) as 'due' | 'paid' | 'overdue',
-          dueDate: updatedDue === 0 ? 'Completed (Concession)' : student.dueDate,
-        };
-      }
-      return student;
-    });
-
-    setUpdatedFeeRecords(updatedList);
-  };
-
   const renderClassCard = ({ item }: { item: (typeof classSummaries)[0] }) => {
     const hasDues = item.totalDue > 0;
     const { badgeText, subtitle } = getClassCardDeduplicatedMeta(item);
@@ -775,7 +773,7 @@ export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
               onPress={() => setConcessionStudent(item)}
               activeOpacity={0.8}
             >
-              <Text style={styles.concessionBtnText}>Grant Concession</Text>
+              <Text style={styles.concessionBtnText}>Fees & Concession</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -800,6 +798,14 @@ export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
         <View style={styles.headerTitleContainer}>
           <Text style={styles.headerTitle}>Fee Ledger</Text>
         </View>
+        <TouchableOpacity style={styles.approvalsBtn} onPress={() => setApprovalsOpen(true)} activeOpacity={0.8}>
+          <Text style={styles.approvalsBtnText}>Concession requests</Text>
+          {pendingApprovals > 0 ? (
+            <View style={styles.approvalsBadge}>
+              <Text style={styles.approvalsBadgeText}>{pendingApprovals}</Text>
+            </View>
+          ) : null}
+        </TouchableOpacity>
       </View>
 
       <FlatList
@@ -1163,13 +1169,33 @@ export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
         </View>
       </Modal>
 
-      {/* REUSABLE MODULAR FEE CONCESSION MODAL */}
-      <FeeConcessionModal
+      {/* Real fee ledger: concessions the principal grants are applied at once. */}
+      <StudentLedgerModal
         visible={!!concessionStudent}
-        student={concessionStudent}
+        studentId={concessionStudent?.id || null}
+        studentName={concessionStudent?.studentName}
+        permissions={feePermissions}
         onClose={() => setConcessionStudent(null)}
-        onApplyConcession={handleApplyConcession}
+        onChanged={() => setReloadTick((t) => t + 1)}
       />
+
+      <Modal visible={approvalsOpen} animationType="slide" onRequestClose={() => setApprovalsOpen(false)}>
+        <View style={styles.approvalsScreen}>
+          <View style={styles.approvalsHeader}>
+            <TouchableOpacity onPress={() => setApprovalsOpen(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+              <Text style={styles.approvalsClose}>Close</Text>
+            </TouchableOpacity>
+            <Text style={styles.approvalsTitle}>Concession requests</Text>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+            <FeeApprovalsView
+              permissions={feePermissions}
+              refreshKey={reloadTick}
+              onCountChange={setPendingApprovals}
+            />
+          </ScrollView>
+        </View>
+      </Modal>
 
       {/* STUDENT DETAIL MODAL (Zero icons) */}
       <Modal
@@ -1253,7 +1279,7 @@ export const PrincipalFeeLedgerView: React.FC<PrincipalFeeLedgerViewProps> = ({
                           setConcessionStudent(stu);
                         }}
                       >
-                        <Text style={styles.detailConcessionBtnText}>Grant Concession</Text>
+                        <Text style={styles.detailConcessionBtnText}>Open fee ledger</Text>
                       </TouchableOpacity>
                     </View>
                   ) : (
@@ -1417,6 +1443,9 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#E5E7EB',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   headerTitleContainer: {
     justifyContent: 'center',
@@ -2342,5 +2371,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#047857',
   },
+  approvalsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#171717',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  approvalsBtnText: { color: '#FFFFFF', fontSize: 12, fontFamily: FontFamily.bold },
+  approvalsBadge: { backgroundColor: '#F4C430', borderRadius: 999, minWidth: 20, paddingHorizontal: 6, alignItems: 'center' },
+  approvalsBadgeText: { color: '#171717', fontSize: 11, fontFamily: FontFamily.extrabold },
+  approvalsScreen: { flex: 1, backgroundColor: '#FAF8F5', paddingTop: Platform.OS === 'ios' ? 50 : 0 },
+  approvalsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0EDE8',
+  },
+  approvalsClose: { fontSize: 14, fontFamily: FontFamily.bold, color: '#374151' },
+  approvalsTitle: { fontSize: 17, fontFamily: FontFamily.extrabold, color: '#111827' },
 });
 

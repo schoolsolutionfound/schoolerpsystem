@@ -42,6 +42,11 @@ type Phase = 'ready' | 'creating' | 'checkout' | 'confirming' | 'paid' | 'failed
 interface FeeCheckoutViewProps {
   visible: boolean;
   lines: FeeCheckoutLine[];
+  /**
+   * Pay only this much (in rupees) of the lines' balance; the server spreads
+   * it oldest due first. Omit to pay the full balance.
+   */
+  partialAmount?: number;
   merchantName?: string;
   studentLabel?: string;
   onClose: () => void;
@@ -156,6 +161,7 @@ function openWebCheckout(
 export const FeeCheckoutView: React.FC<FeeCheckoutViewProps> = ({
   visible,
   lines,
+  partialAmount,
   merchantName = 'School',
   studentLabel,
   onClose,
@@ -181,8 +187,13 @@ export const FeeCheckoutView: React.FC<FeeCheckoutViewProps> = ({
     }
   }, []);
 
-  const totalPaise = lines.reduce((sum, l) => sum + Math.round(l.amount * 100), 0);
+  const balancePaise = lines.reduce((sum, l) => sum + Math.round(l.amount * 100), 0);
+  const partialPaise =
+    partialAmount !== undefined && Number.isFinite(partialAmount) ? Math.round(partialAmount * 100) : null;
+  const isPartial = partialPaise !== null && partialPaise > 0 && partialPaise < balancePaise;
+  const totalPaise = isPartial ? (partialPaise as number) : balancePaise;
   const totalRupees = totalPaise / 100;
+  const requestedPaise = isPartial ? totalPaise : undefined;
 
   /** Server-truth confirmation loop. fallbackPhase = where to land if still open. */
   const startConfirming = useCallback(
@@ -276,7 +287,7 @@ export const FeeCheckoutView: React.FC<FeeCheckoutViewProps> = ({
     try {
       let order: CreatePaymentOrderResult;
       try {
-        order = await createPaymentOrderApi(lines.map((l) => l.id));
+        order = await createPaymentOrderApi(lines.map((l) => l.id), requestedPaise);
       } catch (e: any) {
         // Picking a different fee while an older checkout is still open:
         // free the old order and retry once so fee switching just works.
@@ -287,7 +298,7 @@ export const FeeCheckoutView: React.FC<FeeCheckoutViewProps> = ({
             // Best-effort — the retry below decides the outcome.
           }
           orderRef.current = null;
-          order = await createPaymentOrderApi(lines.map((l) => l.id));
+          order = await createPaymentOrderApi(lines.map((l) => l.id), requestedPaise);
         } else {
           throw e;
         }
@@ -327,7 +338,7 @@ export const FeeCheckoutView: React.FC<FeeCheckoutViewProps> = ({
       setPhaseSafe('ready');
       setError(err?.message || 'Could not start the payment. Please try again.');
     }
-  }, [lines, merchantName, setPhaseSafe, startConfirming, stopPolling]);
+  }, [lines, requestedPaise, merchantName, setPhaseSafe, startConfirming, stopPolling]);
 
   /** Manual re-check from the timeout state. */
   const handleRecheck = useCallback(() => {
@@ -396,8 +407,16 @@ export const FeeCheckoutView: React.FC<FeeCheckoutViewProps> = ({
                 </View>
               ))}
               <View style={styles.lineDivider} />
+              {isPartial ? (
+                <View style={styles.lineRow}>
+                  <Text style={styles.lineTitle}>Balance after this payment</Text>
+                  <Text style={styles.lineAmount}>
+                    ₹{((balancePaise - totalPaise) / 100).toLocaleString('en-IN')}
+                  </Text>
+                </View>
+              ) : null}
               <View style={styles.totalRow}>
-                <Text style={styles.totalLabel}>Total Payable</Text>
+                <Text style={styles.totalLabel}>{isPartial ? 'Paying now' : 'Total Payable'}</Text>
                 <Text style={styles.totalAmount}>₹{totalRupees.toLocaleString('en-IN')}</Text>
               </View>
             </View>
