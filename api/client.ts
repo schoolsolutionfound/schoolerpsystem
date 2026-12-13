@@ -113,9 +113,12 @@ export async function apiClient<T = any>(
   });
 
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  // Auth bootstrap calls need headroom for a cold backend; everything else
-  // keeps the fast 8s ceiling so a broken screen cannot hang for a minute.
-  const timeoutMs = clientOptions.timeoutMs ?? 8000;
+  // Auth bootstrap calls need headroom for a cold backend; reads keep the fast
+  // 8s ceiling so a broken screen cannot hang for a minute. Writes get longer:
+  // the request cannot be aborted (see below), so a timed-out write may still
+  // land on the server and a user retry would then duplicate it.
+  const isRead = method === 'GET' || method === 'HEAD';
+  const timeoutMs = clientOptions.timeoutMs ?? (isRead ? 8000 : 20000);
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => {
       reject(new Error('REQUEST_TIMEOUT'));
@@ -136,7 +139,24 @@ export async function apiClient<T = any>(
     const response = await Promise.race([fetchPromise, timeoutPromise]);
     if (timeoutId) clearTimeout(timeoutId);
 
-    const data = await response.json();
+    const data = await parseJsonBody(response);
+    if (data === NOT_JSON) {
+      // Not our API envelope: typically a proxy/platform error page (Fly 502
+      // while the app restarts) or an empty 204.
+      if (response.ok) return undefined as T;
+      const unreachable = response.status === 502 || response.status === 503 || response.status === 504;
+      debugWarn('API', `${method} ${endpoint} non-JSON response`, {
+        status: response.status,
+        durationMs: Date.now() - startedAt,
+      });
+      throw new AppError(
+        unreachable
+          ? 'The server is temporarily unavailable. Please try again in a moment.'
+          : `Unexpected response from the server (HTTP ${response.status}).`,
+        unreachable ? 'NETWORK_ERROR' : 'BAD_RESPONSE',
+        response.status
+      );
+    }
     debugLog('API', `${method} ${endpoint} response`, {
       status: response.status,
       ok: response.ok,
@@ -167,13 +187,43 @@ export async function apiClient<T = any>(
       message: error.message,
       durationMs: Date.now() - startedAt,
     });
-    console.log(`[API Client Network Info] Fastify API at ${url} ${isTimeout ? 'timed out after 8s' : 'unavailable'} (${error.message}).`);
-    throw new AppError(
-      isTimeout
-        ? `Connection timed out connecting to backend server at ${url}. Ensure mobile phone and PC are on the same Wi-Fi.`
-        : `API Network Error: Could not connect to backend server at ${url}.`,
-      'NETWORK_ERROR',
-      503
-    );
+    console.log(`[API Client Network Info] Fastify API at ${url} ${isTimeout ? `timed out after ${timeoutMs}ms` : 'unavailable'} (${error.message}).`);
+    throw new AppError(networkErrorMessage({ isTimeout, isRead, url }), 'NETWORK_ERROR', 503);
   }
+}
+
+const NOT_JSON = Symbol('NOT_JSON');
+
+/** Parse the body as JSON, or NOT_JSON when it is empty or not JSON. */
+async function parseJsonBody(response: Response): Promise<any | typeof NOT_JSON> {
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    return NOT_JSON;
+  }
+  if (!text.trim()) return NOT_JSON;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return NOT_JSON;
+  }
+}
+
+/**
+ * User-facing text for a request that never got an API response. The LAN
+ * troubleshooting hint only makes sense for developers running a local server.
+ */
+function networkErrorMessage({ isTimeout, isRead, url }: { isTimeout: boolean; isRead: boolean; url: string }): string {
+  if (__DEV__) {
+    return isTimeout
+      ? `Connection timed out connecting to backend server at ${url}. Ensure mobile phone and PC are on the same Wi-Fi.`
+      : `API Network Error: Could not connect to backend server at ${url}.`;
+  }
+  if (isTimeout && !isRead) {
+    return 'The server is taking longer than expected. Your change may still have been saved. Please check before trying again.';
+  }
+  return isTimeout
+    ? 'The server is taking too long to respond. Please check your connection and try again.'
+    : 'Could not reach the server. Please check your internet connection and try again.';
 }

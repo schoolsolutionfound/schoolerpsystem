@@ -1,4 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
+import { parseBody } from '../shared/utils/validation.js';
+import { CreateCounselingSchema, UpdateCounselingSchema } from './counseling.schema.js';
 import { counselingService } from './counseling.service.js';
 import { dbFindUserByIdOrUid } from '../shared/db/index.js';
 import { getInstitutionTimezone } from '../institutions/institution.service.js';
@@ -18,9 +20,9 @@ export async function listCounselingRecordsHandler(request: FastifyRequest, repl
     const records = await counselingService.listRecords(instCode);
     return reply.send({ success: true, data: records });
   } catch (err: any) {
-    return reply.status(500).send({
+    return reply.status(err?.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to list counseling records' },
+      error: { code: err?.code, message: err.message || 'Failed to list counseling records' },
     });
   }
 }
@@ -36,13 +38,7 @@ export async function createCounselingRecordHandler(request: FastifyRequest, rep
       });
     }
 
-    const body = request.body as any;
-    if (!body?.studentId || !body?.studentName || !body?.concernCategory) {
-      return reply.status(400).send({
-        success: false,
-        error: { message: 'studentId, studentName, and concernCategory are required' },
-      });
-    }
+    const body = parseBody(CreateCounselingSchema, request.body);
 
     const author = await dbFindUserByIdOrUid(user.uid);
 
@@ -51,7 +47,8 @@ export async function createCounselingRecordHandler(request: FastifyRequest, rep
       studentName: body.studentName,
       gradeSection: body.gradeSection,
       counselorId: user.uid,
-      counselorName: body.counselorName || author?.fullName || 'Guidance Counselor',
+      // Never a client-supplied name: the record is authored by the signed-in user.
+      counselorName: author?.fullName || user.email || 'Guidance Counselor',
       concernCategory: body.concernCategory,
       severity: body.severity,
       actionPlan: body.actionPlan,
@@ -63,9 +60,9 @@ export async function createCounselingRecordHandler(request: FastifyRequest, rep
 
     return reply.status(201).send({ success: true, data: created });
   } catch (err: any) {
-    return reply.status(500).send({
+    return reply.status(err?.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to create counseling record' },
+      error: { code: err?.code, message: err.message || 'Failed to create counseling record' },
     });
   }
 }
@@ -82,7 +79,7 @@ export async function updateCounselingRecordHandler(request: FastifyRequest, rep
     }
 
     const { id } = request.params as { id: string };
-    const body = request.body as any;
+    const body = parseBody(UpdateCounselingSchema, request.body);
 
     const updated = await counselingService.updateRecord(instCode, id, {
       status: body.status,
@@ -100,9 +97,9 @@ export async function updateCounselingRecordHandler(request: FastifyRequest, rep
 
     return reply.send({ success: true, data: updated });
   } catch (err: any) {
-    return reply.status(500).send({
+    return reply.status(err?.statusCode || 500).send({
       success: false,
-      error: { message: err.message || 'Failed to update counseling record' },
+      error: { code: err?.code, message: err.message || 'Failed to update counseling record' },
     });
   }
 }

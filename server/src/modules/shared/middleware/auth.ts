@@ -324,7 +324,9 @@ export async function requireHODOrAdmin(request: FastifyRequest, reply: FastifyR
   if (reply.sent) return;
 
   const role = normalizeRole(request.user?.role);
-  if (!['admin', 'principal', 'hod', 'counselor'].includes(role)) {
+  // Counselors have their own guard (requireCounselorOrAdmin); HOD routes
+  // include course/instructor/hall-ticket writes they must not reach.
+  if (!['admin', 'principal', 'hod'].includes(role)) {
     return reply.status(403).send({
       success: false,
       error: {

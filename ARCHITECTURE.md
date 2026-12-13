@@ -1147,7 +1147,7 @@ graph TB
 - **Ports:** server `5000` (`HOST` default `0.0.0.0`).
 - **Rate limiting** is enabled only when `NODE_ENV=production`; route-level `config.rateLimit` overrides are inert otherwise.
 - **CORS:** exact-origin allowlist in production; the server refuses to start with an empty `CORS_ORIGINS` in prod. Mobile/curl (no `Origin`) always allowed.
-- **`TRUST_PROXY`:** set to a specific CIDR (e.g. `127.0.0.1`); **never** `true` in production.
+- **`TRUST_PROXY`:** for a self-hosted proxy, set to its specific CIDR (e.g. `127.0.0.1`); **never** `true` in production. On Fly leave it empty: the rate limiter keys on `Fly-Client-IP` (see `shared/utils/clientIp.ts`), or on `RATE_LIMIT_IP_HEADER` if set.
 - **DNS:** `.neon.tech` may not resolve on some networks — local Node DB work uses `--import ./scripts/dns-shim.mjs`.
 - **DB keepAlive + schedulers** start after `listen()`; stopped on `SIGINT`/`SIGTERM` with a 10s forced-exit guard.
 - **Scheduler cadence & Neon cost:** every sweep is a DB query, so on a scale-to-zero Neon branch set `DB_KEEPALIVE_INTERVAL_MS=0` and the `*_SWEEP_INTERVAL_MS` vars above the 5-min idle window. Notification latency is unaffected — creating a notification nudges the queue, so `NOTIFICATION_QUEUE_INTERVAL_MS` only governs the safety-net poll.
