@@ -29,14 +29,25 @@ describe('CreateOrderSchema (client sends fee ids only)', () => {
     expect(() => CreateOrderSchema.parse({ feeStructureIds: [''] })).toThrow();
   });
 
-  it('REJECTS client-supplied amounts (unknown keys are stripped)', () => {
+  it('strips tenant/student keys; keeps only a part-payment amount for the ledger to check', () => {
     const parsed = CreateOrderSchema.parse({
       feeStructureIds: ['fs_1'],
-      amountPaise: 1,
+      amountPaise: 5000,
+      amount: 1,
       studentId: 'someone-else',
       institutionCode: 'OTHER',
     });
-    expect(parsed).toEqual({ feeStructureIds: ['fs_1'] });
+    expect(parsed).toEqual({ feeStructureIds: ['fs_1'], amountPaise: 5000 });
+  });
+
+  it('rejects part payments below ₹1 or in fractional paise', () => {
+    expect(() => CreateOrderSchema.parse({ chargeIds: ['c1'], amountPaise: 99 })).toThrow();
+    expect(() => CreateOrderSchema.parse({ chargeIds: ['c1'], amountPaise: 150.5 })).toThrow();
+  });
+
+  it('requires at least one fee in either field', () => {
+    expect(() => CreateOrderSchema.parse({})).toThrow();
+    expect(CreateOrderSchema.parse({ chargeIds: ['c1'] })).toEqual({ chargeIds: ['c1'] });
   });
 });
 

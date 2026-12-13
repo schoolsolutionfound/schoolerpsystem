@@ -649,6 +649,13 @@ export const feeStructures = pgTable('fee_structures', {
   academicYear: varchar('academic_year', { length: 20 }),
   dueDate: date('due_date'),
   status: varchar('status', { length: 20 }).notNull().default('active'),
+  // Late-fine rule, applied per installment once the due date + grace days
+  // pass with principal still outstanding. none | flat | per_day.
+  lateFeeType: varchar('late_fee_type', { length: 20 }).notNull().default('none'),
+  lateFeeAmount: numeric('late_fee_amount', { precision: 12, scale: 2 }).notNull().default('0'),
+  lateFeeGraceDays: integer('late_fee_grace_days').notNull().default(0),
+  // Upper bound for per_day fines (NULL = uncapped).
+  lateFeeCap: numeric('late_fee_cap', { precision: 12, scale: 2 }),
   createdBy: text('created_by'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
@@ -668,10 +675,16 @@ export const feeStructures = pgTable('fee_structures', {
 export type FeeStructureRecord = typeof feeStructures.$inferSelect;
 export type NewFeeStructureRecord = typeof feeStructures.$inferInsert;
 
+/**
+ * A fee payment is a RECEIPT. It is never edited in amount or deleted: a
+ * mistaken receipt is cancelled (status 'cancelled' + reason + who/when), and
+ * what it paid for lives in fee_payment_allocations. fee_structure_id is only
+ * set on legacy single-fee receipts; new receipts may span several fees.
+ */
 export const feePayments = pgTable('fee_payments', {
   id: text('id').primaryKey().$defaultFn(idPrefix('fp')),
   institutionCode: varchar('institution_code', { length: 100 }).notNull(),
-  feeStructureId: text('fee_structure_id').notNull(),
+  feeStructureId: text('fee_structure_id'),
   studentId: text('student_id').notNull(),
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   paymentMethod: varchar('payment_method', { length: 30 }).notNull().default('upi'),
@@ -682,10 +695,14 @@ export const feePayments = pgTable('fee_payments', {
   paymentOrderId: text('payment_order_id'),
   gatewayPaymentId: text('gateway_payment_id'),
   notes: text('notes'),
+  cancelledAt: timestamp('cancelled_at'),
+  cancelledBy: text('cancelled_by'),
+  cancelReason: text('cancel_reason'),
   createdBy: text('created_by'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 }, (table) => ({
+  instIdUnique: uniqueIndex('uq_fee_payments_inst_id').on(table.institutionCode, table.id),
   instCodeIdx: index('idx_fee_payments_inst').on(table.institutionCode),
   studentIdx: index('idx_fee_payments_student').on(table.studentId),
   feeStructureIdx: index('idx_fee_payments_fee_structure').on(table.feeStructureId),
@@ -705,6 +722,150 @@ export const feePayments = pgTable('fee_payments', {
 
 export type FeePaymentRecord = typeof feePayments.$inferSelect;
 export type NewFeePaymentRecord = typeof feePayments.$inferInsert;
+
+// ---------------------------------------------------------------------------
+// Fee ledger (see modules/fees). A fee structure is a template; what a student
+// owes is the set of their student_fee_charges, one per installment, plus late
+// fines (computed), minus approved adjustments and allocated receipts.
+// ---------------------------------------------------------------------------
+
+/** Installments of a fee structure. Every structure has at least one. */
+export const feeInstallments = pgTable('fee_installments', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('fi')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  feeStructureId: text('fee_structure_id').notNull(),
+  label: varchar('label', { length: 100 }).notNull(),
+  sequence: integer('sequence').notNull().default(1),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  dueDate: date('due_date'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  instIdUnique: uniqueIndex('uq_fee_installments_inst_id').on(table.institutionCode, table.id),
+  structureIdx: index('idx_fee_installments_structure').on(table.feeStructureId),
+  structureFk: foreignKey({
+    columns: [table.institutionCode, table.feeStructureId],
+    foreignColumns: [feeStructures.institutionCode, feeStructures.id],
+    name: 'fk_fee_installments_structure',
+  }).onDelete('cascade'),
+}));
+
+export type FeeInstallmentRecord = typeof feeInstallments.$inferSelect;
+
+/**
+ * What one student owes for one installment. Class, year and title are copied
+ * at creation so the charge stays with the student after promotion. Amount
+ * follows the installment while the charge is active.
+ */
+export const studentFeeCharges = pgTable('student_fee_charges', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('sfc')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  studentId: text('student_id').notNull(),
+  feeStructureId: text('fee_structure_id').notNull(),
+  installmentId: text('installment_id').notNull(),
+  classSectionId: text('class_section_id'),
+  title: varchar('title', { length: 255 }).notNull(),
+  category: varchar('category', { length: 50 }).notNull().default('student_fee'),
+  term: varchar('term', { length: 100 }),
+  academicYear: varchar('academic_year', { length: 20 }),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  dueDate: date('due_date'),
+  // active | cancelled (structure withdrawn before anything was paid)
+  status: varchar('status', { length: 20 }).notNull().default('active'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  instIdUnique: uniqueIndex('uq_student_fee_charges_inst_id').on(table.institutionCode, table.id),
+  studentInstallmentUq: uniqueIndex('uq_student_fee_charges_student_installment').on(
+    table.institutionCode,
+    table.studentId,
+    table.installmentId
+  ),
+  studentIdx: index('idx_student_fee_charges_student').on(table.institutionCode, table.studentId),
+  structureIdx: index('idx_student_fee_charges_structure').on(table.feeStructureId),
+  classIdx: index('idx_student_fee_charges_class').on(table.classSectionId),
+  studentFk: foreignKey({
+    columns: [table.institutionCode, table.studentId],
+    foreignColumns: [users.institutionCode, users.id],
+    name: 'fk_student_fee_charges_student',
+  }).onDelete('restrict'),
+  structureFk: foreignKey({
+    columns: [table.institutionCode, table.feeStructureId],
+    foreignColumns: [feeStructures.institutionCode, feeStructures.id],
+    name: 'fk_student_fee_charges_structure',
+  }).onDelete('restrict'),
+  installmentFk: foreignKey({
+    columns: [table.institutionCode, table.installmentId],
+    foreignColumns: [feeInstallments.institutionCode, feeInstallments.id],
+    name: 'fk_student_fee_charges_installment',
+  }).onDelete('restrict'),
+}));
+
+export type StudentFeeChargeRecord = typeof studentFeeCharges.$inferSelect;
+
+/**
+ * Concessions, scholarships and waivers against one charge. Requested by the
+ * accountant, decided by the principal or admin (their own requests are
+ * approved on creation). late_fee_waiver with NULL amount waives the whole
+ * late fine, however large it grows.
+ */
+export const feeAdjustments = pgTable('fee_adjustments', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('fadj')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  studentId: text('student_id').notNull(),
+  chargeId: text('charge_id').notNull(),
+  // concession | scholarship | waiver | late_fee_waiver
+  type: varchar('type', { length: 30 }).notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }),
+  reason: text('reason').notNull(),
+  // pending | approved | rejected | cancelled
+  status: varchar('status', { length: 20 }).notNull().default('pending'),
+  requestedBy: text('requested_by'),
+  requestedByName: varchar('requested_by_name', { length: 255 }),
+  decidedBy: text('decided_by'),
+  decidedByName: varchar('decided_by_name', { length: 255 }),
+  decidedAt: timestamp('decided_at'),
+  decisionNote: text('decision_note'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  instIdUnique: uniqueIndex('uq_fee_adjustments_inst_id').on(table.institutionCode, table.id),
+  chargeIdx: index('idx_fee_adjustments_charge').on(table.chargeId),
+  statusIdx: index('idx_fee_adjustments_status').on(table.institutionCode, table.status),
+  chargeFk: foreignKey({
+    columns: [table.institutionCode, table.chargeId],
+    foreignColumns: [studentFeeCharges.institutionCode, studentFeeCharges.id],
+    name: 'fk_fee_adjustments_charge',
+  }).onDelete('restrict'),
+}));
+
+export type FeeAdjustmentRecord = typeof feeAdjustments.$inferSelect;
+
+/** How much of a receipt went to which charge. */
+export const feePaymentAllocations = pgTable('fee_payment_allocations', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('fpa')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  paymentId: text('payment_id').notNull(),
+  chargeId: text('charge_id').notNull(),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+}, (table) => ({
+  paymentIdx: index('idx_fee_payment_allocations_payment').on(table.paymentId),
+  chargeIdx: index('idx_fee_payment_allocations_charge').on(table.chargeId),
+  paymentChargeUq: uniqueIndex('uq_fee_payment_allocations_payment_charge').on(table.paymentId, table.chargeId),
+  paymentFk: foreignKey({
+    columns: [table.institutionCode, table.paymentId],
+    foreignColumns: [feePayments.institutionCode, feePayments.id],
+    name: 'fk_fee_payment_allocations_payment',
+  }).onDelete('restrict'),
+  chargeFk: foreignKey({
+    columns: [table.institutionCode, table.chargeId],
+    foreignColumns: [studentFeeCharges.institutionCode, studentFeeCharges.id],
+    name: 'fk_fee_payment_allocations_charge',
+  }).onDelete('restrict'),
+}));
+
+export type FeePaymentAllocationRecord = typeof feePaymentAllocations.$inferSelect;
 
 // ---------------------------------------------------------------------------
 // Online payments (Razorpay MVP — see PAYMENTS.md)
