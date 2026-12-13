@@ -31,6 +31,9 @@ import { FontFamily } from '../constants/fonts';
 import { fetchInstitutionConfigApi } from '../api/admin';
 import { debugLog } from '../utils/debugLogger';
 import { getApiBaseUrl } from '../api/client';
+import { installWebAlertPolyfill } from '../utils/webAlertPolyfill';
+
+installWebAlertPolyfill();
 
 const DEBUG_APP = __DEV__;
 
