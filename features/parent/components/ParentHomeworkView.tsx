@@ -3,6 +3,7 @@ import { View, StyleSheet, Text, ScrollView, RefreshControl } from 'react-native
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { fetchParentHomeworkApi } from '../../../api/academics';
+import { toLocalYMD } from '../../../utils/localDate';
 
 interface HomeworkItem {
   id: string;
@@ -53,7 +54,7 @@ export const ParentHomeworkView: React.FC = () => {
   };
 
   const isOverdue = (dueDate: string) => {
-    return new Date(dueDate) < new Date(new Date().toISOString().slice(0, 10));
+    return new Date(dueDate) < new Date(toLocalYMD());
   };
 
   return (
@@ -87,7 +88,7 @@ export const ParentHomeworkView: React.FC = () => {
           <View style={styles.emptyWrap}>
             <MaterialCommunityIcons name="book-check-outline" size={48} color="#E8E5DC" />
             <Text style={styles.emptyTitle}>No Homework</Text>
-            <Text style={styles.emptySub}>Your child's homework will appear here.</Text>
+            <Text style={styles.emptySub}>Your child’s homework will appear here.</Text>
           </View>
         ) : (
           homework.map((hw) => {

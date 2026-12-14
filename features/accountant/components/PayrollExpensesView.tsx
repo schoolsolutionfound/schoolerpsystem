@@ -19,6 +19,7 @@ import { ExpenseCategory, ExpenseRecord, PaymentMethod, PaymentStatus } from '..
 import { getExpenseCategoryLabel, getExpenseCategoryColor, formatINR } from '../utils/financeUtils';
 import { showAlert } from '../../shared/utils/showAlert';
 import { sharedFinanceStyles } from './financeStyles';
+import { toLocalYMD } from '../../../utils/localDate';
 
 export const PayrollExpensesView: React.FC = () => {
   const expenseRecords = useFinanceStore((s) => s.expenseRecords);
@@ -128,7 +129,7 @@ export const PayrollExpensesView: React.FC = () => {
       department: department.trim() || undefined,
       amount: num,
       paymentMethod: 'bank_transfer',
-      paymentDate: new Date().toISOString().split('T')[0],
+      paymentDate: toLocalYMD(),
       status: 'paid',
     });
 

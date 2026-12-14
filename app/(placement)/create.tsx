@@ -18,6 +18,7 @@ import { createDrive } from '../../api/placement';
 import { FontFamily } from '../../constants/fonts';
 import { BorderRadius } from '../../constants/theme';
 import { safeGoBack } from '../../features/shared/utils/safeNavigation';
+import { toLocalYMD } from '../../utils/localDate';
 
 export default function CreatePlacementDriveScreen() {
   const router = useRouter();
@@ -33,7 +34,7 @@ export default function CreatePlacementDriveScreen() {
     location: '',
     minCgpa: '',
     maxBacklogs: '0',
-    applyDeadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    applyDeadline: toLocalYMD(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
   }));
 
   const [rounds, setRounds] = useState<{ name: string; description: string }[]>([

@@ -216,7 +216,7 @@ export const ROLE_OPTIONS: {
     label: 'All',
     value: 'all',
     
-    description: 'Broadcast to everyone (Students & Teachers)',
+    description: 'Everyone: students, parents and staff',
   },
   {
     label: 'Student',
@@ -290,7 +290,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
     }
   }, [initialData, visible]);
 
-  const resetForm = () => {
+  function resetForm() {
     setTitle('');
     setContent('');
     setSelectedRole('all');

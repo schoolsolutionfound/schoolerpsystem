@@ -32,6 +32,28 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
     }
   }, [visible, annId, isUserFeed, isRead, onMarkRead]);
 
+  const targetRoleInfo = React.useMemo(() => {
+    if (!announcement?.targets || announcement.targets.length === 0) {
+      return { label: 'All', icon: 'account-group-outline' as const, desc: 'Visible to everyone: students, parents and staff' };
+    }
+    const first = announcement.targets[0];
+    if (first.targetType === 'all') {
+      return { label: 'All', icon: 'account-group-outline' as const, desc: 'Visible to everyone: students, parents and staff' };
+    }
+    const role = (first.targetRole || '').toLowerCase().trim();
+    if (role === 'student') {
+      return { label: 'Student', icon: 'school-outline' as const, desc: 'Visible to Student accounts only' };
+    }
+    if (role === 'teacher') {
+      return { label: 'Teacher', icon: 'account-tie-outline' as const, desc: 'Visible to Teacher accounts only' };
+    }
+    return {
+      label: first.targetRole ? first.targetRole.charAt(0).toUpperCase() + first.targetRole.slice(1) : 'All',
+      icon: 'account-group-outline' as const,
+      desc: 'Targeted role',
+    };
+  }, [announcement?.targets]);
+
   if (!announcement) return null;
 
   const formatDate = (dateStr: string | null | undefined): string => {
@@ -51,28 +73,6 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
   const timePeriodText = endDate
     ? `${startDate} – ${endDate}`
     : `From ${startDate}`;
-
-  const targetRoleInfo = React.useMemo(() => {
-    if (!announcement?.targets || announcement.targets.length === 0) {
-      return { label: 'All', icon: 'account-group-outline' as const, desc: 'Visible to everyone (Students & Teachers)' };
-    }
-    const first = announcement.targets[0];
-    if (first.targetType === 'all') {
-      return { label: 'All', icon: 'account-group-outline' as const, desc: 'Visible to everyone (Students & Teachers)' };
-    }
-    const role = (first.targetRole || '').toLowerCase().trim();
-    if (role === 'student') {
-      return { label: 'Student', icon: 'school-outline' as const, desc: 'Visible to Student accounts only' };
-    }
-    if (role === 'teacher') {
-      return { label: 'Teacher', icon: 'account-tie-outline' as const, desc: 'Visible to Teacher accounts only' };
-    }
-    return {
-      label: first.targetRole ? first.targetRole.charAt(0).toUpperCase() + first.targetRole.slice(1) : 'All',
-      icon: 'account-group-outline' as const,
-      desc: 'Targeted role',
-    };
-  }, [announcement?.targets]);
 
   const handleDeletePress = () => {
     Alert.alert(

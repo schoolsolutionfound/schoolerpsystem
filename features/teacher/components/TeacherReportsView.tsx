@@ -16,6 +16,7 @@ import { fetchTeacherTimetableApi } from '../../../api/academics';
 import { StudentMarksCardReport } from './reports/StudentMarksCardReport';
 import { AttendanceStudentReport } from './reports/AttendanceStudentReport';
 import { TeacherReportsSkeleton } from './skeletons';
+import { splitClassSectionName } from './AttendanceMarkingView';
 
 export type ReportTabType = 'marks-card' | 'attendance';
 
@@ -54,9 +55,7 @@ export const TeacherReportsView: React.FC = () => {
           const rawName = p.classSectionName || p.classSection?.name || '';
           const sub = p.subject?.name || p.subjectName || '';
           if (rawName) {
-            const parts = rawName.split('-');
-            const cName = parts[0]?.trim() || rawName;
-            const sName = parts[1]?.trim() || '';
+            const { className: cName, sectionName: sName } = splitClassSectionName(rawName, p.classSection?.section);
             const fullCls = cName.toLowerCase().startsWith('class') ? cName : `Class ${cName}`;
             const key = `${fullCls}_${sName}`;
             if (!cardMap.has(key)) {

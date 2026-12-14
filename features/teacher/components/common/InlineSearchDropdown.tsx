@@ -32,11 +32,14 @@ interface InlineSearchDropdownProps {
   containerStyle?: any;
   maxHeight?: number;
   menuOnly?: boolean;
+  /** Shown when there are no options at all (not just no search matches). */
+  emptyText?: string;
 }
 
 export const InlineSearchDropdown: React.FC<InlineSearchDropdownProps> = ({
   label,
   placeholder = 'Search or select...',
+  emptyText,
   selectedValue,
   options,
   isOpen,
@@ -122,7 +125,7 @@ export const InlineSearchDropdown: React.FC<InlineSearchDropdownProps> = ({
           {filteredOptions.length === 0 ? (
             <View style={styles.dropdownEmpty}>
               <Text style={styles.dropdownEmptyText}>
-                No results match "{searchQuery}"
+                {options.length === 0 && emptyText ? emptyText : searchQuery ? `No results match “${searchQuery}”` : 'Nothing to show'}
               </Text>
             </View>
           ) : (
@@ -280,7 +283,7 @@ export const InlineSearchDropdown: React.FC<InlineSearchDropdownProps> = ({
           {filteredOptions.length === 0 ? (
             <View style={styles.dropdownEmpty}>
               <Text style={styles.dropdownEmptyText}>
-                No results match "{searchQuery}"
+                {options.length === 0 && emptyText ? emptyText : searchQuery ? `No results match “${searchQuery}”` : 'Nothing to show'}
               </Text>
             </View>
           ) : (

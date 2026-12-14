@@ -22,6 +22,7 @@ import { StudentHomePlacementCard } from '../../features/student/components/Stud
 import { ShimmerProvider } from '../../features/student/components/ShimmerSkeleton';
 import { FontFamily } from '../../constants/fonts';
 import { UserAnnouncementFeedView } from '../../features/announcements';
+import { toLocalYMD } from '../../utils/localDate';
 
 type Tab = 'home' | 'attendance' | 'bus' | 'marks' | 'schedule' | 'homework' | 'fees' | 'announcements' | 'library';
 
@@ -77,7 +78,7 @@ export default function HomeScreen() {
 
   const fetchAll = useCallback(async () => {
     if (!isProfileSynced) return;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toLocalYMD();
     const utcDay = new Date(`${today}T00:00:00Z`).getUTCDay();
 
     const [attendanceRes, timetableRes] = await Promise.allSettled([
@@ -124,7 +125,7 @@ export default function HomeScreen() {
         if (mounted) setAttendanceLoading(false);
       });
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toLocalYMD();
     const utcDay = new Date(`${today}T00:00:00Z`).getUTCDay();
 
     fetchMyTimetableApi(today)
@@ -172,7 +173,7 @@ export default function HomeScreen() {
                 currentSlot={currentSlot}
               />
               <StudentHomePlacementCard />
-              <StudentHomeAnnouncements onPress={() => router.push('/notifications')} />
+              <StudentHomeAnnouncements onPress={() => setActiveTab('announcements')} />
               <StudentHomePeriodsList
                 loading={slotsLoading}
                 slots={todaySlots}

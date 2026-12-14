@@ -74,9 +74,10 @@ interface FeeRecord {
 }
 
 export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBack }) => {
+  const institutionName = useUserStore((s) => s.institutionName);
   const fullName = useUserStore((s) => s.fullName) || '';
   const childName = useUserStore((s) => s.childName) || '';
-  const linkedStudentUSN = useUserStore((s) => s.linkedStudentUSN) || useUserStore((s) => s.rollNoOrUSN) || '';
+  const linkedStudentUSN = useUserStore((s) => s.linkedStudentUSN || s.rollNoOrUSN) || '';
 
   const [activeTab, setActiveTab] = useState<TabType>('payment');
   const [feeRecords, setFeeRecords] = useState<FeeRecord[]>([]);
@@ -369,9 +370,13 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
                       setIsEditingAmount(true);
                     }}
                   >
-                    <Text style={styles.amountToPayValue}>
-                      ₹{(enteredAmount && !isNaN(Number(enteredAmount)) ? Number(enteredAmount) : activeFeeType?.pending ?? 0).toLocaleString('en-IN')}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={styles.amountToPayValue}>
+                        ₹{(enteredAmount && !isNaN(Number(enteredAmount)) ? Number(enteredAmount) : activeFeeType?.pending ?? 0).toLocaleString('en-IN')}
+                      </Text>
+                      <Feather name="edit-2" size={14} color="#6B7280" />
+                    </View>
+                    <Text style={{ fontSize: 11, color: '#6B7280', marginTop: 2 }}>Tap to pay part of it</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -673,7 +678,7 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
         visible={showCheckout}
         lines={checkoutLines}
         partialAmount={checkoutAmount}
-        merchantName="Kivquo School"
+        merchantName={institutionName || 'School'}
         studentLabel={childName}
         onClose={() => setShowCheckout(false)}
         onPaid={() => {

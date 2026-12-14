@@ -22,6 +22,7 @@ import type {
   PrincipalTodayClasses,
   UpcomingEvent,
 } from '../../../api/principal';
+import { toLocalYMD } from '../../../utils/localDate';
 
 interface PrincipalDashboardViewProps {
   fullName?: string;
@@ -60,7 +61,7 @@ const formatUpcomingEventDate = (startDate: string, endDate?: string): string =>
   try {
     const d = new Date(`${startDate}T00:00:00Z`);
     const now = new Date();
-    const todayYMD = now.toISOString().slice(0, 10);
+    const todayYMD = toLocalYMD(now);
     if (startDate === todayYMD) return 'Today';
 
     const diffMs = d.getTime() - new Date(`${todayYMD}T00:00:00Z`).getTime();
@@ -129,14 +130,18 @@ export const PrincipalDashboardView: React.FC<PrincipalDashboardViewProps> = ({
     return sum > 0 ? sum : (kpis.presentStudents || 0);
   }, [rawHomerooms, kpis.presentStudents]);
 
-  const dynamicTotalAbsent = Math.max(0, dynamicTotalEnrolled - dynamicTotalPresent);
+  // Only students actually marked today count as absent; unmarked students
+  // are "not marked yet", not absent.
+  const dynamicTotalMarked = rawHomerooms.reduce((acc, h) => acc + (h.markedCount || 0), 0);
+  const dynamicTotalAbsent = Math.max(0, dynamicTotalMarked - dynamicTotalPresent);
+  const notMarkedYet = dynamicTotalEnrolled > 0 && dynamicTotalMarked === 0;
 
   const dynamicAttendancePct = useMemo(() => {
-    if (dynamicTotalEnrolled > 0) {
-      return Math.round((dynamicTotalPresent / dynamicTotalEnrolled) * 100);
+    if (dynamicTotalMarked > 0) {
+      return Math.round((dynamicTotalPresent / dynamicTotalMarked) * 100);
     }
-    return kpis.studentAttendancePct || 0;
-  }, [dynamicTotalEnrolled, dynamicTotalPresent, kpis.studentAttendancePct]);
+    return 0;
+  }, [dynamicTotalMarked, dynamicTotalPresent]);
 
   type DeptFeePoint = { label: string; paid: number; unpaid: number };
   const deptFeeAnalytics = useMemo<{
@@ -217,8 +222,8 @@ export const PrincipalDashboardView: React.FC<PrincipalDashboardViewProps> = ({
           {/* Circular Status Ring Gauge */}
           <View style={styles.circularGaugeBox}>
             <View style={styles.circularGaugeOuter}>
-              <Text style={styles.circularGaugeVal}>{dynamicAttendancePct}%</Text>
-              <Text style={styles.circularGaugeLabel}>ATTENDANCE</Text>
+              <Text style={styles.circularGaugeVal}>{notMarkedYet ? '—' : `${dynamicAttendancePct}%`}</Text>
+              <Text style={styles.circularGaugeLabel}>{notMarkedYet ? 'NOT MARKED' : 'ATTENDANCE'}</Text>
             </View>
           </View>
 
@@ -410,7 +415,7 @@ export const PrincipalDashboardView: React.FC<PrincipalDashboardViewProps> = ({
               styles.highlightCol,
               bothCardsVisible && !isMobile ? styles.highlightColHalf : styles.highlightColFull,
             ]}>
-              <Text style={styles.highlightSectionTitle}>Today's Classes</Text>
+              <Text style={styles.highlightSectionTitle}>Today’s Classes</Text>
               <TouchableOpacity
                 style={styles.highlightCard}
                 onPress={() => onNavigateTab('schedule')}

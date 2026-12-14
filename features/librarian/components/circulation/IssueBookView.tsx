@@ -19,6 +19,7 @@ import { MaterialCommunityIcons, Feather } from '../common/Icons';
 import { StudentProfile, Book, BookCopy, Loan, Fine, LibrarySettings } from '../../types';
 import { getBookCopiesApi } from '../../../../api/library';
 import { FontFamily } from '../../../../constants/fonts';
+import { toLocalYMD } from '../../../../utils/localDate';
 export interface EnrichedLoanItem {
   id: string;
   loanId: string;
@@ -115,7 +116,7 @@ export const IssueBookView: React.FC<IssueBookViewProps> = ({
   const calculatedDueDate = useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() + fixedLoanDays);
-    return d.toISOString().split('T')[0];
+    return toLocalYMD(d);
   }, [fixedLoanDays]);
 
   // Active Loans calculation
@@ -454,7 +455,7 @@ export const IssueBookView: React.FC<IssueBookViewProps> = ({
 
     setSubmitting(true);
     try {
-      const issueDate = new Date().toISOString().split('T')[0];
+      const issueDate = toLocalYMD();
       const newLoan: Loan = {
         id: `loan-${Date.now()}`,
         copyId: selectedCopy.id,
@@ -485,7 +486,7 @@ export const IssueBookView: React.FC<IssueBookViewProps> = ({
   };
 
   const handleReturnBook = (loan: Loan) => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = toLocalYMD();
     const dueDate = new Date(loan.dueDate);
     const today = new Date();
 
@@ -955,7 +956,7 @@ export const IssueBookView: React.FC<IssueBookViewProps> = ({
                         <View style={circStyles.dropdownEmpty}>
                           <MaterialCommunityIcons name="account-search-outline" size={24} color="#94A3B8" />
                           <Text style={circStyles.dropdownEmptyText}>
-                            No student found matching "{memberQuery}"
+                            No student found matching “{memberQuery}”
                           </Text>
                         </View>
                       ) : (
@@ -1142,7 +1143,7 @@ export const IssueBookView: React.FC<IssueBookViewProps> = ({
                         <View style={circStyles.dropdownEmpty}>
                           <MaterialCommunityIcons name="account-search-outline" size={24} color="#94A3B8" />
                           <Text style={circStyles.dropdownEmptyText}>
-                            No student found matching "{returnMemberQuery}"
+                            No student found matching “{returnMemberQuery}”
                           </Text>
                         </View>
                       ) : (
@@ -1574,7 +1575,7 @@ export const IssueBookView: React.FC<IssueBookViewProps> = ({
                             } else {
                               const d = new Date();
                               d.setDate(d.getDate() + 14);
-                              await onRenewSuccess(item.loanId || item.id, d.toISOString().split('T')[0]);
+                              await onRenewSuccess(item.loanId || item.id, toLocalYMD(d));
                             }
                           } catch (err: any) {
                             Alert.alert('Error', err?.message || 'Failed to renew loan.');

@@ -21,7 +21,7 @@ import {
   updateTransportRouteApi,
 } from '../../../api/transport';
 import { FontFamily } from '../../../constants/fonts';
-import { LocationPickerMap } from '../maps/LocationPickerMap';
+import { LocationPickerMap, IS_LOCATION_PICKER_AVAILABLE } from '../maps/LocationPickerMap';
 
 interface BusDetailViewProps {
   vehicle: BusVehicle;
@@ -116,7 +116,7 @@ export const BusDetailView: React.FC<BusDetailViewProps> = ({
       longitude < -180 ||
       longitude > 180
     ) {
-      Alert.alert('Location required', 'Tap the map or enter valid latitude and longitude.');
+      Alert.alert('Location required', IS_LOCATION_PICKER_AVAILABLE ? 'Tap the map or enter valid latitude and longitude.' : 'Enter a valid latitude and longitude.');
       return;
     }
     setSavingStop(true);
@@ -268,7 +268,9 @@ export const BusDetailView: React.FC<BusDetailViewProps> = ({
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Route map & stops</Text>
               <Text style={styles.sectionHint}>
-                Search a place or tap the map, then drag the red pin to set the exact stop location.
+                {IS_LOCATION_PICKER_AVAILABLE
+                  ? 'Search a place or tap the map, then drag the red pin to set the exact stop location.'
+                  : 'Enter each stop’s latitude and longitude, in the order the bus reaches them.'}
               </Text>
               <LocationPickerMap
                 stops={route.stops}
@@ -325,7 +327,7 @@ export const BusDetailView: React.FC<BusDetailViewProps> = ({
               </TouchableOpacity>
 
               {route.stops.length === 0 ? (
-                <Text style={styles.emptyText}>No stops yet. Tap the map or enter coordinates.</Text>
+                <Text style={styles.emptyText}>{IS_LOCATION_PICKER_AVAILABLE ? 'No stops yet. Tap the map or enter coordinates.' : 'No stops yet. Enter coordinates above.'}</Text>
               ) : (
                 route.stops.map((stop) => (
                   <View key={stop.id} style={styles.stopRow}>

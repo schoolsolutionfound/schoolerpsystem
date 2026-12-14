@@ -1,8 +1,9 @@
 import { Platform, Alert } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { StudentFeeRecord } from '../types/principal.types';
+import { toLocalYMD } from '../../../utils/localDate';
 
 function escapeCsvField(val: string | number | undefined | null): string {
   if (val === undefined || val === null) return '""';
@@ -84,7 +85,7 @@ export async function exportFeeListCSV(
     }
 
     const csvContent = generateFeeCsvString(type, records, institutionName);
-    const timestamp = new Date().toISOString().slice(0, 10);
+    const timestamp = toLocalYMD();
     const filename = `Fee_${type === 'dues' ? 'Outstanding_Dues' : 'Collection_Audit'}_${timestamp}.csv`;
 
     if (Platform.OS === 'web') {
@@ -98,10 +99,10 @@ export async function exportFeeListCSV(
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } else {
-      const dir = (FileSystem as any).cacheDirectory || (FileSystem as any).documentDirectory || '';
+      const dir = FileSystem.cacheDirectory || FileSystem.documentDirectory || '';
       const fileUri = `${dir}${filename}`;
-      await (FileSystem as any).writeAsStringAsync(fileUri, csvContent, {
-        encoding: (FileSystem as any).EncodingType?.UTF8 || 'utf8',
+      await FileSystem.writeAsStringAsync(fileUri, csvContent, {
+        encoding: FileSystem.EncodingType.UTF8,
       });
 
       if (await Sharing.isAvailableAsync()) {

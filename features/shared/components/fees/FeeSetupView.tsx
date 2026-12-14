@@ -448,7 +448,7 @@ export function FeeSetupView({ canEdit = true }: { canEdit?: boolean }) {
                 </View>
                 <View style={styles.twoCol}>
                   <TextInput
-                    style={[styles.input, { flex: 1 }]}
+                    style={[styles.input, { flex: 1, minWidth: 0 }]}
                     value={row.amount}
                     onChangeText={(v) => setInstallment(i, { amount: v })}
                     placeholder="Amount ₹"
@@ -456,7 +456,7 @@ export function FeeSetupView({ canEdit = true }: { canEdit?: boolean }) {
                     keyboardType="decimal-pad"
                   />
                   <TextInput
-                    style={[styles.input, { flex: 1 }]}
+                    style={[styles.input, { flex: 1, minWidth: 0 }]}
                     value={row.dueDate}
                     onChangeText={(v) => setInstallment(i, { dueDate: v })}
                     placeholder="Due YYYY-MM-DD"

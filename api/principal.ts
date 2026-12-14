@@ -32,6 +32,8 @@ export interface ClassSectionApiResponse {
   classTeacherName?: string;
   studentCount?: number;
   presentCount?: number;
+  /** Students with an attendance mark today (present or not). */
+  markedCount?: number;
   attendanceRate?: number;
   classRepName?: string;
   dailyNotes?: string;
@@ -246,6 +248,7 @@ export async function fetchPrincipalHomeroomsApi(): Promise<HomeroomSection[]> {
         homeroomTeacherName: sec.classTeacherName || undefined,
         studentCount,
         presentCount,
+        markedCount: Number(sec.markedCount) || 0,
         attendanceRate,
         classRepName: sec.classRepName || undefined,
         dailyNotes: sec.dailyNotes || undefined,

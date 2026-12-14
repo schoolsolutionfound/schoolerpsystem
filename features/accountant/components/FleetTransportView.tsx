@@ -19,6 +19,7 @@ import { ExpenseRecord, PaymentMethod, PaymentStatus } from '../types/finance';
 import { formatINR } from '../utils/financeUtils';
 import { showAlert } from '../../shared/utils/showAlert';
 import { sharedFinanceStyles } from './financeStyles';
+import { toLocalYMD } from '../../../utils/localDate';
 
 export const FleetTransportView: React.FC = () => {
   const [activeFilter, setActiveFilter] = useState<'all' | 'fuel' | 'maintenance'>('all');
@@ -139,7 +140,7 @@ export const FleetTransportView: React.FC = () => {
       maintenanceType: modalType === 'maintenance' && maintenanceType ? maintenanceType.trim() : undefined,
       amount: numAmount,
       paymentMethod: payMethod,
-      paymentDate: new Date().toISOString().split('T')[0],
+      paymentDate: toLocalYMD(),
       status: 'paid',
       notes: modalType === 'fuel' ? `Fuel Logged: ${litres || 'N/A'} Litres` : `Service: ${maintenanceType || 'Maintenance'}`,
     });

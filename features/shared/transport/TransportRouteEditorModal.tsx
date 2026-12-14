@@ -27,7 +27,7 @@ import {
   updateTransportStopApi,
 } from '../../../api/transport';
 import { FontFamily } from '../../../constants/fonts';
-import { LocationPickerMap } from '../maps/LocationPickerMap';
+import { LocationPickerMap, IS_LOCATION_PICKER_AVAILABLE } from '../maps/LocationPickerMap';
 
 interface TransportRouteEditorModalProps {
   visible: boolean;
@@ -388,7 +388,9 @@ export const TransportRouteEditorModal: React.FC<TransportRouteEditorModalProps>
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Route map & stops</Text>
             <Text style={styles.sectionHint}>
-              Tap the map to place a stop. You can fine-tune the location with latitude and longitude.
+              {IS_LOCATION_PICKER_AVAILABLE
+                ? 'Tap the map to place a stop. You can fine-tune the location with latitude and longitude.'
+                : 'Enter each stop’s latitude and longitude, in the order the bus reaches them.'}
             </Text>
             <LocationPickerMap
               stops={route.stops}
@@ -460,7 +462,7 @@ export const TransportRouteEditorModal: React.FC<TransportRouteEditorModalProps>
             </View>
 
             {route.stops.length === 0 ? (
-              <Text style={styles.emptyText}>No stops yet. Tap the map or add coordinates above.</Text>
+              <Text style={styles.emptyText}>{IS_LOCATION_PICKER_AVAILABLE ? 'No stops yet. Tap the map or add coordinates above.' : 'No stops yet. Add coordinates above.'}</Text>
             ) : (
               route.stops.map((stop) => (
                 <View key={stop.id} style={styles.stopRow}>

@@ -20,6 +20,7 @@ import { ParentHomeFeeSummary } from '../../features/parent/components/ParentHom
 import { ShimmerProvider } from '../../features/parent/components/ShimmerSkeleton';
 import { FontFamily } from '../../constants/fonts';
 import { UserAnnouncementFeedView } from '../../features/announcements';
+import { toLocalYMD } from '../../utils/localDate';
 
 type Tab = 'home' | 'attendance' | 'bus' | 'marks' | 'schedule' | 'homework' | 'fees' | 'announcements';
 
@@ -74,7 +75,7 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchAll = useCallback(async () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toLocalYMD();
     const utcDay = new Date(`${today}T00:00:00Z`).getUTCDay();
 
     const [attendanceRes, timetableRes] = await Promise.allSettled([
@@ -140,7 +141,7 @@ export default function HomeScreen() {
         if (mounted) setAttendanceLoading(false);
       });
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toLocalYMD();
     const utcDay = new Date(`${today}T00:00:00Z`).getUTCDay();
 
     fetchParentTimetableApi(today)
@@ -188,7 +189,7 @@ export default function HomeScreen() {
                 currentSlot={currentSlot}
                 childName={childName}
               />
-              <ParentHomeAnnouncements onPress={() => router.push('/notifications')} />
+              <ParentHomeAnnouncements onPress={() => setActiveTab('announcements')} />
               <ParentHomePeriodsList
                 loading={slotsLoading}
                 slots={todaySlots}

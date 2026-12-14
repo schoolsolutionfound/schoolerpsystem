@@ -14,7 +14,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as XLSX from 'xlsx';
 import { Feather, MaterialCommunityIcons } from './common/Icons';
 import { InlineSearchDropdown } from './common/InlineSearchDropdown';
@@ -29,6 +29,7 @@ import {
   fetchTeacherTimetableApi,
 } from '../../../api/academics';
 import { TeacherMarksSkeleton } from './skeletons';
+import { splitClassSectionName } from './AttendanceMarkingView';
 
 interface ParsedCsvStudent {
   rollNo: string;
@@ -179,9 +180,7 @@ export const TeacherMarksView: React.FC = () => {
             p.subject?.id || p.subjectId || subjectByName.get(String(sub).toLowerCase()) || ''
           );
           if (rawName && classSectionId && subjectId) {
-            const parts = rawName.split('-');
-            const cName = parts[0]?.trim() || rawName;
-            const sName = parts[1]?.trim() || '';
+            const { className: cName, sectionName: sName } = splitClassSectionName(rawName, p.classSection?.section);
             const fullCls = cName.toLowerCase().startsWith('class') ? cName : `Class ${cName}`;
             const key = `${classSectionId}_${subjectId}`;
             if (!cardMap.has(key)) {
@@ -825,6 +824,7 @@ export const TeacherMarksView: React.FC = () => {
           <View style={styles.inlineFilterWrapper}>
             <InlineSearchDropdown
               placeholder="Search exam..."
+              emptyText="No exams yet. The admin creates exams in Academics → Marks."
               selectedValue={selectedExam}
               options={examsList.map((e) => {
                 const exam = examRecords.find((record) => record.name === e);

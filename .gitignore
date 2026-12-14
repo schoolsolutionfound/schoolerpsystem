@@ -91,3 +91,6 @@ PHASE1.md
 !docs/Design.md
 .neon
 /server/tmp-*.ts
+
+# Local QA test accounts (never commit)
+.qa/

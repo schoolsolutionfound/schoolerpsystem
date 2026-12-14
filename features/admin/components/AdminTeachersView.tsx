@@ -410,8 +410,10 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
       const salaryAmount = Number(String(salary).replace(/[^0-9.]/g, '')) || 0;
       if (res?.id && salaryAmount > 0) {
         try {
-          await createPayrollSchedulesApi({ userIds: [res.id], amount: salaryAmount, frequency: 'monthly' });
-          payrollNote = `Salary schedule: ₹${salaryAmount.toLocaleString('en-IN')} / month`;
+          // The server needs a payday for monthly schedules; default to the 1st
+          // (the accountant can change it under Payroll).
+          await createPayrollSchedulesApi({ userIds: [res.id], amount: salaryAmount, frequency: 'monthly', dayOfMonth: 1 });
+          payrollNote = `Salary schedule: ₹${salaryAmount.toLocaleString('en-IN')} / month, paid on the 1st (change it under Payroll)`;
         } catch (e: any) {
           payrollNote = `Salary schedule could not be created (${e?.message || 'failed'}) — add it from Payroll.`;
         }

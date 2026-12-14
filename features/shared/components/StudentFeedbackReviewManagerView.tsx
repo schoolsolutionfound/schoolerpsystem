@@ -43,6 +43,7 @@ import {
   fetchStudentAllocationsApi,
   matchesDepartment,
 } from '../../../api/studentFeedback';
+import { toLocalYMD } from '../../../utils/localDate';
 
 export function getRatingLabel(score: number): string {
   const rounded = Math.round(score);
@@ -183,7 +184,7 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
   const [newCycleEndDate, setNewCycleEndDate] = useState(() => {
     const end = new Date();
     end.setDate(end.getDate() + 30);
-    return end.toISOString().slice(0, 10);
+    return toLocalYMD(end);
   });
   const [newCycleDesc, setNewCycleDesc] = useState('');
 
@@ -565,7 +566,7 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
         semester: newCycleSemester,
         scope: newCycleScope,
         targetDepartments: newCycleDept === 'all' ? ['all'] : [newCycleDept],
-        startDate: new Date().toISOString().slice(0, 10),
+        startDate: toLocalYMD(),
         endDate: newCycleEndDate,
         description: newCycleDesc.trim(),
       };

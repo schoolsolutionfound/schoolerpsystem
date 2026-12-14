@@ -965,7 +965,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                   <MaterialCommunityIcons name="card-account-details-outline" size={16} color="#9CA3AF" />
                   <TextInput style={styles.inputIconText} placeholder={isCollege ? 'e.g. USN23CS101' : 'e.g. Roll 101'} placeholderTextColor="#9CA3AF" value={rollNoOrUSN} onChangeText={setRollNoOrUSN} />
                 </View>
-                <Text style={styles.hintText}>Optional — you can add it later from the student's profile.</Text>
+                <Text style={styles.hintText}>Optional — you can add it later from the student’s profile.</Text>
               </View>
               <View style={styles.nameRow}>
                 <View style={styles.nameField}>

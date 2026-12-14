@@ -25,6 +25,7 @@ import {
 import { TeacherAttendanceSkeleton } from './skeletons';
 
 import { useAttendanceStore } from '../services/attendanceStore';
+import { toLocalYMD } from '../../../utils/localDate';
 
 export interface TeacherClassCard {
   id: string;
@@ -36,6 +37,22 @@ export interface TeacherClassCard {
 
 
 type Status = 'present' | 'absent';
+
+/**
+ * Class and section from a timetable period's class name. Prefers the section
+ * the server sends: names like "Class 6 A" have no hyphen, so splitting on
+ * '-' alone left the section blank ("Class 6 A · Section ").
+ */
+export function splitClassSectionName(rawName: string, section?: string | null): { className: string; sectionName: string } {
+  const sec = String(section || '').trim();
+  if (sec) {
+    const escaped = sec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const cls = rawName.replace(new RegExp(`[\\s-]*${escaped}$`, 'i'), '').trim();
+    return { className: cls || rawName, sectionName: sec };
+  }
+  const parts = rawName.split('-');
+  return { className: parts[0]?.trim() || rawName, sectionName: parts[1]?.trim() || '' };
+}
 
 export function normalizeClassAndSection(rawClassStr?: string): { className: string; sectionName: string } {
   if (!rawClassStr) return { className: '', sectionName: '' };
@@ -184,9 +201,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
           const rawName = p.classSectionName || p.classSection?.name || '';
           const sub = p.subject?.name || p.subjectName || '';
           if (rawName) {
-            const parts = rawName.split('-');
-            const cName = parts[0]?.trim() || rawName;
-            const sName = parts[1]?.trim() || '';
+            const { className: cName, sectionName: sName } = splitClassSectionName(rawName, p.classSection?.section);
             const fullCls = cName.toLowerCase().startsWith('class') ? cName : `Class ${cName}`;
             const key = `${fullCls}_${sName}_${sub}`;
             if (!cardMap.has(key)) {
@@ -234,7 +249,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
   // Check if attendance is already marked today for this class card
   const isCardMarked = useCallback(
     (item: TeacherClassCard) => {
-      const today = selectedDate || new Date().toISOString().slice(0, 10);
+      const today = selectedDate || toLocalYMD();
       const norm = normalizeClassAndSection(item.className);
       const fullClsStr = `${item.className}-${item.sectionName}`;
       const normClsStr = `Class ${norm.className}-${item.sectionName}`;
@@ -397,6 +412,10 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
       }
 
       setLocked(existingRes?.record?.status === 'locked');
+      // A register that has never been saved starts editable; saved attendance
+      // stays protected until the teacher taps Edit / the row pencil.
+      setIsAllEditable(!existingRes?.record);
+      setEditingStudentIds(new Set());
       const initial: Record<string, Status> = {};
       if (existingRes?.record) {
         for (const e of existingRes.entries || []) {

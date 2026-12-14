@@ -46,6 +46,7 @@ import {
 } from '../../../api/payroll';
 import { mapFeeData, mapExpenseRecords } from '../utils/feeMappers';
 import { cancelReceiptApi } from '../../../api/fees';
+import { toLocalYMD } from '../../../utils/localDate';
 
 function mapPayrollSchedule(row: any): PayrollSchedule {
   return {
@@ -304,7 +305,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     const prev = get().incomeRecords;
     const target = prev.find((item) => item.id === id);
     if (!target) return;
-    const today = new Date().toISOString().split('T')[0];
+    const today = toLocalYMD();
     try {
       if (target.paymentId) {
         await updateFeePaymentApi(target.paymentId, {
@@ -347,7 +348,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   },
 
   disburseSalary: async (id, paymentMethod) => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = toLocalYMD();
     const prev = get().expenseRecords;
     set({
       expenseRecords: prev.map((item) =>

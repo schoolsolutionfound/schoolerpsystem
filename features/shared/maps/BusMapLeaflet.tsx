@@ -19,7 +19,16 @@ import {
 
 export { TILE_URL, TILE_ATTRIBUTION };
 
-export const BusMapLeaflet: React.FC<BusMapProps> = ({
+export const BusMapLeaflet: React.FC<BusMapProps> = (props) => {
+  // With no stops, show the placeholder empty state. This check lives in a
+  // wrapper so the map's hooks always run in the same order once stops load.
+  if (!props.stops || props.stops.length === 0) {
+    return <BusMapPlaceholder stops={[]} isLive={props.isLive} height={props.height ?? 280} />;
+  }
+  return <BusMapLeafletMap {...props} />;
+};
+
+const BusMapLeafletMap: React.FC<BusMapProps> = ({
   stops,
   roadPath,
   busLocation,
@@ -31,11 +40,6 @@ export const BusMapLeaflet: React.FC<BusMapProps> = ({
   const [mapLoaded, setMapLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [isFollowingBus, setIsFollowingBus] = useState(true);
-
-  // If there are no stops, show the placeholder empty state
-  if (!stops || stops.length === 0) {
-    return <BusMapPlaceholder stops={[]} isLive={isLive} height={height} />;
-  }
 
   // Sorted stops by sequence for drawing route polyline
   const sortedStops = useMemo(() => {

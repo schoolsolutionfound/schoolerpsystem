@@ -5,6 +5,7 @@ import { FontFamily } from '../../../constants/fonts';
 import { fetchClassAttendanceApi } from '../../../api/academics';
 import { ShimmerSkeleton, ShimmerProvider } from '../../student/components/ShimmerSkeleton';
 import { DropdownSelect } from './DropdownSelect';
+import { toLocalYMD } from '../../../utils/localDate';
 
 interface AdminAttendanceViewProps {
   classSections: any[];
@@ -24,7 +25,7 @@ function pctColor(pct?: number): string {
 }
 
 function dateKey(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return toLocalYMD(d);
 }
 
 export const AdminAttendanceView: React.FC<AdminAttendanceViewProps> = ({ classSections }) => {

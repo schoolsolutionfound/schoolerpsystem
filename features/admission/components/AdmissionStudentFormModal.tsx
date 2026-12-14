@@ -65,7 +65,7 @@ export const AdmissionStudentFormModal: React.FC<AdmissionStudentFormModalProps>
     }
   }, [visible, programType]);
 
-  const loadFormConfigs = async () => {
+  async function loadFormConfigs() {
     try {
       setLoadingConfig(true);
       const fields = await getAdmissionFormConfigs(programType);
@@ -243,7 +243,7 @@ export const AdmissionStudentFormModal: React.FC<AdmissionStudentFormModalProps>
 
             <View style={styles.row}>
               <View style={[styles.inputGroup, styles.col]}>
-                <Text style={styles.label}>Father's Name</Text>
+                <Text style={styles.label}>Father’s Name</Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="e.g. Ramesh Kumar"
@@ -253,7 +253,7 @@ export const AdmissionStudentFormModal: React.FC<AdmissionStudentFormModalProps>
                 />
               </View>
               <View style={[styles.inputGroup, styles.col]}>
-                <Text style={styles.label}>Mother's Name</Text>
+                <Text style={styles.label}>Mother’s Name</Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="e.g. Sunitha Kumar"

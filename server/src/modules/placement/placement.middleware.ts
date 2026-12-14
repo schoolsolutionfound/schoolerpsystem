@@ -78,7 +78,7 @@ export async function requirePlacementAccess(request: FastifyRequest, reply: Fas
           });
           accessLevel = membership ? membership.accessLevel : null;
         }
-        setCachedAuth(user.uid, user.role || '', user.institutionCode, cached?.mustChangePassword ?? false, cached?.emailVerified ?? true, cached?.department, accessLevel as 'head' | 'member' | null);
+        setCachedAuth(user.uid, user.role || '', user.institutionCode, cached?.mustChangePassword ?? false, cached?.emailVerified ?? true, cached?.department, accessLevel as 'head' | 'member' | null, request.dbUser);
       }
     } catch (error) {
       console.warn('[Placement Middleware] Failed to check access:', error);
@@ -126,7 +126,7 @@ export async function requirePlacementHead(request: FastifyRequest, reply: Fasti
           });
           accessLevel = membership ? membership.accessLevel : null;
         }
-        setCachedAuth(user.uid, user.role || '', user.institutionCode, cached?.mustChangePassword ?? false, cached?.emailVerified ?? true, cached?.department, accessLevel as 'head' | 'member' | null);
+        setCachedAuth(user.uid, user.role || '', user.institutionCode, cached?.mustChangePassword ?? false, cached?.emailVerified ?? true, cached?.department, accessLevel as 'head' | 'member' | null, request.dbUser);
       }
     } catch (error) {
       console.warn('[Placement Middleware] Failed to check access:', error);

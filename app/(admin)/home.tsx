@@ -338,7 +338,9 @@ export default function AdminHomeScreen() {
     const res = await createStudentApi(studentPayload);
     if (res) {
       const { tempPassword, ...user } = res as any;
-      setStudents((prev) => [user, ...prev]);
+      setStudents((prev) => [normalizeUser(user), ...prev]);
+      // The create response has no class/section; reload so the row shows it.
+      void loadStudentsPage({ offset: 0 });
     }
     return res;
   };
@@ -409,10 +411,12 @@ export default function AdminHomeScreen() {
       const { tempPassword, inviteSent, inviteReason, ...user } = res as any;
       setAllUsers((prev) => [user, ...prev]);
       if (userPayload.role === 'student' && user.role === 'student') {
-        setStudents((prev) => [user, ...prev]);
+        setStudents((prev) => [normalizeUser(user), ...prev]);
+        void loadStudentsPage({ offset: 0 });
       }
       if (userPayload.role === 'teacher' && user.role === 'teacher') {
-        setTeachers((prev) => [user, ...prev]);
+        setTeachers((prev) => [normalizeUser(user), ...prev]);
+        void loadTeachersPage({ offset: 0 });
       }
     }
     return res;

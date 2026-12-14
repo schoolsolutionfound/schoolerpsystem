@@ -24,6 +24,7 @@ import type {
   PrincipalTodayClasses,
   UpcomingEvent,
 } from '../../../api/principal';
+import { toLocalYMD } from '../../../utils/localDate';
 
 interface HODDashboardViewProps {
   fullName?: string;
@@ -51,7 +52,7 @@ const formatUpcomingEventDate = (startDate: string, endDate?: string): string =>
   try {
     const d = new Date(`${startDate}T00:00:00Z`);
     const now = new Date();
-    const todayYMD = now.toISOString().slice(0, 10);
+    const todayYMD = toLocalYMD(now);
     if (startDate === todayYMD) return 'Today';
 
     const diffMs = d.getTime() - new Date(`${todayYMD}T00:00:00Z`).getTime();
@@ -411,7 +412,7 @@ export const HODDashboardView: React.FC<HODDashboardViewProps> = ({
               styles.highlightCol,
               bothCardsVisible && !isMobile ? styles.highlightColHalf : styles.highlightColFull,
             ]}>
-              <Text style={styles.highlightSectionTitle}>Today's Classes</Text>
+              <Text style={styles.highlightSectionTitle}>Today’s Classes</Text>
               <TouchableOpacity
                 style={styles.highlightCard}
                 onPress={onNavigateToTeacherTimetable || (() => onNavigateTab('attendance'))}

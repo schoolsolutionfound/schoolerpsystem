@@ -9,7 +9,6 @@ import { FloatingFooter } from '../../features/shared/components/layout/Floating
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
 import { TeacherDonutCard } from '../../features/teacher/components/TeacherDonutCard';
 import { TeacherWeeklyBarCard } from '../../features/teacher/components/TeacherWeeklyBarCard';
-import { TeacherHomeAnnouncements } from '../../features/teacher/components/TeacherHomeAnnouncements';
 import { TeacherHomePeriodsList } from '../../features/teacher/components/TeacherHomePeriodsList';
 import { TeacherTimetableView } from '../../features/teacher/components/TeacherTimetableView';
 import { AttendanceMarkingView } from '../../features/teacher/components/AttendanceMarkingView';
@@ -55,15 +54,15 @@ function findCurrentSlot(slots: any[]): any | undefined {
 }
 
 function getWeekDates(): string[] {
+  // Local calendar dates, matching `today` in fetchAll. Using UTC here put the
+  // week a day behind before 05:30 IST (so Monday morning fetched last week).
   const now = new Date();
-  const utcDay = now.getUTCDay();
-  const mondayOffset = utcDay === 0 ? -6 : 1 - utcDay;
-  const monday = new Date(now);
-  monday.setUTCDate(now.getUTCDate() + mondayOffset);
+  const day = now.getDay();
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (day === 0 ? -6 : 1 - day));
+  const pad = (n: number) => String(n).padStart(2, '0');
   return [0, 1, 2, 3, 4].map((i) => {
-    const d = new Date(monday);
-    d.setUTCDate(monday.getUTCDate() + i);
-    return d.toISOString().slice(0, 10);
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   });
 }
 
@@ -108,7 +107,6 @@ export default function TeacherHomeScreen() {
     const mm = String(now.getMonth() + 1).padStart(2, '0');
     const dd = String(now.getDate()).padStart(2, '0');
     const today = `${yyyy}-${mm}-${dd}`;
-    const utcDay = now.getUTCDay();
 
     try {
       const weekDates = getWeekDates();
@@ -275,6 +273,7 @@ export default function TeacherHomeScreen() {
           </ScrollView>
         );
       case 'announcements':
+        return <UserAnnouncementFeedView />;
       case 'announcements-manage':
         return <AdminAnnouncementsView />;
       case 'schedule':
