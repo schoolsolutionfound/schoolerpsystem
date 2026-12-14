@@ -5,16 +5,15 @@ import {
   withTransaction,
   dbFindUserById,
   dbFindUserByIdOrUid,
-  dbFindStudentClassSectionId,
 } from '../shared/db/index.js';
 import { getPrimaryParentChild } from '../users/parent-links.js';
-import { feePayments, feeStructures, paymentOrders, paymentTransactions, users } from '../shared/db/schema.js';
+import { feePayments, paymentOrders, paymentTransactions, users } from '../shared/db/schema.js';
 import { getMerchantCredentials, getWebhookCredentials } from './payment.config.js';
-import { nextReceiptNo } from './receipt.js';
 import { razorpayGateway } from './gateway/razorpay.js';
 import type { GatewayPaymentEvent, PaymentGateway } from './gateway/adapter.js';
 import type { CreateOrderInput, ListOrdersQuery, RefundOrderInput } from './payment.schema.js';
 import { notifyFeePaid } from '../notifications/notification.triggers.js';
+import { feeService } from '../fees/fee.service.js';
 import { getInstitutionTimezone } from '../institutions/institution.service.js';
 import { todayInZone } from '../shared/utils/institutionTime.js';
 
@@ -119,61 +118,17 @@ export class PaymentService {
     if (!db) throw httpError(503, 'DB_UNAVAILABLE', 'Database not available');
 
     const student = await this.resolvePayerStudent(institutionCode, payer);
-    const feeIds = [...new Set(input.feeStructureIds)];
-
-    // 1. Fee rows must exist, be active, AND belong to this tenant.
-    const structures = await db
-      .select()
-      .from(feeStructures)
-      .where(
-        and(
-          eq(feeStructures.institutionCode, institutionCode),
-          inArray(feeStructures.id, feeIds),
-          eq(feeStructures.status, 'active')
-        )
-      );
-    if (structures.length !== feeIds.length) {
-      throw httpError(400, 'FEE_NOT_FOUND', 'One or more selected fees are no longer available.');
-    }
-
-    // 2. Eligibility (same rule as the fee statement view): a student-scoped
-    // fee only applies to that student; otherwise class or global.
-    const childClassId = await dbFindStudentClassSectionId(student.id).catch(() => undefined);
-    const eligible = structures.filter((s: any) =>
-      s.studentId
-        ? s.studentId === student.id
-        : !s.classSectionId || s.classSectionId === childClassId
+    // Charge ids (or, from older app builds, fee structure ids). Eligibility,
+    // already-paid checks and the amount all come from the fee ledger — never
+    // from the client. amountPaise (optional) pays part of the balance.
+    const feeIds = [...new Set([...(input.chargeIds || []), ...(input.feeStructureIds || [])])];
+    if (feeIds.length === 0) throw httpError(400, 'VALIDATION_ERROR', 'Select at least one fee to pay.');
+    const { lines, amountPaise } = await feeService.prepareOnlineLines(
+      institutionCode,
+      student.id,
+      feeIds,
+      input.amountPaise
     );
-    if (eligible.length !== feeIds.length) {
-      throw httpError(400, 'FEE_NOT_ELIGIBLE', 'One or more selected fees do not apply to this student.');
-    }
-
-    // 3. Already-paid guard (cross-tenant and double-pay protection).
-    const paidRows = await db
-      .select({ feeStructureId: feePayments.feeStructureId })
-      .from(feePayments)
-      .where(
-        and(
-          eq(feePayments.institutionCode, institutionCode),
-          eq(feePayments.studentId, student.id),
-          inArray(feePayments.feeStructureId, feeIds),
-          eq(feePayments.status, 'paid')
-        )
-      );
-    if (paidRows.length > 0) {
-      throw httpError(409, 'ALREADY_PAID', 'One or more selected fees are already paid.');
-    }
-
-    // 4. Amount — server-side only, from fee rows, as integer paise.
-    const lines = eligible.map((s) => {
-      const amountPaise = Math.round(Number(s.amount) * 100);
-      if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
-        throw httpError(400, 'INVALID_FEE_AMOUNT', `Fee "${s.title}" has an invalid amount.`);
-      }
-      return { id: s.id, amountPaise };
-    });
-    const amountPaise = lines.reduce((sum, l) => sum + l.amountPaise, 0);
-    if (amountPaise <= 0) throw httpError(400, 'INVALID_AMOUNT', 'Payment amount must be greater than zero.');
 
     // 5. Credentials BEFORE any local row (fail fast, no orphan orders).
     const merchant = await getMerchantCredentials(institutionCode);
@@ -185,7 +140,7 @@ export class PaymentService {
     // (e.g. parent closed the app mid-checkout) → hand it back instead of 409.
     const preexisting = await this.findOpenOrder(institutionCode, student.id);
     if (preexisting) {
-      const resumed = await this.resumeOpenOrder(preexisting, feeIds, merchant.keyId);
+      const resumed = await this.resumeOpenOrder(preexisting, lines, merchant.keyId);
       if (resumed) return resumed;
     }
 
@@ -226,7 +181,7 @@ export class PaymentService {
         // Lost a create race — if the winner's order matches, resume it.
         const again = await this.findOpenOrder(institutionCode, student.id);
         if (again) {
-          const resumed = await this.resumeOpenOrder(again, feeIds, merchant.keyId);
+          const resumed = await this.resumeOpenOrder(again, lines, merchant.keyId);
           if (resumed) return resumed;
         }
         throw httpError(409, 'OPEN_ORDER_EXISTS', 'An online payment is already in progress for this student.');
@@ -298,13 +253,16 @@ export class PaymentService {
    */
   private async resumeOpenOrder(
     order: typeof paymentOrders.$inferSelect,
-    requestedFeeIds: string[],
+    requestedLines: { id: string; amountPaise: number }[],
     keyId: string
   ) {
-    const existingIds = (order.feeStructureIds || []).map((l) => l.id).sort();
-    const wanted = [...requestedFeeIds].sort();
+    // Same charges AND same amounts: a part-payment of a different amount is
+    // a different order.
+    const key = (l: { id: string; amountPaise: number }) => `${l.id}:${l.amountPaise}`;
+    const existing = (order.feeStructureIds || []).map(key).sort();
+    const wanted = requestedLines.map(key).sort();
     const sameLines =
-      existingIds.length === wanted.length && existingIds.every((v, i) => v === wanted[i]);
+      existing.length === wanted.length && existing.every((v, i) => v === wanted[i]);
 
     if (sameLines && order.gatewayOrderId) {
       return {
@@ -680,32 +638,21 @@ export class PaymentService {
               console.error(`[payments] order ${row.id} paid with NO fee lines snapshot`);
             }
             const paidOn = todayInZone(await getInstitutionTimezone(institutionCode));
-            let lastReceipt = '';
-            for (const line of lines) {
-              const receiptNo = await nextReceiptNo(tx, institutionCode);
-              lastReceipt = receiptNo;
-              await tx.insert(feePayments).values({
-                institutionCode,
-                feeStructureId: line.id,
-                studentId: row.studentId,
-                amount: (line.amountPaise / 100).toFixed(2),
-                paymentMethod: normalizeMethod(event.method),
-                paymentDate: paidOn,
-                status: 'paid',
-                receiptNo,
-                paymentOrderId: row.id,
-                gatewayPaymentId: event.paymentId || null,
-                notes: `Online payment (order ${row.id})`,
-                createdBy: 'system:webhook',
-              });
-            }
-            if (lines.length > 0) {
-              pendingNotify = {
-                studentId: row.studentId,
-                amount: row.amountPaise / 100,
-                receiptNo: lastReceipt,
-              };
-            }
+            const { receiptNo } = await feeService.creditOnlinePayment(tx, {
+              institutionCode,
+              studentId: row.studentId,
+              orderId: row.id,
+              lines,
+              totalPaise: row.amountPaise,
+              method: normalizeMethod(event.method),
+              gatewayPaymentId: event.paymentId || null,
+              paidOn,
+            });
+            pendingNotify = {
+              studentId: row.studentId,
+              amount: row.amountPaise / 100,
+              receiptNo,
+            };
           }
 
           await tx.insert(paymentTransactions).values({

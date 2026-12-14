@@ -15,18 +15,31 @@ import { IncomeManagementView } from '../../features/accountant/components/Incom
 import { AccountsTallyView } from '../../features/accountant/components/AccountsTallyView';
 import { ExpenseManagementView } from '../../features/accountant/components/ExpenseManagementView';
 import { OnlinePaymentsView } from '../../features/accountant/components/OnlinePaymentsView';
+import { AccountantFeeSetupTab, AccountantApprovalsTab } from '../../features/accountant/components/FeeLedgerTabs';
 import { AccountantTabSkeleton } from '../../features/accountant/components/skeletons/AccountantSkeletons';
 import type { AccountantSkeletonTab } from '../../features/accountant/components/skeletons/AccountantSkeletons';
 import { useFinanceStore } from '../../features/accountant/store/useFinanceStore';
 import { UserAnnouncementFeedView } from '../../features/announcements';
 import { FontFamily } from '../../constants/fonts';
 
-type FinanceTab = 'overview' | 'fees' | 'dues' | 'income' | 'payments' | 'expenses' | 'accounts' | 'announcements';
+type FinanceTab =
+  | 'overview'
+  | 'fees'
+  | 'setup'
+  | 'dues'
+  | 'approvals'
+  | 'income'
+  | 'payments'
+  | 'expenses'
+  | 'accounts'
+  | 'announcements';
 
 const TAB_VALUES: FinanceTab[] = [
   'overview',
   'fees',
+  'setup',
   'dues',
+  'approvals',
   'income',
   'payments',
   'expenses',
@@ -81,8 +94,12 @@ export default function AccountantHomeScreen() {
         return <AccountantHomeOverview onNavigateTab={setActiveTab} userName={fullName} />;
       case 'fees':
         return <StudentFeesView />;
+      case 'setup':
+        return <AccountantFeeSetupTab />;
       case 'dues':
         return <PendingDuesView />;
+      case 'approvals':
+        return <AccountantApprovalsTab />;
       case 'income':
         return <IncomeManagementView />;
       case 'payments':
@@ -126,7 +143,9 @@ export default function AccountantHomeScreen() {
               <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : null}
-          {loading && !useFinanceStore.getState().loaded && activeTab !== 'announcements' ? (
+          {loading &&
+          !useFinanceStore.getState().loaded &&
+          !['announcements', 'setup', 'approvals'].includes(activeTab) ? (
             <AccountantTabSkeleton tab={activeTab as AccountantSkeletonTab} />
           ) : (
             renderTabContent()

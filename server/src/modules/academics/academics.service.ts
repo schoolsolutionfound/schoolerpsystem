@@ -1,9 +1,10 @@
+import { feeService } from '../fees/fee.service.js';
 import { academicsRepository } from './academics.repository.js';
 import { institutionService } from '../institutions/institution.service.js';
 import { adaptLegacySchoolClassSection } from '../shared/academicStructure.js';
 import { db, withTransaction, dbFindUsersByInstitution, dbFindUserByIdOrUid, dbFindUsersByIdsOrUids, dbFindStudentByUsnInInstitution, dbFindStudentsByClassScope, dbFindStudentClassSectionId } from '../shared/db/index.js';
 import { getPrimaryParentChild } from '../users/parent-links.js';
-import { eq as eqSql, and as andSql, sql as sqlDrizzle, inArray as inArraySql } from 'drizzle-orm';
+import { eq as eqSql, and as andSql, sql as sqlDrizzle } from 'drizzle-orm';
 import {
   studentClasses,
   users as usersTable,
@@ -11,8 +12,6 @@ import {
   attendanceEntries,
   attendanceRecords,
   timetableSlots,
-  feeStructures,
-  feePayments,
 } from '../shared/db/schema.js';
 import {
   CreateClassSectionInput,
@@ -1599,42 +1598,16 @@ export class AcademicsService {
       }
     }
 
-    let feeStructuresForClass: any[] = [];
-    let studentScopedFees: any[] = [];
-    const paymentsByStudent = new Map<string, any[]>();
+    // Fee totals come from the fee ledger (charges, concessions, late fines,
+    // receipts), the same numbers the accountant and parents see.
+    let feeBalances = new Map<string, Awaited<ReturnType<typeof feeService.balancesForStudents>> extends Map<string, infer V> ? V : never>();
     if (db && studentIds.length > 0) {
       try {
-        const structures = await db
-          .select()
-          .from(feeStructures)
-          .where(andSql(eqSql(feeStructures.institutionCode, institutionCode), eqSql(feeStructures.status, 'active')));
-        // Shared class/global fees only. Individual (student-scoped) fees are
-        // kept separate so they inflate only that student's dues.
-        feeStructuresForClass = structures.filter(
-          (s: any) => !s.studentId && (!s.classSectionId || s.classSectionId === classSectionId)
-        );
-        studentScopedFees = structures.filter((s: any) => s.studentId);
-
-        const payments = await db
-          .select()
-          .from(feePayments)
-          .where(andSql(eqSql(feePayments.institutionCode, institutionCode), inArraySql(feePayments.studentId, studentIds)));
-        for (const payment of payments) {
-          const list = paymentsByStudent.get(payment.studentId) || [];
-          list.push(payment);
-          paymentsByStudent.set(payment.studentId, list);
-        }
+        feeBalances = await feeService.balancesForStudents(institutionCode, studentIds);
       } catch (err: any) {
         console.warn('[getClassSectionStudents] fee query failed:', err.message);
       }
     }
-
-    const totalFee = feeStructuresForClass.reduce((sum, structure) => sum + Number(structure.amount || 0), 0);
-    const feeIds = new Set(feeStructuresForClass.map((structure) => structure.id));
-    const dueDate = feeStructuresForClass
-      .map((structure) => structure.dueDate)
-      .filter((value): value is string => Boolean(value))
-      .sort()[0] || '';
 
     const enrichedStudents = studentRows.map((s) => {
       const sc = typeof s.scope === 'string' ? JSON.parse(s.scope || '{}') : (s.scope || {});
@@ -1646,30 +1619,12 @@ export class AcademicsService {
         status: 'at_risk' as const,
       };
 
-      const studentExtra = studentScopedFees.filter((f: any) => f.studentId === s.id);
-      const stTotalFee =
-        totalFee + studentExtra.reduce((sum: number, f: any) => sum + Number(f.amount || 0), 0);
-      const stFeeIds = new Set<string>([...feeIds, ...studentExtra.map((f: any) => f.id)]);
-      const stDueDate =
-        [dueDate, ...studentExtra.map((f: any) => f.dueDate).filter(Boolean)]
-          .filter((value: string): value is string => Boolean(value))
-          .sort()[0] || dueDate;
-
-      const studentPayments = (paymentsByStudent.get(s.id) || []).filter((payment) => stFeeIds.has(payment.feeStructureId));
-      const paidFee = studentPayments
-        .filter((payment) => payment.status === 'paid')
-        .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-      const pendingFee = Math.max(0, stTotalFee - paidFee);
-      const feeStatus: 'paid' | 'partial' | 'pending' | 'overdue' =
-        stTotalFee === 0
-          ? 'pending'
-          : pendingFee === 0
-            ? 'paid'
-            : paidFee > 0
-              ? 'partial'
-              : stDueDate && new Date(stDueDate) < new Date()
-                ? 'overdue'
-                : 'pending';
+      const fee = feeBalances.get(s.id);
+      const stTotalFee = fee?.totalFee ?? 0;
+      const paidFee = fee?.paidFee ?? 0;
+      const pendingFee = fee?.pendingFee ?? 0;
+      const stDueDate = fee?.dueDate ?? '';
+      const feeStatus = (fee?.status ?? 'pending') as 'paid' | 'partial' | 'pending' | 'overdue';
       const cgpa = Number(sc.cgpa) || 0;
       const backlogs = Number(sc.backlogs) || 0;
 
@@ -1702,6 +1657,8 @@ export class AcademicsService {
           pendingFee,
           status: feeStatus,
           dueDate: stDueDate,
+          concession: fee?.concession ?? 0,
+          lateFee: fee?.lateFee ?? 0,
         },
         academics: {
           cgpa,

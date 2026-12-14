@@ -18,6 +18,7 @@ import {
 } from './admin.schema.js';
 import { parseBody } from '../shared/utils/validation.js';
 import { notifyFeePaid } from '../notifications/notification.triggers.js';
+import { feeActorOf } from '../fees/fee.controller.js';
 import { dbFindUserByIdOrUid } from '../shared/db/index.js';
 
 export { SingleFeedPayload, CreateStudentPayload, CreateTeacherPayload };
@@ -653,8 +654,8 @@ export async function deleteFeePaymentHandler(request: FastifyRequest, reply: Fa
   try {
     const instCode = extractInstCode(request);
     const { id } = request.params as { id: string };
-    await adminService.deleteFeePayment(id, instCode);
-    return reply.send({ success: true });
+    const data = await adminService.deleteFeePayment(id, instCode, feeActorOf(request));
+    return reply.send({ success: true, data });
   } catch (err: any) {
     return reply.status(err.statusCode || 400).send({ success: false, error: { message: err.message } });
   }

@@ -1,12 +1,29 @@
 import { z } from 'zod';
 
-/** Client-submitted checkout: ONLY fee line ids — never amounts, never tenant, never student. */
-export const CreateOrderSchema = z.object({
-  feeStructureIds: z
-    .array(z.string().min(1).max(100))
-    .min(1, 'Select at least one fee to pay.')
-    .max(50, 'Too many fee lines in one payment.'),
-});
+const feeLineIds = z.array(z.string().min(1).max(100)).max(50, 'Too many fee lines in one payment.');
+
+/**
+ * Client-submitted checkout: fee line ids, and optionally how much of their
+ * balance to pay now. Never tenant, never student; the server checks the
+ * amount against the ledger and never trusts a client total.
+ *
+ * `chargeIds` are statement row ids. `feeStructureIds` is the older field;
+ * it accepts charge ids too (current app builds send statement row ids there).
+ */
+export const CreateOrderSchema = z
+  .object({
+    chargeIds: feeLineIds.optional(),
+    feeStructureIds: feeLineIds.optional(),
+    amountPaise: z
+      .number()
+      .int('Amount must be a whole number of paise.')
+      .min(100, 'The minimum online payment is ₹1.')
+      .optional(),
+  })
+  .refine((v) => (v.chargeIds?.length || 0) + (v.feeStructureIds?.length || 0) > 0, {
+    message: 'Select at least one fee to pay.',
+    path: ['chargeIds'],
+  });
 
 export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;
 

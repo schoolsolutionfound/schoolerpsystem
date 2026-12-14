@@ -4,34 +4,77 @@ import { idList, stringList, text } from '../shared/utils/validation.js';
 const amount = z.coerce.number().positive('amount must be greater than 0').max(999999999);
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
-export const CreateFeeSchema = z.object({
-  classSectionId: z.string().max(100).optional(),
+const optionalDate = (field: string) => z.string().regex(dateRegex, `${field} must be YYYY-MM-DD`);
+const money = z.coerce.number().min(0).max(999999999);
+
+const InstallmentSchema = z.object({
+  label: z.string().trim().min(1, 'label is required').max(100),
+  amount,
+  dueDate: optionalDate('dueDate').nullable().optional(),
+});
+
+// No defaults here: an update must only touch the fields it sends.
+const FeeFields = z.object({
+  classSectionId: z.string().max(100).nullable().optional(),
   // When set, the fee applies to this single student instead of the class.
-  studentId: z.string().max(100).optional(),
+  studentId: z.string().max(100).nullable().optional(),
   title: z.string().min(1, 'title is required').max(255),
-  category: z.string().max(50).optional().default('student_fee'),
+  category: z.string().max(50),
   amount,
-  term: z.string().max(100).optional(),
-  academicYear: z.string().max(20).optional(),
-  dueDate: z.string().regex(dateRegex, 'dueDate must be YYYY-MM-DD').optional(),
-  status: z.enum(['active', 'inactive', 'archived']).optional().default('active'),
+  term: z.string().max(100).nullable(),
+  academicYear: z.string().max(20).nullable(),
+  dueDate: optionalDate('dueDate').nullable(),
+  status: z.enum(['active', 'inactive', 'archived']),
+  lateFeeType: z.enum(['none', 'flat', 'per_day']),
+  lateFeeAmount: money,
+  lateFeeGraceDays: z.coerce.number().int().min(0).max(365),
+  lateFeeCap: money.nullable(),
+  installments: z.array(InstallmentSchema).min(1).max(24),
   createdBy: z.string().optional(),
 });
 
-export const UpdateFeeSchema = CreateFeeSchema.partial();
+const lateFeeRuleIsComplete = (v: { lateFeeType?: string; lateFeeAmount?: number }) =>
+  !v.lateFeeType || v.lateFeeType === 'none' || (v.lateFeeAmount ?? 0) > 0;
+const lateFeeMessage = { message: 'lateFeeAmount must be greater than 0 when a late fee is set', path: ['lateFeeAmount'] };
 
-export const CreateFeePaymentSchema = z.object({
-  feeStructureId: z.string().min(1, 'feeStructureId is required').max(100),
-  studentId: z.string().min(1, 'studentId is required').max(100),
-  amount,
-  paymentMethod: z.enum(['upi', 'cash', 'card', 'bank_transfer', 'cheque', 'online']).optional().default('upi'),
-  paymentDate: z.string().regex(dateRegex, 'paymentDate must be YYYY-MM-DD').optional(),
-  status: z.enum(['pending', 'paid', 'failed', 'refunded']).optional().default('paid'),
+export const CreateFeeSchema = FeeFields.partial()
+  .extend({
+    title: FeeFields.shape.title,
+    amount,
+    category: FeeFields.shape.category.optional().default('student_fee'),
+    status: FeeFields.shape.status.optional().default('active'),
+    lateFeeType: FeeFields.shape.lateFeeType.optional().default('none'),
+  })
+  .refine(lateFeeRuleIsComplete, lateFeeMessage);
+
+export const UpdateFeeSchema = FeeFields.partial().refine(lateFeeRuleIsComplete, lateFeeMessage);
+
+export const CreateFeePaymentSchema = z
+  .object({
+    studentId: z.string().min(1, 'studentId is required').max(100),
+    // Pay these charges (statement row ids), oldest due first...
+    chargeIds: idList(50).optional(),
+    // ...or this fee's charges (older app builds)...
+    feeStructureId: z.string().min(1).max(100).optional(),
+    // ...or, with neither, the student's oldest open charges.
+    amount,
+    paymentMethod: z.enum(['upi', 'cash', 'card', 'bank_transfer', 'cheque', 'online']).optional().default('cash'),
+    paymentDate: optionalDate('paymentDate').optional(),
+    // Only completed collections are recorded; kept for older app builds.
+    status: z.literal('paid').optional(),
+    notes: z.string().max(1000).optional(),
+    createdBy: z.string().optional(),
+  });
+
+// Amount and status are accepted only so older app builds can resend them
+// unchanged; the service refuses any real change (cancel and re-issue instead).
+export const UpdateFeePaymentSchema = z.object({
+  amount: amount.optional(),
+  status: z.string().max(20).optional(),
+  paymentMethod: z.enum(['upi', 'cash', 'card', 'bank_transfer', 'cheque', 'online']).optional(),
+  paymentDate: optionalDate('paymentDate').optional(),
   notes: z.string().max(1000).optional(),
-  createdBy: z.string().optional(),
 });
-
-export const UpdateFeePaymentSchema = CreateFeePaymentSchema.partial();
 
 export const CreateExpenseSchema = z.object({
   title: z.string().min(1, 'title is required').max(255),

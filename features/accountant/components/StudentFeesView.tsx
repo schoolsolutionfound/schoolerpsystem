@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFinanceStore } from '../store/useFinanceStore';
+import { ReasonModal } from '../../shared/components/fees/feeUi';
 import { IncomeRecord, PaymentMethod, PaymentStatus } from '../types/finance';
 import { formatINR } from '../utils/financeUtils';
 import { showAlert } from '../../shared/utils/showAlert';
@@ -41,6 +42,7 @@ export const StudentFeesView: React.FC = () => {
   const collectStudentFee = useFinanceStore((s) => s.collectStudentFee);
   const updateIncomeRecord = useFinanceStore((s) => s.updateIncomeRecord);
   const deleteIncome = useFinanceStore((s) => s.deleteIncome);
+  const [cancelTarget, setCancelTarget] = useState<IncomeRecord | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'unpaid' | 'paid'>('unpaid');
   const [classFilter, setClassFilter] = useState<string>('all');
@@ -403,7 +405,7 @@ export const StudentFeesView: React.FC = () => {
 
                   <TouchableOpacity
                     style={[styles.feeActionBtn, styles.feeActionBtnDanger]}
-                    onPress={() => deleteIncome(item.id)}
+                    onPress={() => setCancelTarget(item)}
                   >
                     <MaterialCommunityIcons name="trash-can-outline" size={15} color="#DC2626" />
                   </TouchableOpacity>
@@ -617,6 +619,22 @@ export const StudentFeesView: React.FC = () => {
           </View>
         </Modal>
       )}
+      <ReasonModal
+        visible={!!cancelTarget}
+        title={cancelTarget?.paymentId ? 'Cancel receipt?' : 'Delete fee?'}
+        message={
+          cancelTarget?.paymentId
+            ? `${cancelTarget.receiptNo || 'This receipt'} stays on record as cancelled, and the fees it paid become due again.`
+            : 'This fee will be removed. A fee that anyone has paid cannot be deleted.'
+        }
+        confirmLabel={cancelTarget?.paymentId ? 'Cancel receipt' : 'Delete'}
+        destructive
+        onCancel={() => setCancelTarget(null)}
+        onConfirm={async (reason) => {
+          if (cancelTarget) await deleteIncome(cancelTarget.id, reason);
+          setCancelTarget(null);
+        }}
+      />
     </View>
   );
 };

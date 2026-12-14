@@ -18,6 +18,8 @@ const h = vi.hoisted(() => ({
   getMerchantCreds: vi.fn(),
   getWebhookCreds: vi.fn(),
   notifyFeePaid: vi.fn(),
+  prepareLines: vi.fn(),
+  credit: vi.fn(),
   receiptSeq: 0,
   sdk: {
     ordersCreate: vi.fn(),
@@ -49,6 +51,35 @@ vi.mock('../receipt.js', () => ({
 vi.mock('../../notifications/notification.triggers.js', () => ({
   notifyFeePaid: (params: any) => h.notifyFeePaid(params),
 }));
+
+// The fee ledger has its own tests (fees/__tests__); here it is a stub that
+// prices lines from a fixed table and writes one receipt per captured order.
+const FEE_TABLE: Record<string, number> = { fs_1: 1050, fs_2: 2025 };
+vi.mock('../../fees/fee.service.js', async () => {
+  const schema = await import('../../shared/db/schema.js');
+  return {
+    feeService: {
+      prepareOnlineLines: (...args: any[]) => h.prepareLines(...args),
+      creditOnlinePayment: async (tx: any, p: any) => {
+        h.credit(p);
+        const receiptNo = `REC-202610-${String(++h.receiptSeq).padStart(4, '0')}`;
+        await tx.insert(schema.feePayments).values({
+          institutionCode: p.institutionCode,
+          feeStructureId: null,
+          studentId: p.studentId,
+          amount: (p.totalPaise / 100).toFixed(2),
+          paymentMethod: p.method,
+          status: 'paid',
+          receiptNo,
+          paymentOrderId: p.orderId,
+          gatewayPaymentId: p.gatewayPaymentId,
+          createdBy: 'system:webhook',
+        });
+        return { receiptNo, paymentId: 'fp_1' };
+      },
+    },
+  };
+});
 
 vi.mock('razorpay', () => ({
   default: class MockRazorpay {
@@ -354,6 +385,22 @@ beforeEach(() => {
   h.sdk.paymentsFetch.mockReset();
   h.sdk.paymentsRefund.mockReset();
   h.getMerchantCreds.mockResolvedValue(MERCHANT);
+  h.credit.mockReset();
+  h.prepareLines.mockReset();
+  h.prepareLines.mockImplementation(async (_inst: string, _sid: string, ids: string[], amountPaise?: number) => {
+    if (ids.some((id) => !(id in FEE_TABLE))) {
+      throw Object.assign(new Error('not eligible'), { statusCode: 400, code: 'FEE_NOT_ELIGIBLE' });
+    }
+    let left = amountPaise ?? ids.reduce((s, id) => s + FEE_TABLE[id], 0);
+    const total = left;
+    const lines = [] as { id: string; amountPaise: number }[];
+    for (const id of ids) {
+      const take = Math.min(left, FEE_TABLE[id]);
+      if (take > 0) lines.push({ id, amountPaise: take });
+      left -= take;
+    }
+    return { lines, amountPaise: total };
+  });
   h.getWebhookCreds.mockImplementation(async (inst: string) =>
     inst === INST
       ? { ...MERCHANT, webhookSecret: WH_SECRET }
@@ -463,11 +510,6 @@ describe('createOrder', () => {
     h.findClassSectionId.mockResolvedValue('cs1');
   });
 
-  function queueHappyFees() {
-    dbMock.push('select|fee_structures', [feeRow('fs_1', 10.5), feeRow('fs_2', 20.25)]);
-    dbMock.push('select|fee_payments', []);
-  }
-
   it('throws 503 DB_UNAVAILABLE without a database', async () => {
     h.db = null;
     await expect(
@@ -477,7 +519,6 @@ describe('createOrder', () => {
   });
 
   it('derives the amount server-side from fee rows (integer paise) and creates the gateway order', async () => {
-    queueHappyFees();
     dbMock.push('select|payment_orders|lim', []);
     dbMock.push('insert|payment_orders|ret', [{ id: 'ord_1' }]);
     h.sdk.ordersCreate.mockResolvedValue({ id: 'order_GW1' });
@@ -518,42 +559,52 @@ describe('createOrder', () => {
     );
   });
 
-  it('rejects fee rows from another tenant (400 FEE_NOT_FOUND)', async () => {
-    dbMock.push('select|fee_structures', []); // tenant-scoped query finds nothing
+  it('rejects fees that are not in this student\'s ledger (400 FEE_NOT_ELIGIBLE)', async () => {
     await expect(
       svc.createOrder(INST, { uid: 'uid_parent', role: 'parent' }, { feeStructureIds: ['fs_evil'] })
-    ).rejects.toMatchObject({ statusCode: 400, code: 'FEE_NOT_FOUND' });
-  });
-
-  it('rejects fees that do not apply to the student class (400 FEE_NOT_ELIGIBLE)', async () => {
-    dbMock.push('select|fee_structures', [feeRow('fs_1', 10, { classSectionId: 'cs_OTHER' })]);
-    dbMock.push('select|fee_payments', []);
-    h.findClassSectionId.mockResolvedValue('cs1');
-    await expect(
-      svc.createOrder(INST, { uid: 'uid_parent', role: 'parent' }, { feeStructureIds: ['fs_1'] })
     ).rejects.toMatchObject({ statusCode: 400, code: 'FEE_NOT_ELIGIBLE' });
-  });
-
-  it('blocks double-payment of already-paid lines (409 ALREADY_PAID)', async () => {
-    dbMock.push('select|fee_structures', [feeRow('fs_1', 10)]);
-    dbMock.push('select|fee_payments', [{ feeStructureId: 'fs_1' }]);
-    await expect(
-      svc.createOrder(INST, { uid: 'uid_parent', role: 'parent' }, { feeStructureIds: ['fs_1'] })
-    ).rejects.toMatchObject({ statusCode: 409, code: 'ALREADY_PAID' });
-  });
-
-  it('rejects a non-positive fee amount (400 INVALID_FEE_AMOUNT)', async () => {
-    dbMock.push('select|fee_structures', [feeRow('fs_1', -5)]);
-    dbMock.push('select|fee_payments', []);
-    await expect(
-      svc.createOrder(INST, { uid: 'uid_parent', role: 'parent' }, { feeStructureIds: ['fs_1'] })
-    ).rejects.toMatchObject({ statusCode: 400, code: 'INVALID_FEE_AMOUNT' });
+    expect(h.prepareLines).toHaveBeenCalledWith(INST, 'stu_1', ['fs_evil'], undefined);
     expect(h.getMerchantCreds).not.toHaveBeenCalled();
   });
 
+  it('surfaces ALREADY_PAID from the ledger before touching the gateway', async () => {
+    h.prepareLines.mockRejectedValueOnce(
+      Object.assign(new Error('paid'), { statusCode: 409, code: 'ALREADY_PAID' })
+    );
+    await expect(
+      svc.createOrder(INST, { uid: 'uid_parent', role: 'parent' }, { chargeIds: ['fs_1'] })
+    ).rejects.toMatchObject({ statusCode: 409, code: 'ALREADY_PAID' });
+    expect(h.getMerchantCreds).not.toHaveBeenCalled();
+  });
+
+  it('pays part of the balance when amountPaise is given (lines snapshot the split)', async () => {
+    dbMock.push('select|payment_orders|lim', []);
+    dbMock.push('insert|payment_orders|ret', [{ id: 'ord_p' }]);
+    h.sdk.ordersCreate.mockResolvedValue({ id: 'order_P' });
+
+    const result = await svc.createOrder(INST, { uid: 'uid_parent', role: 'parent' }, {
+      chargeIds: ['fs_1', 'fs_2'],
+      amountPaise: 2000,
+    });
+    expect(h.prepareLines).toHaveBeenCalledWith(INST, 'stu_1', ['fs_1', 'fs_2'], 2000);
+    expect(result.amountPaise).toBe(2000);
+    const [insert] = ops('insert', 'payment_orders');
+    expect(insert!.values.feeStructureIds).toEqual([
+      { id: 'fs_1', amountPaise: 1050 },
+      { id: 'fs_2', amountPaise: 950 },
+    ]);
+  });
+
+  it('does not resume an open order for a different part-payment amount', async () => {
+    dbMock.push('select|payment_orders|lim', [
+      orderRow({ gatewayOrderId: 'order_EXISTING', feeStructureIds: [{ id: 'fs_1', amountPaise: 1050 }] }),
+    ]);
+    await expect(
+      svc.createOrder(INST, { uid: 'uid_parent', role: 'parent' }, { chargeIds: ['fs_1'], amountPaise: 500 })
+    ).rejects.toMatchObject({ statusCode: 409, code: 'OPEN_ORDER_EXISTS' });
+  });
+
   it('resumes an identical open order instead of creating a second one', async () => {
-    dbMock.push('select|fee_structures', [feeRow('fs_1', 10.5)]);
-    dbMock.push('select|fee_payments', []);
     dbMock.push('select|payment_orders|lim', [
       orderRow({
         gatewayOrderId: 'order_EXISTING',
@@ -570,8 +621,6 @@ describe('createOrder', () => {
   });
 
   it('409s when a different open order is already in progress', async () => {
-    dbMock.push('select|fee_structures', [feeRow('fs_2', 10)]);
-    dbMock.push('select|fee_payments', []);
     dbMock.push('select|payment_orders|lim', [
       orderRow({ gatewayOrderId: 'order_OTHER', feeStructureIds: [{ id: 'fs_1', amountPaise: 1050 }] }),
     ]);
@@ -582,8 +631,6 @@ describe('createOrder', () => {
   });
 
   it('409s with OPEN_ORDER_RETRY when the open order has no gateway link yet (<60s old)', async () => {
-    dbMock.push('select|fee_structures', [feeRow('fs_1', 10)]);
-    dbMock.push('select|fee_payments', []);
     dbMock.push('select|payment_orders|lim', [
       orderRow({ gatewayOrderId: null, createdAt: new Date() }),
     ]);
@@ -593,8 +640,6 @@ describe('createOrder', () => {
   });
 
   it('cleans up a stale half-created orphan and proceeds with a fresh order', async () => {
-    dbMock.push('select|fee_structures', [feeRow('fs_1', 10.5)]);
-    dbMock.push('select|fee_payments', []);
     dbMock.push('select|payment_orders|lim', [
       orderRow({ gatewayOrderId: null, createdAt: new Date(Date.now() - 120_000) }),
     ]);
@@ -611,8 +656,6 @@ describe('createOrder', () => {
   });
 
   it('handles a create race (23505) by resuming the winner order', async () => {
-    dbMock.push('select|fee_structures', [feeRow('fs_1', 10.5)]);
-    dbMock.push('select|fee_payments', []);
     // Two sequential findOpenOrder calls: nothing yet, then the winner.
     dbMock.push('select|payment_orders|lim', []);
     dbMock.push('select|payment_orders|lim', [
@@ -635,8 +678,6 @@ describe('createOrder', () => {
   });
 
   it('409s when the create race has no resumable winner', async () => {
-    dbMock.push('select|fee_structures', [feeRow('fs_1', 10.5)]);
-    dbMock.push('select|fee_payments', []);
     dbMock.push('select|payment_orders|lim', []); // before the race
     dbMock.push('select|payment_orders|lim', []); // after the race
     dbMock.push(
@@ -650,7 +691,6 @@ describe('createOrder', () => {
   });
 
   it('frees the order slot and 502s when gateway order creation fails', async () => {
-    queueHappyFees();
     dbMock.push('select|payment_orders|lim', []);
     dbMock.push('insert|payment_orders|ret', [{ id: 'ord_1' }]);
     h.sdk.ordersCreate.mockRejectedValue(new Error('gateway down'));
@@ -665,7 +705,6 @@ describe('createOrder', () => {
   });
 
   it('fails fast (404) when the tenant has no merchant credentials — before any row is written', async () => {
-    queueHappyFees();
     h.getMerchantCreds.mockRejectedValue(
       Object.assign(new Error('Online payments are not configured for this institution.'), {
         statusCode: 404,
@@ -1014,21 +1053,25 @@ describe('handleWebhook (the ONLY path to paid)', () => {
       failureReason: null,
     });
 
+    // One receipt for the whole order, allocated by the fee ledger.
+    expect(h.credit).toHaveBeenCalledTimes(1);
+    expect(h.credit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        institutionCode: INST,
+        studentId: 'stu_1',
+        orderId: 'ord_1',
+        lines: [
+          { id: 'fs_1', amountPaise: 1050 },
+          { id: 'fs_2', amountPaise: 2025 },
+        ],
+        totalPaise: 3075,
+        method: 'upi',
+        gatewayPaymentId: 'pay_1',
+      })
+    );
     const feeInserts = ops('insert', 'fee_payments');
-    expect(feeInserts).toHaveLength(2);
-    expect(feeInserts[0].values).toMatchObject({
-      feeStructureId: 'fs_1',
-      amount: '10.50',
-      status: 'paid',
-      paymentMethod: 'upi',
-      paymentOrderId: 'ord_1',
-      gatewayPaymentId: 'pay_1',
-      createdBy: 'system:webhook',
-    });
-    expect(feeInserts[1].values).toMatchObject({ feeStructureId: 'fs_2', amount: '20.25' });
-    const receipts = feeInserts.map((i) => i.values.receiptNo);
-    expect(receipts).toEqual(['REC-202610-0001', 'REC-202610-0002']);
-    expect(new Set(receipts).size).toBe(2);
+    expect(feeInserts).toHaveLength(1);
+    expect(feeInserts[0].values).toMatchObject({ amount: '30.75', status: 'paid', paymentOrderId: 'ord_1' });
 
     const [txInsert] = ops('insert', 'payment_transactions');
     expect(txInsert!.values).toMatchObject({ status: 'success', amountPaise: 3075 });
@@ -1039,7 +1082,7 @@ describe('handleWebhook (the ONLY path to paid)', () => {
         institutionCode: INST,
         studentId: 'stu_1',
         amount: '30.75',
-        receiptNo: 'REC-202610-0002',
+        receiptNo: 'REC-202610-0001',
         paymentId: 'ord_1',
       })
     );
@@ -1062,7 +1105,7 @@ describe('handleWebhook (the ONLY path to paid)', () => {
 
     expect(first).toEqual({ result: 'processed' });
     expect(second).toEqual({ result: 'processed' });
-    expect(ops('insert', 'fee_payments')).toHaveLength(2); // NOT 4
+    expect(ops('insert', 'fee_payments')).toHaveLength(1); // NOT 2
     expect(h.notifyFeePaid).toHaveBeenCalledTimes(1);
   });
 

@@ -59,8 +59,14 @@ interface PaymentHistoryItem {
 interface FeeRecord {
   id: string;
   title: string;
+  /** What is payable now (or the total once paid). */
   amount: number;
-  status: 'paid' | 'pending';
+  status: 'paid' | 'pending' | 'partial' | 'overdue';
+  totalDue?: number;
+  paid?: number;
+  balance?: number;
+  lateFee?: number;
+  concession?: number;
   dueDate?: string;
   receiptNo?: string;
   paymentDate?: string;
@@ -85,6 +91,7 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [showCheckout, setShowCheckout] = useState<boolean>(false);
+  const [checkoutAmount, setCheckoutAmount] = useState<number | undefined>(undefined);
 
   const loadFees = useCallback(async () => {
     try {
@@ -103,12 +110,14 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
 
   const feeTypes: FeeTypeItem[] = useMemo(
     () =>
+      // Statement rows carry server-computed totals (after concessions and
+      // late fines); older servers only sent amount + status.
       feeRecords.map((record) => ({
         id: record.id,
         name: record.title,
-        total: Number(record.amount) || 0,
-        paid: record.status === 'paid' ? Number(record.amount) || 0 : 0,
-        pending: record.status === 'paid' ? 0 : Number(record.amount) || 0,
+        total: Number(record.totalDue ?? record.amount) || 0,
+        paid: Number(record.paid ?? (record.status === 'paid' ? record.amount : 0)) || 0,
+        pending: Number(record.balance ?? (record.status === 'paid' ? 0 : record.amount)) || 0,
       })),
     [feeRecords]
   );
@@ -118,7 +127,7 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
       feeRecords.map((record, index) => ({
         slNo: index + 1,
         particulars: record.title,
-        amount: Number(record.amount) || 0,
+        amount: Number(record.totalDue ?? record.amount) || 0,
       })),
     [feeRecords]
   );
@@ -126,12 +135,12 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
   const dynamicHistoryList: PaymentHistoryItem[] = useMemo(
     () =>
       feeRecords
-        .filter((record) => record.status === 'paid')
+        .filter((record) => Number(record.paid ?? (record.status === 'paid' ? record.amount : 0)) > 0)
         .map((record) => ({
           id: record.id,
           date: record.paymentDate || '',
           particulars: record.title,
-          amount: Number(record.amount) || 0,
+          amount: Number(record.paid ?? record.amount) || 0,
           status: 'Paid' as const,
           receiptNo: record.receiptNo || '',
           method: record.paymentMethod || '',
@@ -208,7 +217,8 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
       return;
     }
 
-    setEnteredAmount(String(activeFeeType.pending));
+    // Part payments are allowed; the server applies them oldest due first.
+    setCheckoutAmount(amountNum);
     setShowCheckout(true);
   };
 
@@ -662,6 +672,7 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
       <FeeCheckoutView
         visible={showCheckout}
         lines={checkoutLines}
+        partialAmount={checkoutAmount}
         merchantName="Kivquo School"
         studentLabel={childName}
         onClose={() => setShowCheckout(false)}

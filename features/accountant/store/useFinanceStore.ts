@@ -32,7 +32,6 @@ import {
   updateFeeApi,
   updateExpenseApi,
   deleteFeeApi,
-  deleteFeePaymentApi,
   deleteExpenseApi,
 } from '../../../api/admin';
 import {
@@ -46,6 +45,7 @@ import {
   generateDuePayrollApi,
 } from '../../../api/payroll';
 import { mapFeeData, mapExpenseRecords } from '../utils/feeMappers';
+import { cancelReceiptApi } from '../../../api/fees';
 
 function mapPayrollSchedule(row: any): PayrollSchedule {
   return {
@@ -93,7 +93,8 @@ interface FinanceState {
   updateExpenseRecord: (id: string, updates: Partial<ExpenseRecord>) => Promise<void>;
   updateIncomeStatus: (id: string, status: PaymentStatus) => void;
   updateExpenseStatus: (id: string, status: PaymentStatus) => Promise<void>;
-  deleteIncome: (id: string) => Promise<void>;
+  /** Cancels a receipt (with a reason) or deletes an unpaid fee. */
+  deleteIncome: (id: string, reason?: string) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
 
   collectStudentFee: (id: string, paymentMethod: PaymentMethod) => Promise<void>;
@@ -245,8 +246,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
         });
       }
       await get().loadFees();
-    } catch {
-      set({ incomeRecords: prev, error: 'Failed to update fee record' });
+    } catch (err: any) {
+      set({ incomeRecords: prev, error: err?.message || 'Failed to update fee record' });
     }
   },
 
@@ -502,19 +503,21 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     }
   },
 
-  deleteIncome: async (id) => {
+  deleteIncome: async (id, reason) => {
     const prev = get().incomeRecords;
     const target = prev.find((item) => item.id === id);
-    set({ incomeRecords: prev.filter((item) => item.id !== id) });
-    if (!target) return;    try {
+    if (!target) return;
+    try {
       if (target.paymentId) {
-        await deleteFeePaymentApi(target.paymentId);
+        // Receipts are never deleted: they are cancelled with a reason and
+        // stay on record; the fees they paid become due again.
+        await cancelReceiptApi(target.paymentId, reason?.trim() || 'Cancelled from the fee records screen');
       } else if (target.feeStructureId) {
         await deleteFeeApi(target.feeStructureId);
       }
       await get().loadFees();
-    } catch {
-      set({ incomeRecords: prev, error: 'Failed to delete fee record' });
+    } catch (err: any) {
+      set({ error: err?.message || 'Failed to cancel fee record' });
     }
   },
 

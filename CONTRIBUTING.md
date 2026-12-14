@@ -86,7 +86,11 @@ flyctl deploy --config fly.staging.toml --remote-only        # staging
 ```
 
 Both configs run `release_command = "npm run db:push"` before release; it is
-safe on every deploy (exits 0 when the schema is already complete).
+safe on every deploy (exits 0 when the schema is already complete). On
+PostgreSQL 18 `db:push` does not apply schema changes, so new tables ship as
+idempotent SQL files in `server/drizzle/` with an apply script in
+`server/scripts/` (for example `npx tsx scripts/apply-fee-ledger.ts`). Run it
+against each database (staging, production) before deploying code that needs it.
 
 ## Configuration and secrets
 

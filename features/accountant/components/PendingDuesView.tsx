@@ -21,13 +21,18 @@ import { IncomeRecord, ExpenseRecord, PaymentMethod } from '../types/finance';
 import { formatINR } from '../utils/financeUtils';
 import { showAlert } from '../../shared/utils/showAlert';
 import { sharedFinanceStyles } from './financeStyles';
+import { FeeDuesView } from '../../shared/components/fees/FeeDuesView';
+import { feePermissionsFor } from '../../shared/components/fees/StudentLedgerModal';
+import { useUserStore } from '../../../store/useUserStore';
 
 export const PendingDuesView: React.FC = () => {
   const [subTab, setSubTab] = useState<'student_fees' | 'pending_salaries'>('student_fees');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Store data & actions
-  const incomeRecords = useFinanceStore((s) => s.incomeRecords);
+  const refreshTick = useFinanceStore((s) => s.refreshTick);
+  const userRole = useUserStore((s) => s.userRole);
+  const feePermissions = feePermissionsFor(String(userRole));
   const expenseRecords = useFinanceStore((s) => s.expenseRecords);
   const collectStudentFee = useFinanceStore((s) => s.collectStudentFee);
   const disburseSalary = useFinanceStore((s) => s.disburseSalary);
@@ -38,17 +43,6 @@ export const PendingDuesView: React.FC = () => {
   const [payMethod, setPayMethod] = useState<PaymentMethod>('upi');
 
   // Filtered lists
-  const pendingFees = incomeRecords.filter((r) => {
-    const isPending = r.status !== 'paid';
-    const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      r.payerName.toLowerCase().includes(q) ||
-      (r.classSection && r.classSection.toLowerCase().includes(q)) ||
-      (r.studentId && r.studentId.toLowerCase().includes(q)) ||
-      r.title.toLowerCase().includes(q);
-    return isPending && matchesSearch;
-  });
-
   const pendingSalaries = expenseRecords.filter((r) => {
     const isPendingSalary = r.category === 'salary' && r.status !== 'paid';
     const q = searchQuery.toLowerCase();
@@ -60,11 +54,8 @@ export const PendingDuesView: React.FC = () => {
     return isPendingSalary && matchesSearch;
   });
 
-  const totalPendingFees = pendingFees.reduce((sum, r) => sum + r.amount, 0);
   const totalPendingSalaries = pendingSalaries.reduce((sum, r) => sum + r.amount, 0);
 
-  const nowDate = new Date();
-  const todayKey = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
 
   // Handlers
   const handleConfirmCollectFee = async () => {
@@ -85,12 +76,6 @@ export const PendingDuesView: React.FC = () => {
     setSelectedSalary(null);
   };
 
-  const handleSendReminder = (fee: IncomeRecord) => {
-    showAlert(
-      'Reminder Sent',
-      `Payment reminder SMS & WhatsApp notification sent to ${fee.parentPhone || 'registered parent mobile'} for ${fee.payerName} (${fee.classSection || 'Student'}).`
-    );
-  };
 
   return (
     <View style={styles.container}>
@@ -111,7 +96,7 @@ export const PendingDuesView: React.FC = () => {
             color={subTab === 'student_fees' ? '#171717' : '#6B6B6B'}
           />
           <Text style={[styles.subTabBtnText, subTab === 'student_fees' && styles.subTabBtnTextActiveFee]}>
-            Pending Fees ({pendingFees.length})
+            Student Fees
           </Text>
         </TouchableOpacity>
 
@@ -130,18 +115,24 @@ export const PendingDuesView: React.FC = () => {
         </TouchableOpacity>
       </View>
 
+      {subTab === 'student_fees' ? (
+        // Balances come from the server's fee ledger (installments, late fees,
+        // concessions); tap a student to collect or request a concession.
+        <FeeDuesView permissions={feePermissions} refreshKey={refreshTick} />
+      ) : (
+      <>
       {/* Summary KPI Banner for Active Sub-tab */}
       <View style={styles.summaryBanner}>
         <View style={styles.bannerInfo}>
           <Text style={styles.bannerSubtitle}>
-            {subTab === 'student_fees' ? 'Total Outstanding Student Receivables' : 'Total Unpaid Staff Payroll Due'}
+            Total Unpaid Staff Payroll Due
           </Text>
           <Text style={styles.bannerAmount}>
-            {formatINR(subTab === 'student_fees' ? totalPendingFees : totalPendingSalaries)}
+            {formatINR(totalPendingSalaries)}
           </Text>
         </View>
         <Text style={styles.bannerCount}>
-          {subTab === 'student_fees' ? `${pendingFees.length} students due` : `${pendingSalaries.length} staff pending`}
+          {`${pendingSalaries.length} staff pending`}
         </Text>
       </View>
 
@@ -150,11 +141,7 @@ export const PendingDuesView: React.FC = () => {
         <MaterialCommunityIcons name="magnify" size={20} color="#6B6B6B" />
         <TextInput
           style={styles.searchInput}
-          placeholder={
-            subTab === 'student_fees'
-              ? 'Search by student name, roll no, class...'
-              : 'Search by employee name, ID, department...'
-          }
+          placeholder="Search by employee name, ID, department..."
           value={searchQuery}
           onChangeText={setSearchQuery}
           placeholderTextColor="#9A9A9A"
@@ -163,77 +150,7 @@ export const PendingDuesView: React.FC = () => {
 
       {/* Main List */}
       <ScrollView style={styles.listContainer} showsVerticalScrollIndicator={false}>
-        {subTab === 'student_fees' ? (
-          pendingFees.length === 0 ? (
-            <View style={styles.emptyBox}>
-              <MaterialCommunityIcons name="check-decagram-outline" size={54} color="#B8860B" />
-              <Text style={styles.emptyTitle}>All Student Fees Cleared!</Text>
-              <Text style={styles.emptySubtitle}>There are currently no outstanding student fee balances.</Text>
-            </View>
-          ) : (
-            pendingFees.map((fee) => {
-              const overdue = !!fee.dueDate && fee.dueDate < todayKey;
-              return (
-              <View key={fee.id} style={[styles.duesCard, styles.cardAccentGold]}>
-                <View style={styles.cardHeader}>
-                  <View style={styles.studentAvatar}>
-                    <MaterialCommunityIcons name="school-outline" size={22} color="#171717" />
-                  </View>
-                  <View style={styles.studentMainInfo}>
-                    <Text style={styles.studentName}>{fee.payerName}</Text>
-                    <Text style={styles.studentMeta}>
-                      {fee.classSection || 'General'} • Roll: {fee.rollNo || 'N/A'} • ID: {fee.studentId || fee.receiptNo}
-                    </Text>
-                  </View>
-                  <View style={styles.dueAmountBox}>
-                    <Text style={[styles.dueAmountVal, overdue && { color: '#B8860B' }]}>{formatINR(fee.amount)}</Text>
-                    <View style={[styles.overdueTag, overdue && styles.overdueTagRed]}>
-                      <Text style={[styles.overdueTagText, overdue && styles.overdueTagTextRed]}>
-                        {overdue ? 'OVERDUE' : 'PENDING'}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                {/* Details Row */}
-                <View style={styles.detailsRow}>
-                  <Text style={styles.feeTitle}>{fee.title}</Text>
-                  <Text style={styles.dueDateText}>
-                    Due by: <Text style={{ fontWeight: '700' }}>{fee.dueDate || fee.paymentDate}</Text>
-                  </Text>
-                </View>
-
-                {fee.notes && (
-                  <View style={styles.notesBox}>
-                    <MaterialCommunityIcons name="information-outline" size={14} color="#6B6B6B" />
-                    <Text style={styles.notesText}>{fee.notes}</Text>
-                  </View>
-                )}
-
-                {/* Action Buttons */}
-                <View style={styles.actionRow}>
-                  <TouchableOpacity
-                    style={styles.reminderBtn}
-                    onPress={() => handleSendReminder(fee)}
-                  >
-                    <MaterialCommunityIcons name="bell-ring-outline" size={16} color="#171717" />
-                    <Text style={styles.reminderBtnText}>Remind Parent</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.collectBtn}
-                    onPress={() => setSelectedFee(fee)}
-                  >
-                    <MaterialCommunityIcons name="cash-check" size={16} color="#FFFFFF" />
-                    <Text style={styles.collectBtnText}>Collect Fee</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-              );
-            })
-          )
-        ) : (
-          pendingSalaries.length === 0 ? (
+        {          pendingSalaries.length === 0 ? (
             <View style={styles.emptyBox}>
               <MaterialCommunityIcons name="check-decagram-outline" size={54} color="#B8860B" />
               <Text style={styles.emptyTitle}>All Staff Salaries Disbursed!</Text>
@@ -285,9 +202,10 @@ export const PendingDuesView: React.FC = () => {
                 </View>
               </View>
             ))
-          )
-        )}
+          )}
       </ScrollView>
+      </>
+      )}
 
       {/* Collect Fee Modal */}
       {selectedFee && (

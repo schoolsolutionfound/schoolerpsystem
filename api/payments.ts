@@ -4,7 +4,8 @@ import { apiClient } from './client';
  * Payments API — online fee checkout (see PAYMENTS.md).
  *
  * Trust rules mirrored from the server:
- *  - the client only ever sends fee line IDs (amounts come back from server)
+ *  - the client sends fee line IDs and, for a part payment, how much to pay;
+ *    the server checks that amount against the fee ledger
  *  - `paid` is only ever observed via GET status (fed by the webhook), never
  *    assumed from the gateway SDK callback.
  */
@@ -66,11 +67,17 @@ export interface PublicPaymentConfig {
   webhookUrl: string;
 }
 
-/** Start (or resume) a checkout for the given unpaid fee lines. */
-export async function createPaymentOrderApi(feeStructureIds: string[]): Promise<CreatePaymentOrderResult> {
+/**
+ * Start (or resume) a checkout for the given fee lines (statement row ids).
+ * Pass amountPaise to pay only part of their balance (oldest due first).
+ */
+export async function createPaymentOrderApi(
+  chargeIds: string[],
+  amountPaise?: number
+): Promise<CreatePaymentOrderResult> {
   return apiClient('/payments/order', {
     method: 'POST',
-    body: JSON.stringify({ feeStructureIds }),
+    body: JSON.stringify(amountPaise ? { chargeIds, amountPaise } : { chargeIds }),
   });
 }
 

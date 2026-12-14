@@ -2,7 +2,6 @@ import { adminRepository, IAdminRepository } from './admin.repository.js';
 import { institutionService } from '../institutions/institution.service.js';
 import { isValidTimeZone } from '../shared/utils/institutionTime.js';
 import { academicsRepository } from '../academics/academics.repository.js';
-import { academicsService } from '../academics/academics.service.js';
 import { getPrimaryParentChild, insertParentLinks, getFamilyChildPairs, DEFAULT_PARENT_PERMISSIONS } from '../users/parent-links.js';
 import { RELATION_CANONICAL } from '../users/user.service.js';
 import {
@@ -16,7 +15,6 @@ import {
   dbFindUserById,
   dbFindUserByIdOrUid,
   dbFindByEmail,
-  dbFindStudentClassSectionId,
   dbUpdateUser,
   dbDeleteUserById,
   dbInsertAuditEvent,
@@ -24,14 +22,14 @@ import {
   withTransaction,
   type InMemoryUser,
 } from '../shared/db/index.js';
-import { studentClasses, users, studentDocuments, feeStructures, feePayments, expenseRecords, placementMembers, busRoutes, busVehicles } from '../shared/db/schema.js';
+import { feeService, type FeeActor } from '../fees/fee.service.js';
+import { studentClasses, users, studentDocuments, expenseRecords, placementMembers, busRoutes, busVehicles } from '../shared/db/schema.js';
 import { and as andSql, eq as eqSql, ne as neSql, desc as descSql, inArray as inArraySql } from 'drizzle-orm';
 import { admin, isFirebaseAdminInitialized } from '../shared/config/firebase.js';
 import { invalidateVerifiedTokensForUid } from '../shared/middleware/verifiedTokenCache.js';
 import { resolveProvisionPassword, validatePasswordStrength } from '../shared/utils/password.js';
 import { upsertPreferences } from '../notifications/notification.repository.js';
 import { sendParentInvite, sendLoginCredentialsInvite } from '../notifications/email.service.js';
-import { nextReceiptNo } from '../payments/receipt.js';
 import {
   isConfigurableRole,
   normalizeProfileFormField,
@@ -2427,302 +2425,53 @@ export class AdminService {
     return rows.map((r) => ({ id: r.id, email: r.email, role: r.role, fullName: r.fullName }));
   }
 
-  // Fee Management Methods
+  // Fee Management Methods — delegated to the fee ledger (modules/fees).
   async getFees(institutionCode: string) {
     if (!db) return [];
-    const result = await db.select().from(feeStructures).where(eqSql(feeStructures.institutionCode, institutionCode));
-    return result;
+    return feeService.listStructures(institutionCode);
   }
 
   async createFee(institutionCode: string, data: any) {
-    if (!db) throw Object.assign(new Error('Database not available'), { statusCode: 500 });
-    const id = `fs_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const [result] = await db.insert(feeStructures).values({
-      id,
-      institutionCode,
-      classSectionId: data.classSectionId ?? null,
-      studentId: data.studentId ?? null,
-      title: data.title,
-      category: data.category || 'student_fee',
-      amount: String(data.amount),
-      term: data.term,
-      academicYear: data.academicYear,
-      dueDate: data.dueDate,
-      status: data.status || 'active',
-      createdBy: data.createdBy,
-    }).returning();
-    return result;
+    return feeService.createStructure(institutionCode, data, data.createdBy);
   }
 
   async updateFee(id: string, institutionCode: string, data: any) {
-    if (!db) throw Object.assign(new Error('Database not available'), { statusCode: 500 });
-    const [result] = await db
-      .update(feeStructures)
-      .set(data)
-      .where(andSql(eqSql(feeStructures.id, id), eqSql(feeStructures.institutionCode, institutionCode)))
-      .returning();
-    if (!result) throw Object.assign(new Error('Fee not found'), { statusCode: 404 });
-    return result;
+    return feeService.updateStructure(institutionCode, id, data);
   }
 
   async deleteFee(id: string, institutionCode: string) {
-    if (!db) throw Object.assign(new Error('Database not available'), { statusCode: 500 });
-    await db
-      .delete(feeStructures)
-      .where(andSql(eqSql(feeStructures.id, id), eqSql(feeStructures.institutionCode, institutionCode)));
+    return feeService.deleteStructure(institutionCode, id);
   }
 
   async getFeePayments(institutionCode: string) {
     if (!db) return [];
-    const result = await db.select().from(feePayments).where(eqSql(feePayments.institutionCode, institutionCode));
-    return result;
+    return feeService.listReceipts(institutionCode);
   }
 
   /**
-   * Fee collection summary consumed by the principal, admin and accountant
-   * dashboards. Expected revenue is the fee-structure amount multiplied by the
-   * number of active students in the target class/section (or the whole
-   * institution for structures without a class). Collected revenue is the sum
-   * of payments whose status is `paid`; pending is the difference. Everything
-   * is derived from the database, never from a percentage constant.
+   * Fee collection summary for the principal, admin and accountant dashboards,
+   * computed from each student's charges, concessions, late fines and receipts.
    */
   async getFeesSummary(institutionCode: string) {
-    const [structures, payments, rawSections, studentTotal] = await Promise.all([
-      this.getFees(institutionCode),
-      this.getFeePayments(institutionCode),
-      // The service (not the repository) attaches `studentCount` per section,
-      // which is what `expected = amount * enrolled` depends on.
-      academicsService.listClassSections(institutionCode).catch(() => [] as any[]),
-      dbCountUsersByInstitution(institutionCode, 'student'),
-    ]);
-
-    const sectionMeta = new Map<string, { department: string; studentCount: number }>();
-    for (const section of (rawSections as any[]) || []) {
-      sectionMeta.set(section.id, {
-        department: (section.department || '').trim() || 'General',
-        studentCount: Number(section.studentCount) || 0,
-      });
-    }
-
-    const structureMeta = new Map<string, { department: string; term: string; academicYear: string }>();
-    const departmentBuckets = new Map<
-      string,
-      { expected: number; collected: number; classes: Set<string>; allStudents: boolean; paidStudents: Set<string> }
-    >();
-
-    const bucketFor = (department: string) => {
-      let bucket = departmentBuckets.get(department);
-      if (!bucket) {
-        bucket = { expected: 0, collected: 0, classes: new Set<string>(), allStudents: false, paidStudents: new Set<string>() };
-        departmentBuckets.set(department, bucket);
-      }
-      return bucket;
-    };
-    const headCount = (bucket: { classes: Set<string>; allStudents: boolean }) => {
-      if (bucket.allStudents) return Number(studentTotal) || 0;
-      let total = 0;
-      for (const id of bucket.classes) total += sectionMeta.get(id)?.studentCount || 0;
-      return total;
-    };
-    // Head-count is tracked per class section (not summed per structure), so
-    // two fee heads on the same class do not count its students twice.
-    const enrolledFor = (structure: any) =>
-      structure.classSectionId ? sectionMeta.get(structure.classSectionId)?.studentCount || 0 : Number(studentTotal) || 0;
-
-    for (const structure of structures as any[]) {
-      // Individual (student-scoped) fees count once — for that student only.
-      const isStudentScoped = Boolean(structure.studentId);
-      const section = structure.classSectionId ? sectionMeta.get(structure.classSectionId) : undefined;
-      const department = section?.department || 'General';
-      const students = isStudentScoped ? 1 : enrolledFor(structure);
-      const expected = (Number(structure.amount) || 0) * students;
-
-      structureMeta.set(structure.id, {
-        department,
-        term: (structure.term || '').trim() || 'Unspecified',
-        academicYear: (structure.academicYear || '').trim() || 'Unspecified',
-      });
-
-      const bucket = bucketFor(department);
-      bucket.expected += expected;
-      if (!isStudentScoped) {
-        if (structure.classSectionId) bucket.classes.add(structure.classSectionId);
-        else bucket.allStudents = true;
-      }
-    }
-
-    for (const payment of payments as any[]) {
-      if (String(payment.status || '').toLowerCase() !== 'paid') continue;
-      const meta = structureMeta.get(payment.feeStructureId);
-      const department = meta?.department || 'General';
-      const amount = Number(payment.amount) || 0;
-      const bucket = bucketFor(department);
-      bucket.collected += amount;
-      if (payment.studentId) bucket.paidStudents.add(payment.studentId);
-    }
-
-    const byDepartment = Array.from(departmentBuckets.entries())
-      .map(([department, bucket]) => ({
-        department,
-        expected: Math.round(bucket.expected),
-        collected: Math.round(bucket.collected),
-        pending: Math.max(Math.round(bucket.expected - bucket.collected), 0),
-        collectionRate: bucket.expected > 0 ? Math.round((bucket.collected / bucket.expected) * 100) : 0,
-        studentCount: headCount(bucket),
-        paidStudentCount: bucket.paidStudents.size,
-      }))
-      .sort((a, b) => b.expected - a.expected);
-
-    const groupBy = (key: 'term' | 'academicYear') => {
-      const buckets = new Map<string, { expected: number; collected: number }>();
-      const ensure = (label: string) => {
-        let bucket = buckets.get(label);
-        if (!bucket) {
-          bucket = { expected: 0, collected: 0 };
-          buckets.set(label, bucket);
-        }
-        return bucket;
-      };
-
-      for (const structure of structures as any[]) {
-        const meta = structureMeta.get(structure.id);
-        if (!meta) continue;
-        ensure(meta[key]).expected += (Number(structure.amount) || 0) * enrolledFor(structure);
-      }
-
-      for (const payment of payments as any[]) {
-        if (String(payment.status || '').toLowerCase() !== 'paid') continue;
-        const meta = structureMeta.get(payment.feeStructureId);
-        if (!meta) continue;
-        ensure(meta[key]).collected += Number(payment.amount) || 0;
-      }
-
-      return Array.from(buckets.entries())
-        .map(([label, bucket]) => ({
-          label,
-          expected: Math.round(bucket.expected),
-          collected: Math.round(bucket.collected),
-          pending: Math.max(Math.round(bucket.expected - bucket.collected), 0),
-        }))
-        .sort((a, b) => a.label.localeCompare(b.label));
-    };
-
-    const expected = byDepartment.reduce((sum, d) => sum + d.expected, 0);
-    const collected = byDepartment.reduce((sum, d) => sum + d.collected, 0);
-
-    return {
-      institutionCode,
-      studentCount: Number(studentTotal) || 0,
-      totals: {
-        expected,
-        collected,
-        pending: Math.max(expected - collected, 0),
-        collectionRate: expected > 0 ? Math.round((collected / expected) * 100) : 0,
-      },
-      byDepartment,
-      terms: groupBy('term').map(({ label, ...rest }) => ({ term: label, ...rest })),
-      academicYears: groupBy('academicYear').map(({ label, ...rest }) => ({ academicYear: label, ...rest })),
-      generatedAt: new Date().toISOString(),
-    };
+    return feeService.summary(institutionCode);
   }
 
   async createFeePayment(institutionCode: string, data: any) {
-    if (!db) throw Object.assign(new Error('Database not available'), { statusCode: 500 });
-    const amount = Number(data.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      throw { statusCode: 400, code: 'INVALID_AMOUNT', message: 'Payment amount must be greater than zero.' };
-    }
-    if (!data.feeStructureId || !data.studentId) {
-      throw { statusCode: 400, code: 'MISSING_FIELDS', message: 'A fee structure and a student are required.' };
-    }
-    // The fee structure and the student must belong to this institution; a
-    // receipt for someone else's fee head would otherwise inflate our summary.
-    const [structure] = await db
-      .select()
-      .from(feeStructures)
-      .where(andSql(eqSql(feeStructures.id, data.feeStructureId), eqSql(feeStructures.institutionCode, institutionCode)));
-    if (!structure) {
-      throw { statusCode: 404, code: 'FEE_STRUCTURE_NOT_FOUND', message: 'Fee structure not found.' };
-    }
-    const [student] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(andSql(eqSql(users.id, data.studentId), eqSql(users.institutionCode, institutionCode)));
-    if (!student) {
-      throw { statusCode: 404, code: 'STUDENT_NOT_FOUND', message: 'Student not found in this institution.' };
-    }
-    if ('paid' === String(data.status || 'paid').toLowerCase()) {
-      const existing = await db
-        .select({ amount: feePayments.amount, status: feePayments.status })
-        .from(feePayments)
-        .where(
-          andSql(
-            eqSql(feePayments.institutionCode, institutionCode),
-            eqSql(feePayments.feeStructureId, data.feeStructureId),
-            eqSql(feePayments.studentId, data.studentId)
-          )
-        );
-      const alreadyPaid = existing
-        .filter((p) => String(p.status || '').toLowerCase() === 'paid')
-        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-      const payable = (Number(structure.amount) || 0) - alreadyPaid;
-      if (amount > payable + 0.01) {
-        throw {
-          statusCode: 400,
-          code: 'PAYMENT_EXCEEDS_BALANCE',
-          message: `Payment of ${amount} exceeds the outstanding balance of ${Math.max(payable, 0)}.`,
-        };
-      }
-    }
-    const id = `fp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    // Receipt number comes from the per-institution sequence, allocated inside
-    // the same transaction as the insert so concurrent collections can never
-    // produce duplicate receipt numbers (the old timestamp generator could).
-    return withTransaction(async (tx) => {
-      const receiptNo = await nextReceiptNo(tx, institutionCode);
-      const [result] = await tx.insert(feePayments).values({
-        id,
-        institutionCode,
-        feeStructureId: data.feeStructureId,
-        studentId: data.studentId,
-        amount: String(data.amount),
-        paymentMethod: data.paymentMethod || 'upi',
-        paymentDate: data.paymentDate,
-        status: data.status || 'paid',
-        receiptNo,
-        notes: data.notes,
-        createdBy: data.createdBy,
-      }).returning();
-      return result;
-    });
+    return feeService.recordPayment(institutionCode, data, data.createdBy);
   }
 
   async updateFeePayment(id: string, institutionCode: string, data: any) {
-    if (!db) throw Object.assign(new Error('Database not available'), { statusCode: 500 });
-    const patch: Record<string, any> = {};
-    for (const key of ['amount', 'paymentMethod', 'paymentDate', 'status', 'notes']) {
-      if (data[key] !== undefined) patch[key] = key === 'amount' ? String(data.amount) : data[key];
-    }
-    if (patch.amount !== undefined && Number(patch.amount) <= 0) {
-      throw { statusCode: 400, code: 'INVALID_AMOUNT', message: 'Payment amount must be greater than zero.' };
-    }
-    if (Object.keys(patch).length === 0) {
-      throw { statusCode: 400, code: 'NOTHING_TO_UPDATE', message: 'No updatable fields were provided.' };
-    }
-    const [result] = await db
-      .update(feePayments)
-      .set(patch)
-      .where(andSql(eqSql(feePayments.id, id), eqSql(feePayments.institutionCode, institutionCode)))
-      .returning();
-    if (!result) throw Object.assign(new Error('Fee payment not found'), { statusCode: 404 });
-    return result;
+    return feeService.updateReceipt(institutionCode, id, data);
   }
 
-  async deleteFeePayment(id: string, institutionCode: string) {
-    if (!db) throw Object.assign(new Error('Database not available'), { statusCode: 500 });
-    await db
-      .delete(feePayments)
-      .where(andSql(eqSql(feePayments.id, id), eqSql(feePayments.institutionCode, institutionCode)));
+  /** Receipts are never deleted; the old delete endpoint cancels instead. */
+  async deleteFeePayment(id: string, institutionCode: string, actor?: FeeActor) {
+    return feeService.cancelReceipt(
+      institutionCode,
+      id,
+      'Cancelled from the fee records screen (no reason given)',
+      actor || { uid: 'unknown', role: 'unknown', name: 'unknown user' }
+    );
   }
 
   // Expense Management Methods
@@ -2818,47 +2567,7 @@ export class AdminService {
     rollNoOrUSN?: string;
   }) {
     if (!db) return [];
-
-    const structures = await db
-      .select()
-      .from(feeStructures)
-      .where(andSql(eqSql(feeStructures.institutionCode, institutionCode), eqSql(feeStructures.status, 'active')));
-    const payments = await db
-      .select()
-      .from(feePayments)
-      .where(andSql(eqSql(feePayments.institutionCode, institutionCode), eqSql(feePayments.studentId, studentId)));
-
-    const childClassId = await dbFindStudentClassSectionId(studentId).catch(() => undefined);
-
-    return structures
-      .filter((s: any) =>
-        s.studentId
-          ? s.studentId === studentId
-          : !s.classSectionId || s.classSectionId === childClassId
-      )
-      .map((s) => {
-        const related = payments.filter((p) => p.feeStructureId === s.id);
-        const paid = related.find((p) => p.status === 'paid');
-        const pending = related.find((p) => p.status === 'pending');
-        return {
-          id: s.id,
-          title: s.title,
-          category: s.category,
-          amount: Number(s.amount),
-          term: s.term || '',
-          academicYear: s.academicYear || '',
-          dueDate: s.dueDate || '',
-          status: paid ? 'paid' : 'pending',
-          studentId,
-          studentName: student.fullName || '',
-          rollNo: student.rollNoOrUSN || '',
-          paymentId: (paid || pending)?.id || null,
-          paymentDate: paid?.paymentDate || '',
-          receiptNo: paid?.receiptNo || '',
-          paymentMethod: paid?.paymentMethod || '',
-          notes: paid?.notes || pending?.notes || '',
-        };
-      });
+    return feeService.getStatement(institutionCode, { ...student, id: studentId });
   }
 }
 

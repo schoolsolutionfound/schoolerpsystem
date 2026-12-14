@@ -196,13 +196,15 @@ Full route map: `ARCHITECTURE.md` §6.
 
 ## Database
 
-**68 tables** managed by Drizzle ORM (`server/src/modules/shared/db/schema.ts` and
-`server/drizzle/0000_full_schema.sql`). Every table carries `institution_code`
+**72 tables** managed by Drizzle ORM (`server/src/modules/shared/db/schema.ts`,
+`server/drizzle/0000_full_schema.sql` and the numbered migrations after it, e.g.
+`0001_fee_ledger.sql`, applied with `npx tsx scripts/apply-fee-ledger.ts`). Every table carries `institution_code`
 for multi-tenant isolation — 70 institutions / 404 users are seeded in the
 shared test project.
 
 Domain clusters include: users & auth, academics (classes, subjects, timetable,
-attendance, exams, marks, homework), finance (fee structures, fee payments,
+attendance, exams, marks, homework), finance (fee structures and installments, per-student
+fee charges, concessions with principal approval, receipts and allocations,
 payment orders/transactions, payroll), library, transport, admissions &
 placement, notifications/announcements/email, and institution/admin config.
 See `ARCHITECTURE.md` §2 for the full table list.
