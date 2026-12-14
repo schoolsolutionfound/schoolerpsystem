@@ -1489,34 +1489,44 @@ export class AdminService {
 
     if (primaryRole === 'driver' && payload.vehicleId && db) {
       try {
-        const [existingRoute] = await db
+        // A bus that already has a route keeps it: the new driver takes over
+        // that route (with its stops and students). Only a bus with no route
+        // gets a fresh one.
+        const [busRoute] = await db
           .select({ id: busRoutes.id })
           .from(busRoutes)
           .where(
             andSql(
               eqSql(busRoutes.institutionCode, inst.institutionCode),
-              eqSql(busRoutes.driverId, createdUser.id)
+              eqSql(busRoutes.vehicleId, payload.vehicleId)
             )
           )
+          .orderBy(descSql(busRoutes.updatedAt))
           .limit(1);
 
-        if (existingRoute) {
+        let keepRouteId: string;
+        if (busRoute) {
           await db
             .update(busRoutes)
-            .set({ vehicleId: payload.vehicleId, updatedAt: new Date() })
+            .set({ driverId: createdUser.id, updatedAt: new Date() })
             .where(
               andSql(
                 eqSql(busRoutes.institutionCode, inst.institutionCode),
-                eqSql(busRoutes.id, existingRoute.id)
+                eqSql(busRoutes.id, busRoute.id)
               )
             );
+          keepRouteId = busRoute.id;
         } else {
-          await db.insert(busRoutes).values({
-            institutionCode: inst.institutionCode,
-            name: `${payload.fullName} - Bus Route`,
-            vehicleId: payload.vehicleId,
-            driverId: createdUser.id,
-          });
+          const [inserted] = await db
+            .insert(busRoutes)
+            .values({
+              institutionCode: inst.institutionCode,
+              name: `${payload.fullName} - Bus Route`,
+              vehicleId: payload.vehicleId,
+              driverId: createdUser.id,
+            })
+            .returning({ id: busRoutes.id });
+          keepRouteId = inserted.id;
         }
 
         // Each bus belongs to one route: unlink it from any other route.
@@ -1527,7 +1537,7 @@ export class AdminService {
             andSql(
               eqSql(busRoutes.institutionCode, inst.institutionCode),
               eqSql(busRoutes.vehicleId, payload.vehicleId),
-              neSql(busRoutes.driverId, createdUser.id)
+              neSql(busRoutes.id, keepRouteId)
             )
           );
       } catch (err: any) {

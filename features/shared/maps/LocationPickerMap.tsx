@@ -197,8 +197,11 @@ const PickerFallback: React.FC<{ height: number }> = ({ height }) => (
   </View>
 );
 
+/** False where stops can only be entered as latitude / longitude (web, or maps disabled). */
+export const IS_LOCATION_PICKER_AVAILABLE = USE_NATIVE_MAP && Platform.OS !== 'web';
+
 export const LocationPickerMap: React.FC<LocationPickerMapProps> = (props) => {
-  if (!USE_NATIVE_MAP || Platform.OS === 'web') {
+  if (!IS_LOCATION_PICKER_AVAILABLE) {
     return <PickerFallback height={props.height || 260} />;
   }
   return <NativePicker {...props} />;
