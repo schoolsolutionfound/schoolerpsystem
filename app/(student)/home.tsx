@@ -173,7 +173,7 @@ export default function HomeScreen() {
                 currentSlot={currentSlot}
               />
               <StudentHomePlacementCard />
-              <StudentHomeAnnouncements onPress={() => router.push('/notifications')} />
+              <StudentHomeAnnouncements onPress={() => setActiveTab('announcements')} />
               <StudentHomePeriodsList
                 loading={slotsLoading}
                 slots={todaySlots}

@@ -42,6 +42,7 @@ interface DrawerMenuItem {
 const PRIMARY: DrawerMenuItem[] = [
   { key: 'home', label: 'Home', icon: 'home-outline', tab: 'home' },
   { key: 'announcements', label: 'Announcements', icon: 'bullhorn-outline', tab: 'announcements' },
+  { key: 'announcements-manage', label: 'Post Announcement', icon: 'bullhorn-variant-outline', tab: 'announcements-manage' },
   { key: 'schedule', label: 'My Schedule', icon: 'calendar-outline', tab: 'schedule' },
   { key: 'attendance', label: 'Mark Attendance', icon: 'clipboard-check-outline', tab: 'attendance' },
   { key: 'marks', label: 'Marks', icon: 'certificate-outline', tab: 'marks' },

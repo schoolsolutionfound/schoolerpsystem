@@ -34,11 +34,11 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
 
   const targetRoleInfo = React.useMemo(() => {
     if (!announcement?.targets || announcement.targets.length === 0) {
-      return { label: 'All', icon: 'account-group-outline' as const, desc: 'Visible to everyone (Students & Teachers)' };
+      return { label: 'All', icon: 'account-group-outline' as const, desc: 'Visible to everyone: students, parents and staff' };
     }
     const first = announcement.targets[0];
     if (first.targetType === 'all') {
-      return { label: 'All', icon: 'account-group-outline' as const, desc: 'Visible to everyone (Students & Teachers)' };
+      return { label: 'All', icon: 'account-group-outline' as const, desc: 'Visible to everyone: students, parents and staff' };
     }
     const role = (first.targetRole || '').toLowerCase().trim();
     if (role === 'student') {

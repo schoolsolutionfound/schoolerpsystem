@@ -9,7 +9,6 @@ import { FloatingFooter } from '../../features/shared/components/layout/Floating
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
 import { TeacherDonutCard } from '../../features/teacher/components/TeacherDonutCard';
 import { TeacherWeeklyBarCard } from '../../features/teacher/components/TeacherWeeklyBarCard';
-import { TeacherHomeAnnouncements } from '../../features/teacher/components/TeacherHomeAnnouncements';
 import { TeacherHomePeriodsList } from '../../features/teacher/components/TeacherHomePeriodsList';
 import { TeacherTimetableView } from '../../features/teacher/components/TeacherTimetableView';
 import { AttendanceMarkingView } from '../../features/teacher/components/AttendanceMarkingView';
@@ -274,6 +273,7 @@ export default function TeacherHomeScreen() {
           </ScrollView>
         );
       case 'announcements':
+        return <UserAnnouncementFeedView />;
       case 'announcements-manage':
         return <AdminAnnouncementsView />;
       case 'schedule':

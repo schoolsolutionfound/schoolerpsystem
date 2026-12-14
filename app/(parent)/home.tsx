@@ -189,7 +189,7 @@ export default function HomeScreen() {
                 currentSlot={currentSlot}
                 childName={childName}
               />
-              <ParentHomeAnnouncements onPress={() => router.push('/notifications')} />
+              <ParentHomeAnnouncements onPress={() => setActiveTab('announcements')} />
               <ParentHomePeriodsList
                 loading={slotsLoading}
                 slots={todaySlots}
