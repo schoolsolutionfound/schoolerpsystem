@@ -673,3 +673,14 @@ export async function getLibraryDashboardApi(): Promise<LibraryDashboardStats> {
 export async function getLibraryReportsApi(): Promise<LibraryReportStats> {
   return apiClient<LibraryReportStats>('/library/reports');
 }
+
+/** The signed-in student's (or a parent's child's) library account: loans and fines. */
+export interface MyLibraryAccount {
+  member: { id: string; fullName?: string; rollNoOrUSN?: string } | null;
+  loans: (LibraryLoan & { bookTitle?: string; bookIsbn?: string; accessionNumber?: string })[];
+  fines: (LibraryFine & { bookTitle?: string; accessionNumber?: string })[];
+}
+
+export async function fetchMyLibraryApi() {
+  return apiClient<MyLibraryAccount[]>('/library/me');
+}

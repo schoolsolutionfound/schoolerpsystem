@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,8 @@ import { MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { useUserStore } from '../../../store/useUserStore';
 import { StudentLibrarySkeleton } from './skeletons';
+import { fetchMyLibraryApi, type MyLibraryAccount } from '../../../api/library';
+import { toLocalYMD } from '../../../utils/localDate';
 
 export interface StudentLibraryViewProps {
   onBack?: () => void;
@@ -53,6 +55,52 @@ export interface LibraryFineItem {
 }
 
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function mapLoans(acct?: MyLibraryAccount): ReceivedBookItem[] {
+  const today = toLocalYMD();
+  return (acct?.loans || []).map((l) => {
+    const due = String(l.dueDate || '').slice(0, 10);
+    const returned = l.returnedAt ? toLocalYMD(new Date(l.returnedAt)) : undefined;
+    const st = String(l.status || '').toUpperCase();
+    let status: ReceivedBookItem['status'] = 'IN_HAND';
+    if (returned || st === 'RETURNED') status = 'RETURNED';
+    else if (st === 'OVERDUE' || (due && due < today)) status = 'OVERDUE';
+    else if (due && new Date(`${due}T00:00:00`).getTime() - Date.now() <= 3 * DAY_MS) status = 'DUE_SOON';
+    return {
+      id: l.id,
+      accessionNo: l.accessionNumber || '—',
+      title: l.bookTitle || 'Book',
+      author: '',
+      category: '',
+      isbn: l.bookIsbn || '',
+      shelfLocation: '',
+      issuedDate: l.issuedAt ? toLocalYMD(new Date(l.issuedAt)) : '',
+      dueDate: due,
+      returnedDate: returned,
+      status,
+      renewCount: Number(l.renewalCount) || 0,
+      maxRenewals: 0,
+    };
+  });
+}
+
+function mapFines(acct?: MyLibraryAccount): LibraryFineItem[] {
+  return (acct?.fines || []).map((f) => {
+    const st = String(f.status || '').toUpperCase();
+    return {
+      id: f.id,
+      fineId: f.id,
+      bookTitle: f.bookTitle || '',
+      accessionNo: f.accessionNumber || '',
+      reason: f.reason || String(f.fineType || '').replace(/_/g, ' ').toLowerCase(),
+      amount: Number(f.amount) || 0,
+      status: st === 'PAID' || st === 'WAIVED' ? 'PAID' : 'UNPAID',
+      assessedDate: f.createdAt ? toLocalYMD(new Date(f.createdAt)) : '',
+    };
+  });
+}
+
 export const StudentLibraryView: React.FC<StudentLibraryViewProps> = ({ onBack }) => {
   const studentName = useUserStore((s) => s.fullName) || '';
   const rollNoOrUSN = useUserStore((s) => s.rollNoOrUSN) || '';
@@ -61,23 +109,39 @@ export const StudentLibraryView: React.FC<StudentLibraryViewProps> = ({ onBack }
   const [refreshing, setRefreshing] = useState(false);
 
   // Received Books State
-  const [receivedBooks] = useState<ReceivedBookItem[]>([]);
+  const [receivedBooks, setReceivedBooks] = useState<ReceivedBookItem[]>([]);
   const [bookSearch, setBookSearch] = useState('');
 
   // Fines State
-  const [fines] = useState<LibraryFineItem[]>([]);
+  const [fines, setFines] = useState<LibraryFineItem[]>([]);
+  const [loadError, setLoadError] = useState('');
   const [fineFilter, setFineFilter] = useState<'ALL' | 'UNPAID' | 'PAID'>('ALL');
 
   // Payment & Receipt Modals
   const [payingFine, setPayingFine] = useState<LibraryFineItem | null>(null);
   const [selectedReceipt, setSelectedReceipt] = useState<LibraryFineItem | null>(null);
 
+  // Loans and fines come from GET /library/me (this screen used to show
+  // permanently empty lists).
+  const load = useCallback(() => {
+    return fetchMyLibraryApi()
+      .then((accounts) => {
+        const acct = (Array.isArray(accounts) ? accounts : [])[0];
+        setReceivedBooks(mapLoans(acct));
+        setFines(mapFines(acct));
+        setLoadError('');
+      })
+      .catch((err: any) => setLoadError(err?.message || 'Could not load your library account.'));
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 600);
-  }, []);
+    void load().finally(() => setRefreshing(false));
+  }, [load]);
 
   // Filtered Received Books (Search by Book name or Book ID)
   const filteredBooks = useMemo(() => {
@@ -261,8 +325,8 @@ export const StudentLibraryView: React.FC<StudentLibraryViewProps> = ({ onBack }
                   {filteredBooks.length === 0 ? (
                     <View style={styles.emptyCard}>
                       <MaterialCommunityIcons name="book-open-page-variant-outline" size={40} color="#9CA3AF" />
-                      <Text style={styles.emptyTitle}>Library self-service unavailable</Text>
-                      <Text style={styles.emptySub}>Loan records are currently managed by library staff.</Text>
+                      <Text style={styles.emptyTitle}>{loadError ? 'Could not load library' : 'No books issued'}</Text>
+                      <Text style={styles.emptySub}>{loadError || 'Books issued to you by the library will appear here.'}</Text>
                     </View>
                   ) : (
                     filteredBooks.map((book) => (
@@ -343,8 +407,8 @@ export const StudentLibraryView: React.FC<StudentLibraryViewProps> = ({ onBack }
                   {filteredFines.length === 0 ? (
                     <View style={styles.emptyCard}>
                       <MaterialCommunityIcons name="cash-check" size={40} color="#9CA3AF" />
-                      <Text style={styles.emptyTitle}>Library self-service unavailable</Text>
-                      <Text style={styles.emptySub}>Fine records and payments are currently managed by library staff.</Text>
+                      <Text style={styles.emptyTitle}>{loadError ? 'Could not load library' : 'No fines'}</Text>
+                      <Text style={styles.emptySub}>{loadError || 'Library fines are paid at the library desk.'}</Text>
                     </View>
                   ) : (
                     filteredFines.map((fine) => {

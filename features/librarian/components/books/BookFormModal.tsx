@@ -106,7 +106,16 @@ export const BookFormModal = ({
     setIsCategoryDropdownOpen(false);
     setIsAddCategoryOpen(false);
     setNewCategoryName('');
-  }, [editingBook, visible, categories]);
+    // Reset only when the form opens or a different book is loaded. This used
+    // to depend on `categories` too, so adding a category (which refreshes
+    // the list) wiped everything already typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingBook, visible]);
+
+  // Pick a default category once categories arrive, without touching the rest.
+  useEffect(() => {
+    if (!categoryId && categories?.length) setCategoryId(categories[0].id);
+  }, [categories, categoryId]);
 
   const selectedCat = useMemo(() => {
     return localCategories.find((c) => c.id === categoryId);
@@ -288,7 +297,7 @@ export const BookFormModal = ({
                 )}
               </TouchableOpacity>
 
-              {coverImage && (
+              {!!coverImage && (
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6 }}>
                   <Text style={{ fontSize: 11, color: '#6B7280', fontWeight: '600' }}>Fit Mode:</Text>
                   {(['cover', 'contain', 'stretch'] as const).map((mode) => (
