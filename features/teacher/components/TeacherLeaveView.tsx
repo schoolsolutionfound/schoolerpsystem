@@ -13,7 +13,10 @@ import {
   Platform,
 } from 'react-native';
 import { MaterialCommunityIcons, Feather } from './common/Icons';
+import { useQuery } from '@tanstack/react-query';
 import { FontFamily } from '../../../constants/fonts';
+import { applyLeaveApi, fetchLeavesApi } from '../../../api/campus';
+import { useUserStore } from '../../../store/useUserStore';
 import { TeacherLeaveSkeleton } from './skeletons';
 
 export interface TeacherLeaveViewProps {
@@ -22,14 +25,18 @@ export interface TeacherLeaveViewProps {
 
 export interface LeaveRequest {
   id: string;
-  type: 'Casual' | 'Sick' | 'Earned';
+  type: string;
   fromDate: string;
   toDate: string;
   days: number;
   reason: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   appliedOn: string;
+  reviewNote?: string;
 }
+
+const TYPE_LABELS = { casual: 'Casual', medical: 'Sick', earned: 'Earned', duty: 'On-Duty', other: 'Other' } as const;
+const TYPE_VALUES = { Casual: 'casual', Sick: 'medical', Earned: 'earned' } as const;
 
 const MONTH_NAMES = [
   'January',
@@ -83,18 +90,37 @@ const formatToIso = (d: Date) => {
 
 
 export const TeacherLeaveView: React.FC<TeacherLeaveViewProps> = ({ onBack }) => {
-  const [leaveRequests] = useState<LeaveRequest[]>([]);
+  const email = useUserStore((s) => s.email);
+  const { data, error, isLoading, refetch } = useQuery({
+    queryKey: ['my-leaves', email],
+    queryFn: () => fetchLeavesApi(true),
+  });
+  const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
 
-  // Leave Balances
-  const [leaveBalances] = useState({
-    casual: 8,
-    casualTotal: 12,
-    sick: 6,
-    sickTotal: 10,
-    earned: 14,
-    earnedTotal: 15,
-  });
+  const leaveRequests = useMemo<LeaveRequest[]>(
+    () =>
+      (data?.requests ?? []).map((r) => ({
+        id: r.id,
+        type: TYPE_LABELS[r.leaveType],
+        fromDate: r.startDate,
+        toDate: r.endDate,
+        days: r.totalDays,
+        reason: r.reason,
+        status: r.status.toUpperCase() as LeaveRequest['status'],
+        appliedOn: r.appliedDate,
+        reviewNote: r.reviewedBy
+          ? `${r.status === 'approved' ? 'Approved' : 'Rejected'} by ${r.reviewedBy}${r.reviewRemarks ? `: ${r.reviewRemarks}` : ''}`
+          : undefined,
+      })),
+    [data]
+  );
+
+  const balanceCards = [
+    { label: 'Casual', left: data?.balance.casualAvailable, total: data?.entitlement.casual },
+    { label: 'Sick', left: data?.balance.medicalAvailable, total: data?.entitlement.medical },
+    { label: 'Earned', left: data?.balance.earnedAvailable, total: data?.entitlement.earned },
+  ];
 
   // Modal State
   const [leaveModalVisible, setLeaveModalVisible] = useState(false);
@@ -109,12 +135,11 @@ export const TeacherLeaveView: React.FC<TeacherLeaveViewProps> = ({ onBack }) =>
 
   const [refreshing, setRefreshing] = useState(false);
 
-  const onRefresh = useCallback(() => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 600);
-  }, []);
+    await refetch();
+    setRefreshing(false);
+  }, [refetch]);
 
   // Calendar Days Computation for Dropdown Picker
   const calendarDays = useMemo(() => {
@@ -194,18 +219,38 @@ export const TeacherLeaveView: React.FC<TeacherLeaveViewProps> = ({ onBack }) =>
   };
 
   const openApplyLeaveModal = () => {
-    Alert.alert(
-      'Leave Applications Unavailable',
-      'Staff leave requests and balances are not configured in the backend.'
-    );
+    setLeaveType('Casual');
+    setLeaveFrom('');
+    setLeaveTo('');
+    setLeaveReason('');
+    setActiveDatePicker(null);
+    setLeaveModalVisible(true);
   };
 
-  const handleApplyLeave = () => {
-    setLeaveModalVisible(false);
-    Alert.alert(
-      'Leave Applications Unavailable',
-      'Staff leave requests and balances are not configured in the backend.'
-    );
+  const handleApplyLeave = async () => {
+    if (submitting) return;
+    if (!leaveFrom || !leaveReason.trim()) {
+      Alert.alert('Required Fields', 'Please choose a start date and give a reason.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const created = await applyLeaveApi({
+        leaveType: TYPE_VALUES[leaveType],
+        startDate: leaveFrom,
+        endDate: leaveTo || leaveFrom,
+        reason: leaveReason.trim(),
+      });
+      setLeaveModalVisible(false);
+      Alert.alert(
+        'Application Submitted',
+        `Sent to your ${created.approvalAuthority === 'hod' ? 'HOD' : 'principal'} for approval.`
+      );
+      await refetch();
+    } catch (err: any) {
+      Alert.alert('Could Not Submit', err?.message || 'Please try again.');
+    }
+    setSubmitting(false);
   };
 
   const filteredRequests = useMemo(() => {
@@ -292,23 +337,13 @@ export const TeacherLeaveView: React.FC<TeacherLeaveViewProps> = ({ onBack }) =>
         </View>
 
         <View style={styles.leaveBalanceRow}>
-          <View style={styles.leaveBalCard}>
-            <Text style={styles.leaveBalTitle}>Casual</Text>
-            <Text style={styles.leaveBalCount}>—</Text>
-            <Text style={styles.leaveBalSub}>Not tracked</Text>
-          </View>
-
-          <View style={styles.leaveBalCard}>
-            <Text style={styles.leaveBalTitle}>Sick</Text>
-            <Text style={styles.leaveBalCount}>—</Text>
-            <Text style={styles.leaveBalSub}>Not tracked</Text>
-          </View>
-
-          <View style={styles.leaveBalCard}>
-            <Text style={styles.leaveBalTitle}>Earned</Text>
-            <Text style={styles.leaveBalCount}>—</Text>
-            <Text style={styles.leaveBalSub}>Not tracked</Text>
-          </View>
+          {balanceCards.map((b) => (
+            <View key={b.label} style={styles.leaveBalCard}>
+              <Text style={styles.leaveBalTitle}>{b.label}</Text>
+              <Text style={styles.leaveBalCount}>{b.left ?? '—'}</Text>
+              <Text style={styles.leaveBalSub}>{b.total === undefined ? ' ' : `of ${b.total} left`}</Text>
+            </View>
+          ))}
         </View>
 
         {/* 3. Quick Summary Metrics */}
@@ -367,8 +402,12 @@ export const TeacherLeaveView: React.FC<TeacherLeaveViewProps> = ({ onBack }) =>
           {filteredRequests.length === 0 ? (
             <View style={styles.emptyCard}>
               <MaterialCommunityIcons name="calendar-blank-outline" size={36} color="#9CA3AF" />
-              <Text style={styles.emptyTitle}>No Leave Applications</Text>
-              <Text style={styles.emptySub}>No applications match your selected filter.</Text>
+              <Text style={styles.emptyTitle}>
+                {isLoading ? 'Loading...' : error ? 'Could not load your leave' : 'No Leave Applications'}
+              </Text>
+              <Text style={styles.emptySub}>
+                {error ? error.message : 'No applications match your selected filter.'}
+              </Text>
             </View>
           ) : (
             filteredRequests.map((req) => {
@@ -405,6 +444,7 @@ export const TeacherLeaveView: React.FC<TeacherLeaveViewProps> = ({ onBack }) =>
                     <Text style={styles.appliedOnText}>
                       Applied on: {formatDateDisplay(req.appliedOn)}
                     </Text>
+                    {req.reviewNote ? <Text style={styles.appliedOnText}>{req.reviewNote}</Text> : null}
                   </View>
                 </View>
               );
@@ -446,12 +486,7 @@ export const TeacherLeaveView: React.FC<TeacherLeaveViewProps> = ({ onBack }) =>
               <View style={styles.typeSelectorRow}>
                 {(['Casual', 'Sick', 'Earned'] as const).map((t) => {
                   const isSelected = leaveType === t;
-                  const balance =
-                    t === 'Casual'
-                      ? leaveBalances.casual
-                      : t === 'Sick'
-                      ? leaveBalances.sick
-                      : leaveBalances.earned;
+                  const balance = balanceCards.find((b) => b.label === t)?.left;
 
                   return (
                     <TouchableOpacity
@@ -477,7 +512,7 @@ export const TeacherLeaveView: React.FC<TeacherLeaveViewProps> = ({ onBack }) =>
                           isSelected && styles.typeOptionBalActive,
                         ]}
                       >
-                        {balance} left
+                        {balance ?? '—'} left
                       </Text>
                     </TouchableOpacity>
                   );

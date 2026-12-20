@@ -15,42 +15,19 @@ import {
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
+import { useQuery } from '@tanstack/react-query';
 import { useConfigStore } from '../../../store/useConfigStore';
+import { useUserStore } from '../../../store/useUserStore';
+import { applyLeaveApi, decideLeaveApi, fetchLeavesApi, type LeaveRequestDto } from '../../../api/campus';
 import { toLocalYMD } from '../../../utils/localDate';
 
 export type LeaveType = 'casual' | 'medical' | 'earned' | 'duty' | 'other';
 export type LeaveStatus = 'pending' | 'approved' | 'rejected';
 export type ApprovalAuthority = 'hod' | 'principal' | 'hr';
 
-export interface LeaveRequest {
-  id: string;
-  applicantId: string;
-  applicantName: string;
-  employeeCode: string;
-  designation: string;
-  department: string;
-  leaveType: LeaveType;
-  approvalAuthority: ApprovalAuthority;
-  startDate: string;
-  endDate: string;
-  totalDays: number;
-  reason: string;
-  substituteFaculty?: string;
-  contactNumber?: string;
-  appliedDate: string;
-  leaveBalance: {
-    casualTaken: number;
-    casualAvailable: number;
-    medicalTaken: number;
-    medicalAvailable: number;
-    earnedTaken: number;
-    earnedAvailable: number;
-  };
-  status: LeaveStatus;
-  reviewedBy?: string;
-  reviewDate?: string;
-  reviewRemarks?: string;
-}
+export type LeaveRequest = LeaveRequestDto;
+
+const NO_REQUESTS: LeaveRequest[] = [];
 
 interface LeaveApprovalViewProps {
   userRole?: 'principal' | 'hod' | 'admin' | 'hr' | 'teacher' | 'faculty';
@@ -92,7 +69,6 @@ const formatLeaveDuration = (start: string, end: string, days: number): string =
   return `${formatShortDate(start)} – ${formatShortDate(end)} · ${daysLabel}`;
 };
 
-const DEPARTMENT_HODS: Record<string, { name: string; designation: string }> = {};
 
 
 export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
@@ -111,7 +87,13 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
   const isFaculty = userRole === 'teacher' || userRole === 'faculty';
   const effectiveDepartment = (userDepartment || '').trim();
 
-  const [requests] = useState<LeaveRequest[]>([]);
+  const email = useUserStore((s) => s.email);
+  const { data, error, isLoading, refetch } = useQuery({
+    queryKey: ['leaves', email],
+    queryFn: () => fetchLeavesApi(),
+  });
+  const requests = data?.requests ?? NO_REQUESTS;
+  const [submitting, setSubmitting] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'pending' | 'approved' | 'rejected' | 'all'>('pending');
   const [selectedDept, setSelectedDept] = useState<string>(isHOD ? effectiveDepartment : 'all');
@@ -127,36 +109,14 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
     return Array.from(set);
   }, [institutionDepartments, effectiveDepartment, requests]);
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 600);
+    await refetch();
+    setRefreshing(false);
   };
 
-  // Base requests scoped strictly by role & department:
-  // - Principal: Institution-wide visibility across all departments.
-  // - HOD: Strictly scoped to their own department (e.g. Computer Science).
-  //        Other department HODs cannot view this department's leave applications no matter what!
-  // - Faculty: Sees their own department's leaves and their own submissions.
-  const baseRequests = useMemo(() => {
-    if (isPrincipal) {
-      return requests;
-    }
-    if (isHOD) {
-      return requests.filter(
-        (r) => r.department.toLowerCase() === effectiveDepartment.toLowerCase()
-      );
-    }
-    if (isFaculty) {
-      return requests.filter(
-        (r) =>
-          r.department.toLowerCase() === effectiveDepartment.toLowerCase() ||
-          r.applicantName.toLowerCase() === (reviewerName || '').toLowerCase()
-      );
-    }
-    return requests;
-  }, [requests, isPrincipal, isHOD, isFaculty, effectiveDepartment, reviewerName]);
+  // The server already limits the list to what this role may see.
+  const baseRequests = requests;
 
   // Expandable cards state (compact summary by default; details open on click)
   const [expandedCardIds, setExpandedCardIds] = useState<Record<string, boolean>>({});
@@ -175,50 +135,23 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
 
   // Apply Leave Modal State
   const [applyModalVisible, setApplyModalVisible] = useState(false);
-  const [applyName, setApplyName] = useState(reviewerName || (isFaculty ? 'Faculty Member' : 'Staff Member'));
-  const [applyDept, setApplyDept] = useState(effectiveDepartment);
-  const [applyDeptDropdownOpen, setApplyDeptDropdownOpen] = useState(false);
+  const applyName = reviewerName;
+  const applyDept = effectiveDepartment;
   const [applyType, setApplyType] = useState<LeaveType>('casual');
   const [applyTypeDropdownOpen, setApplyTypeDropdownOpen] = useState(false);
   const [applyStartDate, setApplyStartDate] = useState('');
   const [applyEndDate, setApplyEndDate] = useState('');
   const [applyReason, setApplyReason] = useState('');
 
-  // Auto-fetched Approving Authority (Reporting Manager) based on role & department
-  const autoApprover = useMemo(() => {
-    if (isHOD) {
-      // HOD reports directly to the Principal
-      return {
-        authority: 'principal' as ApprovalAuthority,
-        name: 'Dr. V. K. Rao',
-        designation: 'Principal & Institutional Head',
-        roleBadge: 'Reporting Manager',
-        helperText: 'As Head of Department, your reporting manager is the Principal. Your application is automatically routed to the Principal for sanction.',
+  // Who the server will route this user's own application to.
+  const autoApprover = isPrincipal
+    ? { name: 'HR / Admin Office', helperText: 'Your application goes to the administration office for approval.' }
+    : isHOD
+    ? { name: 'Principal', helperText: 'As Head of Department, your application goes to the principal for approval.' }
+    : {
+        name: 'Head of Department',
+        helperText: 'Your application goes to your HOD, or to the principal if your department has no HOD.',
       };
-    }
-    if (isFaculty) {
-      // Faculty reports directly to their Department HOD
-      const hod = DEPARTMENT_HODS[applyDept] || {
-        name: `HOD (${applyDept})`,
-        designation: `Head of Department · ${applyDept}`,
-      };
-      return {
-        authority: 'hod' as ApprovalAuthority,
-        name: hod.name,
-        designation: hod.designation,
-        roleBadge: 'Reporting Manager',
-        helperText: `Your direct reporting manager is ${hod.name}. Your leave is sanctioned solely by your HOD. The Principal receives real-time institutional records.`,
-      };
-    }
-    // General staff fallback -> Principal
-    return {
-      authority: 'principal' as ApprovalAuthority,
-      name: 'Dr. V. K. Rao',
-      designation: 'Principal & Institutional Head',
-      roleBadge: 'Reporting Manager',
-      helperText: 'Your application is automatically routed to the Principal for executive sanction.',
-    };
-  }, [isHOD, isFaculty, applyDept]);
 
   // Metrics (calculated over scoped baseRequests)
   const pendingCount = useMemo(() => baseRequests.filter((r) => r.status === 'pending').length, [baseRequests]);
@@ -298,60 +231,71 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
     });
   }, [baseRequests, search, statusFilter, selectedDept, authorityFilter, isPrincipal]);
 
-  // Approval permission check:
-  // - Departmental faculty leaves (approvalAuthority === 'hod'):
-  //   ONLY the respective department HOD can sanction/reject.
-  //   Principal has institutional oversight (can view/track all departments), but CANNOT sanction faculty leaves,
-  //   as approving them directly creates scheduling, substitute, and departmental planning issues for the HOD!
-  // - HOD leaves / Institutional leaves (approvalAuthority === 'principal'):
-  //   Sanctioned by the Principal (who is the direct reporting manager for HODs).
-  const canUserApprove = (r: LeaveRequest) => {
-    if (r.status !== 'pending') return false;
-    if (isPrincipal) {
-      // Principal only sanctions leaves routed to the Principal (e.g. HOD leave applications)
-      return r.approvalAuthority === 'principal';
-    }
-    if (isHOD) {
-      // HOD only sanctions leaves for faculty in their own department
-      return (
-        r.approvalAuthority === 'hod' &&
-        r.department.toLowerCase() === effectiveDepartment.toLowerCase()
-      );
-    }
-    return false; // Faculty cannot approve leaves
-  };
-
   // Handlers
-  const handleApprove = (_id: string, _name: string) => {
-    Alert.alert(
-      'Leave Workflow Unavailable',
-      'Staff leave approvals are not configured in the backend.'
-    );
+  const handleApprove = async (id: string, name: string) => {
+    try {
+      await decideLeaveApi(id, 'approved');
+      Alert.alert('Leave Approved', `${name}'s leave has been approved.`);
+    } catch (err: any) {
+      Alert.alert('Could Not Approve', err?.message || 'Please try again.');
+    }
+    await refetch();
   };
 
-  const handleOpenReject = (_id: string) => {
-    Alert.alert('Leave Workflow Unavailable', 'Staff leave approvals are not configured in the backend.');
+  const handleOpenReject = (id: string) => {
+    setRejectTargetId(id);
+    setRejectRemarks('');
+    setRejectModalVisible(true);
   };
 
-  const handleConfirmReject = () => {
-    setRejectModalVisible(false);
-    setRejectTargetId(null);
-    Alert.alert('Leave Workflow Unavailable', 'Staff leave approvals are not configured in the backend.');
+  const handleConfirmReject = async () => {
+    if (!rejectTargetId || submitting) return;
+    if (!rejectRemarks.trim()) {
+      Alert.alert('Reason Required', 'Please state why this leave is being rejected.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await decideLeaveApi(rejectTargetId, 'rejected', rejectRemarks.trim());
+      setRejectModalVisible(false);
+      setRejectTargetId(null);
+    } catch (err: any) {
+      Alert.alert('Could Not Reject', err?.message || 'Please try again.');
+    }
+    setSubmitting(false);
+    await refetch();
   };
 
   const handleOpenApply = () => {
-    Alert.alert(
-      'Leave Applications Unavailable',
-      'Staff leave requests and balances are not configured in the backend.'
-    );
+    setApplyType('casual');
+    setApplyStartDate('');
+    setApplyEndDate('');
+    setApplyReason('');
+    setApplyModalVisible(true);
   };
 
-  const handleSubmitApplication = () => {
-    setApplyModalVisible(false);
-    Alert.alert(
-      'Leave Applications Unavailable',
-      'Staff leave requests and balances are not configured in the backend.'
-    );
+  const handleSubmitApplication = async () => {
+    if (submitting) return;
+    const startDate = applyStartDate.trim();
+    if (!startDate || !applyReason.trim()) {
+      Alert.alert('Required Fields', 'Please provide a start date and a reason.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await applyLeaveApi({
+        leaveType: applyType,
+        startDate,
+        endDate: applyEndDate.trim() || startDate,
+        reason: applyReason.trim(),
+      });
+      setApplyModalVisible(false);
+      Alert.alert('Application Submitted', `Sent to ${autoApprover.name} for approval.`);
+      await refetch();
+    } catch (err: any) {
+      Alert.alert('Could Not Submit', err?.message || 'Please try again.');
+    }
+    setSubmitting(false);
   };
 
   return (
@@ -519,9 +463,13 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
             <View style={styles.emptyIconWrap}>
               <Feather name="check-circle" size={24} color="#9CA3AF" />
             </View>
-            <Text style={styles.emptyTitle}>No leave applications</Text>
+            <Text style={styles.emptyTitle}>
+              {isLoading ? 'Loading leave applications...' : error ? 'Could not load leave applications' : 'No leave applications'}
+            </Text>
             <Text style={styles.emptySub}>
-              {statusFilter === 'pending'
+              {error
+                ? error.message
+                : statusFilter === 'pending'
                 ? 'All pending leave applications have been reviewed.'
                 : 'No leave applications matching the selected criteria.'}
             </Text>
@@ -533,11 +481,8 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
               const isApproved = r.status === 'approved';
               const isRejected = r.status === 'rejected';
               const isExpanded = !!expandedCardIds[r.id];
-              const hodInfo = DEPARTMENT_HODS[r.department];
-              const approverDesignation = r.approvalAuthority === 'hod' ? `HOD (${r.department})` : 'Principal';
-              const approverText = r.approvalAuthority === 'hod' && hodInfo
-                ? `${hodInfo.name} (HOD - ${r.department})`
-                : approverDesignation;
+              const approverText =
+                r.approvalAuthority === 'hod' ? `HOD (${r.department})` : APPROVAL_AUTHORITY_LABELS[r.approvalAuthority];
 
               return (
                 <View key={r.id} style={[styles.card, { width: cardWidth }]}>
@@ -630,17 +575,8 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
                         <Text style={styles.reasonText}>{r.reason}</Text>
                       </View>
 
-                      {/* Substitute */}
-                      <View style={styles.sectionRow}>
-                        <Text style={styles.sectionTitle}>Substitute:</Text>
-                        <Text style={styles.substituteText}>{r.substituteFaculty}</Text>
-                      </View>
-
-                      {/* Emergency Contact & Applied Date */}
+                      {/* Applied Date */}
                       <View style={styles.contactRow}>
-                        <Feather name="phone" size={11} color="#6B7280" />
-                        <Text style={styles.contactText}>{r.contactNumber}</Text>
-                        <Text style={styles.dotSeparator}>·</Text>
                         <Text style={styles.appliedDateText}>Applied {formatShortDate(r.appliedDate)}</Text>
                       </View>
 
@@ -655,7 +591,7 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
                       )}
 
                       {/* Decision Actions for Pending Requests */}
-                      {isPending && canUserApprove(r) && (
+                      {r.canDecide && (
                         <View style={styles.actionBtnRow}>
                           <TouchableOpacity
                             style={styles.rejectBtn}
@@ -681,7 +617,7 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
                       )}
 
                       {/* Notice if pending but user is faculty or not designated approver */}
-                      {isPending && !canUserApprove(r) && (
+                      {isPending && !r.canDecide && (
                         <View style={styles.pendingNoticeWrap}>
                           <Feather name="clock" size={12} color="#D97706" />
                           <Text style={styles.pendingNoticeText}>
@@ -761,7 +697,7 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
                 <TextInput
                   style={styles.modalInput}
                   value={applyName}
-                  onChangeText={setApplyName}
+                  editable={false}
                   placeholder="Full name"
                   placeholderTextColor="#9CA3AF"
                 />
@@ -770,44 +706,6 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
               {/* Department */}
               <View style={styles.modalFieldGroup}>
                 <Text style={styles.modalLabel}>Department *</Text>
-                {isPrincipal ? (
-                  <>
-                    <TouchableOpacity
-                      style={[styles.dropdownTrigger, applyDeptDropdownOpen && styles.dropdownTriggerActive]}
-                      onPress={() => {
-                        setApplyDeptDropdownOpen(!applyDeptDropdownOpen);
-                        setApplyTypeDropdownOpen(false);
-                      }}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.dropdownTriggerText}>{applyDept || 'Select department'}</Text>
-                      <Feather name={applyDeptDropdownOpen ? 'chevron-up' : 'chevron-down'} size={15} color="#6B7280" />
-                    </TouchableOpacity>
-                    {applyDeptDropdownOpen && (
-                      <View style={styles.dropdownMenu}>
-                        {departmentOptions.map((dept) => {
-                          const selected = applyDept === dept;
-                          return (
-                            <TouchableOpacity
-                              key={dept}
-                              style={[styles.dropdownMenuItem, selected && styles.dropdownMenuItemActive]}
-                              onPress={() => {
-                                setApplyDept(dept);
-                                setApplyDeptDropdownOpen(false);
-                              }}
-                              activeOpacity={0.7}
-                            >
-                              <Text style={[styles.dropdownMenuText, selected && styles.dropdownMenuTextActive]}>
-                                {dept}
-                              </Text>
-                              {selected && <Feather name="check" size={13} color="#111827" />}
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    )}
-                  </>
-                ) : (
                   <View style={styles.lockedDeptField}>
                     <Text style={styles.lockedDeptText}>{applyDept || 'Not assigned'}</Text>
                     <View style={styles.lockedDeptBadge}>
@@ -815,7 +713,6 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
                       <Text style={styles.lockedDeptBadgeText}>Your Department</Text>
                     </View>
                   </View>
-                )}
               </View>
 
               {/* Leave Category Dropdown */}
@@ -825,7 +722,6 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
                   style={[styles.dropdownTrigger, applyTypeDropdownOpen && styles.dropdownTriggerActive]}
                   onPress={() => {
                     setApplyTypeDropdownOpen(!applyTypeDropdownOpen);
-                    setApplyDeptDropdownOpen(false);
                   }}
                   activeOpacity={0.7}
                 >
@@ -869,12 +765,9 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
                     <Text style={styles.autoFetchedApproverName}>
                       {autoApprover.name}
                     </Text>
-                    <Text style={styles.autoFetchedApproverRole}>
-                      {autoApprover.designation}
-                    </Text>
                   </View>
                   <View style={styles.reportingManagerTag}>
-                    <Text style={styles.reportingManagerTagText}>{autoApprover.roleBadge}</Text>
+                    <Text style={styles.reportingManagerTagText}>Approver</Text>
                   </View>
                 </View>
 

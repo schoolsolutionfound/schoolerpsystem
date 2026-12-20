@@ -20,6 +20,7 @@ import { TeacherReportsView } from '../../features/teacher/components/TeacherRep
 import { TeacherDrawer } from '../../features/teacher/components/TeacherDrawer';
 import { TeacherProfileView } from '../../features/teacher/components/profile/TeacherProfileView';
 import { TeacherAttendanceView } from '../../features/teacher/components/TeacherAttendanceView';
+import { StudentFeedbackReviewManagerView } from '../../features/shared/components/StudentFeedbackReviewManagerView';
 import { TeacherLeaveView } from '../../features/teacher/components/TeacherLeaveView';
 import { TeacherLibraryView } from '../../features/teacher/components/TeacherLibraryView';
 import { TeacherSettingsView } from '../../features/teacher/components/TeacherSettingsView';
@@ -29,7 +30,7 @@ import { FontFamily } from '../../constants/fonts';
 import { AdminAnnouncementsView, UserAnnouncementFeedView } from '../../features/announcements';
 import { useAttendanceStore } from '../../features/teacher/services/attendanceStore';
 
-type Tab = 'home' | 'schedule' | 'attendance' | 'marks' | 'reports' | 'homework' | 'library' | 'chat' | 'locate' | 'announcements' | 'announcements-manage' | 'profile' | 'leave' | 'teacher-attendance' | 'settings';
+type Tab = 'home' | 'schedule' | 'attendance' | 'marks' | 'reports' | 'homework' | 'library' | 'chat' | 'locate' | 'announcements' | 'announcements-manage' | 'profile' | 'leave' | 'reviews' | 'teacher-attendance' | 'settings';
 
 function toMinutes(timeStr?: string): number | null {
   if (!timeStr) return null;
@@ -306,6 +307,8 @@ export default function TeacherHomeScreen() {
         return <TeacherLocateStudentsView />;
       case 'reports':
         return <TeacherReportsView />;
+      case 'reviews':
+        return <StudentFeedbackReviewManagerView userRole="teacher" currentUserName={fullName} />;
       case 'leave':
         return <TeacherLeaveView onBack={() => setActiveTab('home')} />;
       case 'teacher-attendance':

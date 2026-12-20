@@ -7,6 +7,8 @@ export default function StudentLayout() {
       <Stack.Screen name="profile" />
       <Stack.Screen name="marks" />
       <Stack.Screen name="feedback" />
+      <Stack.Screen name="campus-feedback" />
+      <Stack.Screen name="documents" />
       <Stack.Screen name="fees" />
     </Stack>
   );

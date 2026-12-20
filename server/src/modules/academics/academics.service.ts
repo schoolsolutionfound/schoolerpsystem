@@ -4,6 +4,7 @@ import { institutionService } from '../institutions/institution.service.js';
 import { adaptLegacySchoolClassSection } from '../shared/academicStructure.js';
 import { db, withTransaction, dbFindUsersByInstitution, dbFindUserByIdOrUid, dbFindUsersByIdsOrUids, dbFindStudentByUsnInInstitution, dbFindStudentsByClassScope, dbFindStudentClassSectionId } from '../shared/db/index.js';
 import { getPrimaryParentChild } from '../users/parent-links.js';
+import { isCoveringSlot } from '../campus/transfer.service.js';
 import { eq as eqSql, and as andSql, inArray as inArraySql, sql as sqlDrizzle } from 'drizzle-orm';
 import { getInstitutionTimezone } from '../institutions/institution.service.js';
 import { todayInZone } from '../shared/utils/institutionTime.js';
@@ -417,7 +418,11 @@ export class AcademicsService {
       throw { statusCode: 403, code: 'FORBIDDEN', message: 'Only teachers or administrators can mark attendance' };
     }
     const isAdmin = ['admin', 'hod', 'principal'].includes(teacher.role.toLowerCase());
-    if (!isAdmin && teacher.id !== slot.teacherId) {
+    const mayMark =
+      isAdmin ||
+      teacher.id === slot.teacherId ||
+      (await isCoveringSlot(teacher.id, input.timetableSlotId, input.date));
+    if (!mayMark) {
       throw { statusCode: 403, code: 'FORBIDDEN', message: 'You are not the assigned teacher for this class' };
     }
 
@@ -462,7 +467,7 @@ export class AcademicsService {
       // Read the previous register only after the record row is locked by the
       // upsert, so concurrent saves serialize and the second request sees the
       // first one's entries instead of re-notifying the same absence.
-      const previousEntries = await academicsRepository.listEntriesForRecord(record.id);
+      const previousEntries = await academicsRepository.listEntriesForRecord(record.id, tx);
       const previousStatus = new Map(previousEntries.map((e) => [e.studentId, e.attendanceStatus]));
       const changedEntries = input.entries.filter((e) => {
         const status = (e.attendanceStatus || '').toLowerCase();

@@ -35,6 +35,7 @@ import { emailWebhookRoutes } from './modules/notifications/email.webhook.routes
 import { emailConfigRoutes } from './modules/notifications/email.config.routes.js';
 import { startNotificationQueue, stopNotificationQueue } from './modules/notifications/notification.queue.js';
 import { libraryRoutes } from './modules/library/library.routes.js';
+import { campusRoutes } from './modules/campus/campus.routes.js';
 import { announcementRoutes } from './modules/announcements/announcement.routes.js';
 import { startAnnouncementScheduler, stopAnnouncementScheduler } from './modules/announcements/announcement.scheduler.js';
 import { payrollRoutes } from './modules/payroll/payroll.routes.js';
@@ -231,6 +232,7 @@ async function main() {
         await apiV1.register(hodRoutes, { prefix: '/admin/hod' });
         await apiV1.register(placementRoutes, { prefix: '/placement' });
         await apiV1.register(admissionRoutes, { prefix: '/admission' });
+        await apiV1.register(campusRoutes, { prefix: '/campus' });
 
         // 404 handler for /api/v1/* — matches the API error envelope
         apiV1.setNotFoundHandler(async (request, reply) => {

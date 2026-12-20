@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useUserStore } from '../../../store/useUserStore';
 import { UnifiedDrawer, UnifiedDrawerSection } from '../../shared/components/layout/UnifiedDrawer';
 
-type AdminTab = 'dashboard' | 'institution' | 'students' | 'parents' | 'teachers' | 'users' | 'academics' | 'announcements' | 'payments' | 'fees' | 'transport' | 'settings' | 'profile';
+type AdminTab = 'dashboard' | 'institution' | 'students' | 'parents' | 'teachers' | 'users' | 'academics' | 'announcements' | 'payments' | 'fees' | 'transport' | 'leaves' | 'settings' | 'profile';
 
 interface AdminDrawerProps {
   visible: boolean;
@@ -23,6 +23,7 @@ const PRIMARY: { key: AdminTab; label: string; icon: string; adminOnly?: boolean
   { key: 'users', label: 'Users', icon: 'account-group-outline' },
   { key: 'academics', label: 'Academics', icon: 'school-outline' },
   { key: 'transport', label: 'Transport & Bus', icon: 'bus' },
+  { key: 'leaves', label: 'Leave Approvals', icon: 'account-clock-outline', adminOnly: true },
   { key: 'fees', label: 'Fees & Concessions', icon: 'ticket-percent-outline', adminOnly: true },
   { key: 'payments', label: 'Payment Settings', icon: 'credit-card-outline' },
   { key: 'settings', label: 'Settings', icon: 'cog-outline', adminOnly: true },

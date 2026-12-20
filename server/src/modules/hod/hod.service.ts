@@ -2,13 +2,20 @@ import { db } from '../shared/db/index.js';
 import {
   departmentCourses,
   DepartmentCourseEntity,
+  attendanceEntries,
+  attendanceRecords,
+  classSections,
   examEligibility,
   ExamEligibilityEntity,
+  marks,
+  examSubjects,
   schoolNotices,
   SchoolNoticeRecord,
+  studentClasses,
+  timetableSlots,
   users,
 } from '../shared/db/schema.js';
-import { eq, and, sql, desc, or } from 'drizzle-orm';
+import { eq, and, sql, desc, or, inArray } from 'drizzle-orm';
 
 /**
  * Department values are free text, so match on either side containing the
@@ -240,6 +247,21 @@ export class HODService {
       throw err;
     }
 
+    if (!input.facultyId) {
+      const [cleared] = await database
+        .update(departmentCourses)
+        .set({
+          instructorId: '',
+          instructorName: '',
+          instructorRank: '',
+          version: sql`${departmentCourses.version} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(departmentCourses.id, courseId), eq(departmentCourses.institutionCode, institutionCode)))
+        .returning();
+      return cleared;
+    }
+
     // 2. Verify faculty exists in same institution
     const [teacher] = await database
       .select()
@@ -303,6 +325,112 @@ export class HODService {
       .from(examEligibility)
       .where(and(...conditions))
       .orderBy(desc(examEligibility.overallAttendancePct));
+  }
+
+  /**
+   * Recalculates exam eligibility for a department from marked attendance and
+   * published marks. Students below the threshold are flagged for review, never
+   * detained automatically, and a status already decided by a reviewer is kept.
+   */
+  async syncExamEligibility(institutionCode: string, department: string): Promise<{ students: number }> {
+    const database = getDb();
+    const attended = sql<number>`count(*) filter (where ${attendanceEntries.attendanceStatus} <> 'absent')::int`;
+    const total = sql<number>`count(*)::int`;
+
+    const rows = await database
+      .select({
+        studentId: users.id,
+        studentName: users.fullName,
+        usn: users.rollNoOrUSN,
+        semester: classSections.academicYear,
+        subjectId: timetableSlots.subjectId,
+        attended,
+        total,
+      })
+      .from(attendanceEntries)
+      .innerJoin(attendanceRecords, eq(attendanceRecords.id, attendanceEntries.attendanceRecordId))
+      .innerJoin(timetableSlots, eq(timetableSlots.id, attendanceRecords.timetableSlotId))
+      .innerJoin(users, eq(users.id, attendanceEntries.studentId))
+      .innerJoin(studentClasses, and(eq(studentClasses.studentId, users.id), eq(studentClasses.isActive, true)))
+      .innerJoin(classSections, eq(classSections.id, studentClasses.classSectionId))
+      .where(
+        and(
+          eq(attendanceRecords.institutionCode, institutionCode),
+          // Only the student's current class, so last year's attendance is not counted.
+          eq(timetableSlots.classSectionId, studentClasses.classSectionId),
+          sql`lower(${classSections.department}) = ${department.trim().toLowerCase()}`
+        )
+      )
+      .groupBy(users.id, users.fullName, users.rollNoOrUSN, classSections.academicYear, timetableSlots.subjectId);
+
+    const byStudent = new Map<string, { name: string; usn: string; semester: string; attended: number; total: number; low: number }>();
+    for (const row of rows) {
+      const entry = byStudent.get(row.studentId) ?? {
+        name: row.studentName,
+        usn: row.usn || '',
+        semester: row.semester || '',
+        attended: 0,
+        total: 0,
+        low: 0,
+      };
+      entry.attended += row.attended;
+      entry.total += row.total;
+      if (row.attended / row.total < 0.75) entry.low++;
+      byStudent.set(row.studentId, entry);
+    }
+    if (byStudent.size === 0) return { students: 0 };
+
+    const studentIds = Array.from(byStudent.keys());
+    const scores = await database
+      .select({
+        studentId: marks.studentId,
+        pct: sql<string>`round(100 * sum(${marks.marksObtained}) / nullif(sum(${examSubjects.maxMarks}), 0), 2)`,
+      })
+      .from(marks)
+      .innerJoin(examSubjects, eq(examSubjects.id, marks.examSubjectId))
+      .where(and(eq(marks.institutionCode, institutionCode), inArray(marks.studentId, studentIds)))
+      .groupBy(marks.studentId);
+    const scoreOf = new Map(scores.map((s) => [s.studentId, s.pct]));
+
+    await database.transaction(async (tx) => {
+      // One recalculation per department at a time, so rows are not inserted twice.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`eligibility:${institutionCode}:${department.toLowerCase()}`}))`);
+      const existing = await tx
+        .select()
+        .from(examEligibility)
+        .where(and(eq(examEligibility.institutionCode, institutionCode), inArray(examEligibility.studentId, studentIds)));
+      const existingOf = new Map(existing.map((e) => [`${e.studentId}|${e.semester}`, e]));
+
+      for (const [studentId, s] of byStudent) {
+        const pct = Math.round((s.attended / s.total) * 10000) / 100;
+        const computed = pct >= 75 ? 'eligible' : 'condonation_needed';
+        const figures = {
+          studentName: s.name,
+          usn: s.usn,
+          department,
+          overallAttendancePct: String(pct),
+          coursesBelowThreshold: s.low,
+          internalAssessmentScore: scoreOf.get(studentId) ?? '0',
+          updatedAt: new Date(),
+        };
+        const current = existingOf.get(`${studentId}|${s.semester}`);
+        if (current) {
+          await tx
+            .update(examEligibility)
+            .set({ ...figures, hallTicketStatus: current.approvedBy ? current.hallTicketStatus : computed })
+            .where(eq(examEligibility.id, current.id));
+        } else {
+          await tx.insert(examEligibility).values({
+            ...figures,
+            institutionCode,
+            studentId,
+            semester: s.semester,
+            hallTicketStatus: computed,
+          });
+        }
+      }
+    });
+    return { students: byStudent.size };
   }
 
   async updateHallTicketStatus(

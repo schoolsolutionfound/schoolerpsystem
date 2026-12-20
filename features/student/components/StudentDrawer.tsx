@@ -24,6 +24,7 @@ const PRIMARY = [
   { key: 'fees', label: 'Fee Summary', icon: 'cash', tab: 'fees' },
   { key: 'schedule', label: 'Schedule', icon: 'calendar-outline', tab: 'schedule' },
   { key: 'library', label: 'Library', icon: 'book-open-page-variant-outline', tab: 'library' },
+  { key: 'documents', label: 'Document Requests', icon: 'file-certificate-outline', route: '/(student)/documents' },
   { key: 'feedback-page', label: 'Feedback', icon: 'message-draw', route: '/(student)/feedback' },
 ];
 
@@ -70,7 +71,7 @@ export const StudentDrawer: React.FC<StudentDrawerProps> = ({
               key: 'placement',
               label: 'Placement Cell',
               icon: 'briefcase-outline',
-              onPress: () => navigate('/(student)/placement/index'),
+              onPress: () => navigate('/(student)/placement'),
             }]
           : []),
       ],

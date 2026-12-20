@@ -18,6 +18,7 @@ export type TeacherDrawerTab =
   | 'announcements-manage'
   | 'profile'
   | 'leave'
+  | 'reviews'
   | 'settings';
 
 interface TeacherDrawerProps {
@@ -52,6 +53,7 @@ const PRIMARY: DrawerMenuItem[] = [
 
 const SECONDARY: DrawerMenuItem[] = [
   { key: 'library', label: 'Library', icon: 'book-open-page-variant-outline', tab: 'library' },
+  { key: 'reviews', label: 'Student Feedback', icon: 'star-outline', tab: 'reviews' },
   { key: 'leave', label: 'Leave', icon: 'calendar-clock-outline', tab: 'leave' },
   { key: 'profile', label: 'Profile & Account', icon: 'account-outline', tab: 'profile' },
   { key: 'settings', label: 'Settings', icon: 'cog-outline', tab: 'settings' },

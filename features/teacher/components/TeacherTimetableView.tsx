@@ -12,8 +12,7 @@ import {
 import { MaterialCommunityIcons, Feather } from './common/Icons';
 import { FontFamily } from '../../../constants/fonts';
 import { fetchTeacherTimetableApi } from '../../../api/academics';
-import { useUserStore } from '../../../store/useUserStore';
-import { useClassTransferStore, isRequestForTeacher } from '../services/classTransferStore';
+import { useClassTransfers, isRequestForTeacher } from '../services/classTransferStore';
 import { ClassTransferModal } from './ClassTransferModal';
 import { TeacherTimetableSkeleton } from './skeletons';
 
@@ -138,18 +137,13 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
   const [transferModalVisible, setTransferModalVisible] = useState(false);
   const [selectedTransferSlot, setSelectedTransferSlot] = useState<any>(null);
 
-  const fullName = useUserStore((s) => s.fullName);
-  const email = useUserStore((s) => s.email);
-  const employeeId = useUserStore((s) => s.employeeId);
-  const currentTeacherId = employeeId || email;
-  const currentTeacherName = (fullName || email || '').trim();
-  const { requests, getTransferForPeriod } = useClassTransferStore();
+  const { requests, getTransferForPeriod } = useClassTransfers();
 
   const pendingIncomingCount = useMemo(() => {
     return requests.filter(
-      (r) => isRequestForTeacher(r, currentTeacherId, currentTeacherName) && r.status === 'pending'
+      (r) => isRequestForTeacher(r) && r.status === 'pending'
     ).length;
-  }, [requests, currentTeacherId, currentTeacherName]);
+  }, [requests]);
 
   // Compute 7 days centered on stripAnchorDate
   const stripDays = useMemo(() => {
@@ -265,7 +259,7 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
         (r) =>
           r.status === 'accepted' &&
           r.date === selectedDate &&
-          isRequestForTeacher(r, currentTeacherId, currentTeacherName)
+          isRequestForTeacher(r)
       )
       .map((r) => ({
         id: r.periodId || `transfer-${r.id}`,
@@ -281,7 +275,7 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
       }));
 
     return [...basePeriods, ...acceptedIncoming];
-  }, [basePeriods, requests, selectedDate, currentTeacherId, currentTeacherName]);
+  }, [basePeriods, requests, selectedDate]);
 
   return (
     <ScrollView
@@ -471,7 +465,7 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
 
             const periodId = p.id || `period-${i + 1}`;
             const periodLabel = p.period?.label || `${num} Period`;
-            const transfer = getTransferForPeriod(periodId, selectedDate, periodLabel);
+            const transfer = getTransferForPeriod(periodId, selectedDate);
 
             // In schedule remove room number, and show accepted teacher at timetable!
             let metaLine = cls;
@@ -586,7 +580,6 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
           setSelectedTransferSlot(null);
         }}
         targetSlot={selectedTransferSlot}
-        currentTeacherName={currentTeacherName}
       />
     </ScrollView>
   );
