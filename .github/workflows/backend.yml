@@ -6,9 +6,9 @@ on:
     paths:
       - "server/**"
       - ".github/workflows/backend.yml"
+  # No path filter: "Build & test" is a required check, so a pull request that
+  # skips it can never be merged.
   pull_request:
-    paths:
-      - "server/**"
 
 concurrency:
   group: backend-${{ github.ref_name }}
