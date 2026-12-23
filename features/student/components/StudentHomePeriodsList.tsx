@@ -79,7 +79,7 @@ export const StudentHomePeriodsList: React.FC<StudentHomePeriodsListProps> = ({
             <MaterialCommunityIcons name="calendar-blank-outline" size={30} color="#211e1cff" />
           </View>
           <Text style={styles.emptyTitle}>No classes scheduled for today</Text>
-          <Text style={styles.emptySub}>Tap here to view your complete weekly timetable &amp; schedule.</Text>
+          <Text style={styles.emptySub}>Tap here to view the complete weekly timetable &amp; schedule.</Text>
         </TouchableOpacity>
       ) : (
         <View style={styles.periodsList}>

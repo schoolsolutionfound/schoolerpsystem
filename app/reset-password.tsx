@@ -590,6 +590,7 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: FontSize.sub, fontFamily: FontFamily.regular, color: '#6B7280', textAlign: 'center', lineHeight: 19 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', alignItems: 'center', padding: 24 },
   modalCard: {
+    maxWidth: 420, alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 28,

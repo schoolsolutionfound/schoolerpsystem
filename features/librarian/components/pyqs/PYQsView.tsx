@@ -181,7 +181,7 @@ export function PYQsView({ questionPapers, onUploadPYQ, onPreviewPYQ, onDeletePY
                   </View>
                 </View>
 
-                <Text style={{ fontSize: 11, color: '#9CA3AF', fontStyle: 'italic' }}>
+                <Text style={{ fontSize: 11, color: '#9CA3AF', fontStyle: 'italic', flexShrink: 1, maxWidth: '45%', textAlign: 'right' }}>
                   Uploaded by {paper.uploadedBy}
                 </Text>
               </View>
@@ -1125,6 +1125,7 @@ const pyqStyles = StyleSheet.create({
     marginTop: 2,
   },
   subjectBadge: {
+    maxWidth: '100%',
     backgroundColor: '#EFF6FF',
     paddingHorizontal: 10,
     paddingVertical: 4,

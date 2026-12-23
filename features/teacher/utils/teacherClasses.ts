@@ -6,7 +6,32 @@ import {
 } from '../../../api/academics';
 import { apiClient } from '../../../api/client';
 import { toLocalYMD } from '../../../utils/localDate';
-import { splitClassSectionName } from '../components/AttendanceMarkingView';
+
+/**
+ * Class and section from a timetable period's class name. Prefers the section
+ * the server sends: names like "Class 6 A" have no hyphen, so splitting on
+ * '-' alone left the section blank ("Class 6 A · Section ").
+ */
+export function splitClassSectionName(rawName: string, section?: string | null): { className: string; sectionName: string } {
+  const sec = String(section || '').trim();
+  if (sec) {
+    const escaped = sec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const cls = rawName.replace(new RegExp(`[\\s-]*${escaped}$`, 'i'), '').trim();
+    return { className: cls || rawName, sectionName: sec };
+  }
+  const parts = rawName.split('-');
+  return { className: parts[0]?.trim() || rawName, sectionName: parts[1]?.trim() || '' };
+}
+
+/** One class the signed-in teacher is assigned to, with everything they teach there. */
+export interface MyClass {
+  id: string;
+  className: string;
+  sectionName: string;
+  subjects: string[];
+  isClassTeacher: boolean;
+  studentCount: number;
+}
 
 export interface TeacherClassSubject {
   id: string;
@@ -39,6 +64,37 @@ export async function loadOwnClasses(): Promise<{ id: string; name: string }[]> 
     .filter((s: any) => taught.has(s.id) || (me && s.classTeacherId === me))
     .map((s: any) => ({ id: s.id, name: s.name }))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/** Classes the admin assigned to the signed-in teacher, by subject or as class teacher. */
+export async function loadMyClasses(): Promise<MyClass[]> {
+  const [me, sections, subjects] = await Promise.all([fetchMyId(), fetchClassSectionsApi(), fetchSubjectsApi()]);
+  if (!me) return [];
+  const rows: any = await fetchSubjectTeachersApi({ teacherId: me });
+  const assignments: any[] = Array.isArray(rows) ? rows : [];
+  const subjectName = new Map<string, string>(
+    (Array.isArray(subjects) ? subjects : []).map((s: any) => [String(s.id), String(s.name || '')])
+  );
+  return (Array.isArray(sections) ? sections : [])
+    .map((section: any) => {
+      const { className, sectionName } = splitClassSectionName(section.name || '', section.section);
+      return {
+        id: String(section.id),
+        className: className.toLowerCase().startsWith('class') ? className : `Class ${className}`,
+        sectionName,
+        subjects: assignments
+          .filter((a) => a.classSectionId === section.id)
+          .map((a) => subjectName.get(String(a.subjectId)) || '')
+          .filter(Boolean)
+          .sort(),
+        isClassTeacher: section.classTeacherId === me,
+        studentCount: Number(section.studentCount) || 0,
+      };
+    })
+    .filter((c) => c.subjects.length > 0 || c.isClassTeacher)
+    .sort((a, b) =>
+      `${a.className} ${a.sectionName}`.localeCompare(`${b.className} ${b.sectionName}`, undefined, { numeric: true })
+    );
 }
 
 /** Periods for the next seven days. The endpoint returns one day at a time. */

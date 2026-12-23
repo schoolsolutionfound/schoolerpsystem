@@ -163,7 +163,7 @@ export default function DriverHomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFEFE' },
-  safe: { flex: 1 },
+  safe: { width: '100%', maxWidth: 1200, alignSelf: 'center', flex: 1 },
   content: { flex: 1 },
   scroll: { paddingHorizontal: 20, paddingVertical: 14, gap: 16 },
 

@@ -397,9 +397,9 @@ export default function PrincipalHomeScreen() {
               )}
 
               {activeTab === 'attendance' && (
-                <AdminAttendanceView
-                  classSections={homerooms}
-                />
+                <View style={styles.paddedTab}>
+                  <AdminAttendanceView classSections={homerooms} />
+                </View>
               )}
 
               {/* Institution Timetable Builder (Imported from Admin panel) */}
@@ -573,6 +573,7 @@ const styles = StyleSheet.create({
     maxWidth: 1200,
     alignSelf: 'center',
   },
+  paddedTab: { flex: 1, paddingHorizontal: 16, paddingTop: 8 },
   content: {
     flex: 1,
     backgroundColor: '#FFFDF7',

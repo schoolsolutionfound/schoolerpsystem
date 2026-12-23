@@ -815,6 +815,7 @@ const dashStyles = StyleSheet.create({
 
   // Simplified row card styles (USN, Student, Book, Due)
   simpleRowCard: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -835,7 +836,9 @@ const dashStyles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     minWidth: 120,
-    maxWidth: '35%',
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 120,
   },
   usnPill: {
     backgroundColor: '#F3F4F6',
@@ -857,7 +860,10 @@ const dashStyles = StyleSheet.create({
     flex: 1,
   },
   simpleRowCenter: {
-    flex: 1,
+    flexGrow: 2,
+    flexShrink: 1,
+    flexBasis: 110,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -1081,7 +1087,7 @@ const dashStyles = StyleSheet.create({
 
   // Middle Section Row
   middleSectionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 20 },
-  cardBoxFlex: { flex: 1, minWidth: 320, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 18, borderWidth: 1, borderColor: '#E8E5DC', elevation: 1 },
+  cardBoxFlex: { flexGrow: 1, flexShrink: 1, flexBasis: 320, minWidth: 0, maxWidth: '100%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 18, borderWidth: 1, borderColor: '#E8E5DC', elevation: 1 },
   cardBoxHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   cardBoxTitle: { fontSize: 16, fontFamily: FontFamily.bold, color: '#111827' },
   dropdownChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F9FAFB', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 5, borderWidth: 1, borderColor: '#E8E5DC' },

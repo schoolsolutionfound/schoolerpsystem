@@ -67,10 +67,39 @@ interface FeeRecord {
   paymentMethod?: string;
 }
 
-export const StudentHomeFeeSummary: React.FC = () => {
+interface StudentHomeFeeSummaryProps {
+  /** Where the dues come from; a parent loads their child's. */
+  fetchFees?: () => Promise<any>;
+  /** Whose fees these are. Defaults to the signed-in student. */
+  studentName?: string;
+  studentUsn?: string;
+  /** Set when someone else pays, so receipts name them too. */
+  payerName?: string;
+  generateReceipt?: (receipt: {
+    id: string;
+    receiptNo: string;
+    date: string;
+    particulars: string;
+    amount: number;
+    method: string;
+    studentName: string;
+    rollNo: string;
+    payerName?: string;
+  }) => Promise<void>;
+}
+
+export const StudentHomeFeeSummary: React.FC<StudentHomeFeeSummaryProps> = ({
+  fetchFees = fetchMyFeesApi,
+  studentName: studentNameProp,
+  studentUsn,
+  payerName,
+  generateReceipt = generateStudentFeeReceiptPdf,
+}) => {
   const institutionName = useUserStore((s) => s.institutionName);
-  const fullName = useUserStore((s) => s.fullName) || '';
-  const rollNoOrUSN = useUserStore((s) => s.rollNoOrUSN) || '';
+  const ownName = useUserStore((s) => s.fullName) || '';
+  const ownUsn = useUserStore((s) => s.rollNoOrUSN) || '';
+  const studentName = studentNameProp ?? ownName;
+  const rollNoOrUSN = studentUsn ?? ownUsn;
 
   // State
   const [activeTab, setActiveTab] = useState<TabType>('payment');
@@ -90,11 +119,11 @@ export const StudentHomeFeeSummary: React.FC = () => {
   const [checkoutAmount, setCheckoutAmount] = useState<number | undefined>(undefined);
 
   const loadFees = useCallback(async () => {
-    const [fees, history] = await Promise.allSettled([fetchMyFeesApi(), fetchMyFeePaymentsApi()]);
+    const [fees, history] = await Promise.allSettled([fetchFees(), fetchMyFeePaymentsApi()]);
     setFeeRecords(fees.status === 'fulfilled' && Array.isArray(fees.value) ? fees.value : []);
     setPayments(history.status === 'fulfilled' && Array.isArray(history.value) ? history.value : null);
     setLoading(false);
-  }, []);
+  }, [fetchFees]);
 
   useEffect(() => {
     loadFees();
@@ -140,15 +169,16 @@ export const StudentHomeFeeSummary: React.FC = () => {
   const handleDownloadReceipt = async (item: PaymentHistoryItem) => {
     try {
       setDownloadingId(item.id);
-      await generateStudentFeeReceiptPdf({
+      await generateReceipt({
         id: item.id,
         receiptNo: item.receiptNo,
         date: item.date,
         particulars: item.particulars,
         amount: item.amount,
         method: item.method,
-        studentName: fullName,
+        studentName,
         rollNo: rollNoOrUSN,
+        payerName,
       });
     } catch (err: any) {
       Alert.alert('Download Error', err?.message || 'Failed to download receipt');
@@ -577,7 +607,7 @@ export const StudentHomeFeeSummary: React.FC = () => {
         lines={checkoutLines}
         partialAmount={checkoutAmount}
         merchantName={institutionName || 'School'}
-        studentLabel={fullName}
+        studentLabel={studentName}
         onClose={() => setShowCheckout(false)}
         onPaid={() => {
           setShowCheckout(false);
@@ -626,8 +656,14 @@ export const StudentHomeFeeSummary: React.FC = () => {
                 </View>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>Student Name</Text>
-                  <Text style={styles.receiptValue}>{fullName}</Text>
+                  <Text style={styles.receiptValue}>{studentName}</Text>
                 </View>
+                {payerName ? (
+                  <View style={styles.receiptRow}>
+                    <Text style={styles.receiptLabel}>Payer</Text>
+                    <Text style={styles.receiptValue}>{payerName}</Text>
+                  </View>
+                ) : null}
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>Roll No / USN</Text>
                   <Text style={styles.receiptValue}>{rollNoOrUSN}</Text>

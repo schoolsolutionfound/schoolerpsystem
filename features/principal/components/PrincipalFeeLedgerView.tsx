@@ -1539,6 +1539,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   summaryModalCard: {
+    width: '100%', maxWidth: 560, alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -2288,6 +2289,7 @@ const styles = StyleSheet.create({
 
   // Detail Modal
   detailModalCard: {
+    width: '100%', maxWidth: 560, alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,

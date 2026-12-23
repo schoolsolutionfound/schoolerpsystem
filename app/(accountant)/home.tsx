@@ -176,7 +176,7 @@ export default function AccountantHomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F9FAFB' },
-  safe: { flex: 1 },
+  safe: { width: '100%', maxWidth: 1200, alignSelf: 'center', flex: 1 },
   contentScroll: { flex: 1 },
   content: { paddingBottom: 16 },
 

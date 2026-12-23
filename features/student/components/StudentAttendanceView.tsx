@@ -100,7 +100,16 @@ const AttendanceDonutRing: React.FC<{ percentage: number; size?: number; strokeW
 
 /* ─── Main View ──────────────────────────────────────────────────────────── */
 
-export const StudentAttendanceView: React.FC = () => {
+interface StudentAttendanceViewProps {
+  /** Where the attendance comes from; a parent loads their child's. */
+  fetchAttendance?: () => Promise<any>;
+  subtitle?: string;
+}
+
+export const StudentAttendanceView: React.FC<StudentAttendanceViewProps> = ({
+  fetchAttendance = fetchStudentAttendanceHistoryApi,
+  subtitle,
+}) => {
   const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -114,7 +123,7 @@ export const StudentAttendanceView: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetchStudentAttendanceHistoryApi();
+      const res = await fetchAttendance();
       setData(res);
       setErrorMessage('');
     } catch (err: any) {
@@ -125,7 +134,7 @@ export const StudentAttendanceView: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [fetchAttendance]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -167,7 +176,7 @@ export const StudentAttendanceView: React.FC = () => {
       {/* Header Section */}
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle}>Attendance</Text>
-
+        {subtitle ? <Text style={styles.pageSubtitle}>{subtitle}</Text> : null}
       </View>
 
       {errorMessage ? (
@@ -259,7 +268,7 @@ const SubjectWiseListView: React.FC<{ data: any; onSelectSubject: (subjectId: st
       <View style={styles.emptyCard}>
         <MaterialCommunityIcons name="chart-donut" size={40} color="#9CA3AF" />
         <Text style={styles.emptyTitle}>No attendance records</Text>
-        <Text style={styles.emptySub}>Attendance appears once your teachers mark classes.</Text>
+        <Text style={styles.emptySub}>Attendance appears once teachers mark classes.</Text>
       </View>
     );
   }
@@ -1069,6 +1078,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   calCell: {
+    maxHeight: 64,
     width: '14.28%',
     aspectRatio: 1,
     alignItems: 'center',

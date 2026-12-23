@@ -8,6 +8,8 @@ interface StudentHomeAttendanceCardProps {
   loading?: boolean;
   overall?: { present: number; total: number; percentage: number } | null;
   currentSlot?: any;
+  /** Card title; a parent sees whose attendance it is. */
+  attendanceTitle?: string;
   onAttendancePress?: () => void;
   onPeriodPress?: () => void;
 }
@@ -16,6 +18,7 @@ export const StudentHomeAttendanceCard: React.FC<StudentHomeAttendanceCardProps>
   loading,
   overall,
   currentSlot,
+  attendanceTitle = 'Attendance',
   onAttendancePress,
   onPeriodPress,
 }) => {
@@ -41,7 +44,7 @@ export const StudentHomeAttendanceCard: React.FC<StudentHomeAttendanceCardProps>
         />
 
         <View style={styles.cardContent}>
-          <Text style={styles.attendanceLabel}>Attendance</Text>
+          <Text style={styles.attendanceLabel} numberOfLines={1}>{attendanceTitle}</Text>
 
           <View style={styles.attendanceBodyRow}>
             <View style={styles.attendanceTextCol}>
@@ -171,7 +174,7 @@ const styles = StyleSheet.create({
   },
   cardContent: {
     flex: 1,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 12,
     justifyContent: 'space-between',
     zIndex: 1,

@@ -18,6 +18,8 @@ import { FontFamily } from '../../../constants/fonts';
 
 export interface StudentMarksViewProps {
   onBack?: () => void;
+  /** Where the marks come from; a parent loads their child's. */
+  fetchMarks?: () => Promise<any>;
 }
 
 export interface ExamSubjectMark {
@@ -47,7 +49,7 @@ export interface ExamItem {
   activities: ActivityMark[];
 }
 
-export const StudentMarksView: React.FC<StudentMarksViewProps> = ({ onBack }) => {
+export const StudentMarksView: React.FC<StudentMarksViewProps> = ({ onBack, fetchMarks = fetchStudentMarksApi }) => {
   const router = useRouter();
 
   // State
@@ -66,7 +68,7 @@ export const StudentMarksView: React.FC<StudentMarksViewProps> = ({ onBack }) =>
   const loadMarks = useCallback(async () => {
     try {
       const [marksRes, subjectsRes] = await Promise.all([
-        fetchStudentMarksApi(),
+        fetchMarks(),
         fetchSubjectsApi().catch(() => []),
       ]);
       const subjectsList: any[] = Array.isArray(subjectsRes)
@@ -855,6 +857,7 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   modalContent: {
+    maxWidth: 480, alignSelf: 'center',
     width: '100%',
     backgroundColor: '#FFFFFF',
     borderRadius: 5,

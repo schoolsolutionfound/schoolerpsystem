@@ -306,6 +306,7 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F9FAFB' },
   header: {
+    flexWrap: 'wrap', gap: 10,
     paddingHorizontal: 20,
     paddingVertical: 14,
     backgroundColor: '#FFFFFF',
@@ -425,6 +426,7 @@ const styles = StyleSheet.create({
   saveText: { color: '#171717', fontFamily: FontFamily.bold, fontSize: 14 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 30 },
   modalContent: {
+    width: '100%', maxWidth: 480, alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 5,
     borderWidth: 1,

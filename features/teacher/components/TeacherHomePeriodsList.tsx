@@ -329,11 +329,11 @@ const styles = StyleSheet.create({
   periodRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 13,
   },
   periodCol: {
-    width: 48,
+    width: 40,
     justifyContent: 'center',
   },
   periodNum: {
@@ -351,10 +351,10 @@ const styles = StyleSheet.create({
     width: 1,
     height: 30,
     backgroundColor: '#E5E7EB',
-    marginHorizontal: 10,
+    marginHorizontal: 6,
   },
   timeCol: {
-    width: 84,
+    width: 46,
     justifyContent: 'center',
   },
   timeStart: {
@@ -369,10 +369,11 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   subjectCol: {
+    minWidth: 0,
     flex: 1,
     justifyContent: 'center',
     paddingLeft: 6,
-    paddingRight: 10,
+    paddingRight: 8,
   },
   subjectName: {
     fontSize: 14.5,
@@ -388,7 +389,7 @@ const styles = StyleSheet.create({
   markBtn: {
     backgroundColor: '#F4C430',
     borderRadius: 5,
-    width: 76,
+    width: 66,
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',
@@ -401,7 +402,7 @@ const styles = StyleSheet.create({
   markBtnCovering: {
     backgroundColor: '#FAB82C',
     borderRadius: 5,
-    width: 76,
+    width: 66,
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',
@@ -418,7 +419,7 @@ const styles = StyleSheet.create({
     gap: 4,
     backgroundColor: '#059669',
     borderRadius: 5,
-    width: 76,
+    width: 66,
     height: 32,
     shadowColor: '#059669',
     shadowOffset: { width: 0, height: 1 },
@@ -436,7 +437,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#A7F3D0',
     borderRadius: 5,
-    width: 76,
+    width: 66,
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',

@@ -25,7 +25,18 @@ interface HomeworkItem {
 
 type Filter = 'all' | 'upcoming' | 'past';
 
-export const StudentHomeworkView: React.FC = () => {
+interface StudentHomeworkViewProps {
+  /** Where the homework and timetable come from; a parent loads their child's. */
+  fetchHomework?: () => Promise<any>;
+  fetchTimetable?: (date?: string) => Promise<any>;
+  emptyText?: string;
+}
+
+export const StudentHomeworkView: React.FC<StudentHomeworkViewProps> = ({
+  fetchHomework = fetchStudentHomeworkApi,
+  fetchTimetable = fetchMyTimetableApi,
+  emptyText = 'Homework from your teachers will appear here.',
+}) => {
   const [homework, setHomework] = useState<HomeworkItem[]>([]);
   const [subjectNames, setSubjectNames] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<Filter>('all');
@@ -37,8 +48,8 @@ export const StudentHomeworkView: React.FC = () => {
   const fetchData = useCallback(async () => {
     // Homework only carries a subject id; the timetable supplies the names.
     const [homeworkRes, timetableRes] = await Promise.allSettled([
-      fetchStudentHomeworkApi(),
-      fetchMyTimetableApi(toLocalYMD()),
+      fetchHomework(),
+      fetchTimetable(toLocalYMD()),
     ]);
     if (homeworkRes.status === 'fulfilled') {
       setHomework(homeworkRes.value || []);
@@ -53,7 +64,7 @@ export const StudentHomeworkView: React.FC = () => {
       }
       setSubjectNames(names);
     }
-  }, []);
+  }, [fetchHomework, fetchTimetable]);
 
   useEffect(() => {
     fetchData().finally(() => setLoading(false));
@@ -171,7 +182,7 @@ export const StudentHomeworkView: React.FC = () => {
             <Text style={styles.emptyTitle}>
               {filter === 'past' ? 'Nothing overdue' : filter === 'upcoming' ? 'Nothing due' : 'No homework yet'}
             </Text>
-            <Text style={styles.emptySub}>Homework from your teachers will appear here.</Text>
+            <Text style={styles.emptySub}>{emptyText}</Text>
           </View>
         ) : (
           visible.map(renderCard)

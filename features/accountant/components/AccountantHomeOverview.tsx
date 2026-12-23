@@ -267,7 +267,8 @@ const styles = StyleSheet.create({
   // ── Quick Actions ─────────────────────────────────────────────────────────
   quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   quickCard: {
-    width: '48.3%',
+    flexGrow: 1,
+    flexBasis: '45%',
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,

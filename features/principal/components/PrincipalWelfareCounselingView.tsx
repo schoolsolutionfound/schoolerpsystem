@@ -57,7 +57,7 @@ export const PrincipalWelfareCounselingView: React.FC<PrincipalWelfareCounseling
       {/* Top Header & Search */}
       <View style={styles.headerBlock}>
         <View style={styles.topActionRow}>
-          <View>
+          <View style={styles.topActionText}>
             <Text style={styles.sectionTitle}>Student Guidance & Pastoral Care</Text>
             <Text style={styles.sectionSub}>Wellbeing interventions & chronic absenteeism monitoring</Text>
           </View>
@@ -244,7 +244,9 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E8E5DC',
     gap: 12,
   },
+  topActionText: { flex: 1, minWidth: 0 },
   topActionRow: {
+    gap: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',

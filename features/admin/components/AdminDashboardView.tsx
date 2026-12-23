@@ -157,10 +157,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   statCard: {
-    width: '31%',
+    flexGrow: 1,
+    flexBasis: '29%',
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
-    padding: 16,
+    padding: 12,
     borderWidth: 1,
     borderColor: '#E8E5DC',
     overflow: 'hidden',
