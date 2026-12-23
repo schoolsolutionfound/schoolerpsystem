@@ -41,6 +41,7 @@ import type {
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { PrincipalDrawer } from '../../features/principal/components/PrincipalDrawer';
 import { PrincipalDashboardView } from '../../features/principal/components/PrincipalDashboardView';
 import { PrincipalFeeLedgerView } from '../../features/principal/components/PrincipalFeeLedgerView';
@@ -103,6 +104,7 @@ export default function PrincipalHomeScreen() {
   // Screen UI state
   const [activeTab, setActiveTab] = useState<PrincipalTab>('dashboard');
   useDebugTab('principal', activeTab);
+  useTabInUrl(activeTab, setActiveTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [tabLoading, setTabLoading] = useState(false);

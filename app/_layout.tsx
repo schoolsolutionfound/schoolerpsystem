@@ -31,6 +31,7 @@ import { FontFamily } from '../constants/fonts';
 import { fetchInstitutionConfigApi } from '../api/admin';
 import { debugLog } from '../utils/debugLogger';
 import { getApiBaseUrl } from '../api/client';
+import { AppDialogHost } from '../features/shared/components/AppDialogHost';
 import { installWebAlertPolyfill } from '../utils/webAlertPolyfill';
 
 installWebAlertPolyfill();
@@ -502,6 +503,7 @@ const AppLayout = function Layout() {
           <Stack.Screen name="(admission)" />
           <Stack.Screen name="(counselor)" />
         </Stack>
+        {Platform.OS === 'web' && <AppDialogHost />}
       </View>
     </QueryClientProvider>
   );

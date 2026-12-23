@@ -60,6 +60,23 @@ export function getHomeRouteForRole(role?: string): string {
   return ROLE_ROUTES[norm] || '/auth';
 }
 
+// Pages that several roles have at the same web address. Group names are not
+// part of a URL, so opening or refreshing one can land in another role's group.
+const SHARED_PAGE_GROUPS: Record<string, string[]> = {
+  '/profile': [
+    '/(accountant)', '/(admin)', '/(developer)', '/(driver)', '/(hod)', '/(librarian)',
+    '/(parent)', '/(principal)', '/(student)', '/(teacher)',
+  ],
+  '/fees': ['/(parent)', '/(student)'],
+  '/marks': ['/(parent)', '/(student)'],
+};
+
+/** The signed-in role's own version of a page that several roles share, if it has one. */
+export function getOwnPageRoute(pathname: string, role?: string): string | undefined {
+  const group = ROLE_GROUP[(role || '').toLowerCase().trim()];
+  return group && SHARED_PAGE_GROUPS[pathname]?.includes(group) ? `${group}${pathname}` : undefined;
+}
+
 function extractGroup(pathname: string): string {
   const match = pathname.match(/^\/(\([^)]+\))/);
   return match ? `/${match[1]}` : '';

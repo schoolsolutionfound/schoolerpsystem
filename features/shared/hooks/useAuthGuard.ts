@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import { useEffect } from 'react';
 import { useRouter } from 'expo-router';
 import { useUserStore } from '../../../store/useUserStore';
-import { getHomeRouteForRole, isRouteAllowedForRole } from '../utils/routeGuards';
+import { getHomeRouteForRole, getOwnPageRoute, isRouteAllowedForRole } from '../utils/routeGuards';
 
 interface AuthGuardProps {
   userSession: any;
@@ -126,7 +126,7 @@ export function useAuthGuard({
       // Check role group permissions for role-specific routes
       if (!isRouteAllowedForRole(pathname, userRole, undefined, activeGroup)) {
         if (__DEV__) console.log('[BOOT] auth guard redirect disallowed route ->', getHomeRouteForRole(userRole));
-        router.replace(getHomeRouteForRole(userRole) as any);
+        router.replace((getOwnPageRoute(pathname, userRole) ?? getHomeRouteForRole(userRole)) as any);
       }
     } else {
       // Signed out: never stay on an authenticated screen. Do NOT consult

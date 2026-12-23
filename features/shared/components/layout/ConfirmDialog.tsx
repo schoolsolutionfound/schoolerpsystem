@@ -1,6 +1,7 @@
 import React from 'react';
 import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { BorderRadius } from '../../../../constants/theme';
 import { FontFamily, FontSize } from '../../../../constants/fonts';
 
 interface ConfirmDialogProps {
@@ -24,7 +25,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onConfirm,
   onCancel,
 }) => {
-  const accent = danger ? '#DC2626' : '#F4C430';
+  const accent = danger ? '#DC2626' : '#FDC836';
   const accentSoft = danger ? '#FEE2E2' : '#FDF3CF';
 
   return (
@@ -56,7 +57,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               style={({ pressed }) => [styles.btn, { backgroundColor: accent }, pressed && styles.pressed]}
               onPress={onConfirm}
             >
-              <Text style={styles.confirmText}>{confirmLabel}</Text>
+              <Text style={[styles.confirmText, !danger && styles.confirmTextOnYellow]}>{confirmLabel}</Text>
             </Pressable>
           </View>
         </Pressable>
@@ -77,7 +78,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 340,
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: BorderRadius.modal,
     paddingVertical: 22,
     paddingHorizontal: 20,
     alignItems: 'center',
@@ -117,7 +118,7 @@ const styles = StyleSheet.create({
   },
   btn: {
     minHeight: 48,
-    borderRadius: 12,
+    borderRadius: BorderRadius.button,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
@@ -136,6 +137,9 @@ const styles = StyleSheet.create({
     fontSize: FontSize.body,
     fontFamily: FontFamily.bold,
     color: '#FFFFFF',
+  },
+  confirmTextOnYellow: {
+    color: '#111827',
   },
   pressed: {
     opacity: 0.85,

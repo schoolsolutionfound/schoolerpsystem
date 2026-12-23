@@ -6,6 +6,7 @@ import { useUserStore } from '../../store/useUserStore';
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { PlacementDrawer } from '../../features/placement/components/PlacementDrawer';
 import { PlacementDrivesView } from '../../features/placement/components/PlacementDrivesView';
 import { PlacementStudentsView } from '../../features/placement/components/PlacementStudentsView';
@@ -22,6 +23,7 @@ export default function PlacementHomeScreen() {
   const params = useLocalSearchParams<{ tab?: string }>();
   const [activeTab, setActiveTab] = useState<Tab>((params.tab as Tab) || 'drives');
   useDebugTab('placement', activeTab);
+  useTabInUrl(activeTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const fullName = useUserStore((state) => state.fullName) || 'Placement Officer';

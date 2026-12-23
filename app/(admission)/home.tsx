@@ -7,6 +7,7 @@ import { useUserStore } from '../../store/useUserStore';
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { AdmissionDrawer } from '../../features/admission/components/AdmissionDrawer';
 import { AdmissionLiveTrackingView } from '../../features/admission/components/AdmissionLiveTrackingView';
 import { AdmissionSeatTrackingView } from '../../features/admission/components/AdmissionSeatTrackingView';
@@ -25,6 +26,7 @@ export default function AdmissionHomeScreen() {
   const params = useLocalSearchParams<{ tab?: string }>();
   const [activeTab, setActiveTab] = useState<Tab>((params.tab as Tab) || 'students');
   useDebugTab('admission', activeTab);
+  useTabInUrl(activeTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [trackingMode, setTrackingMode] = useState<'map' | 'seats'>('map');
 

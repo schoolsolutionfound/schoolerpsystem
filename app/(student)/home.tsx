@@ -7,6 +7,7 @@ import { fetchMyTimetableApi, fetchStudentAttendanceHistoryApi } from '../../api
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { StudentHomeAttendanceCard } from '../../features/student/components/StudentHomeAttendanceCard';
 import { StudentHomeAnnouncements } from '../../features/student/components/StudentHomeAnnouncements';
 import { StudentHomePeriodsList } from '../../features/student/components/StudentHomePeriodsList';
@@ -69,6 +70,7 @@ export default function HomeScreen() {
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const [activeTab, setActiveTab] = useState<Tab>((tab as Tab) || 'home');
   useDebugTab('student', activeTab);
+  useTabInUrl(activeTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [attendanceLoading, setAttendanceLoading] = useState(true);

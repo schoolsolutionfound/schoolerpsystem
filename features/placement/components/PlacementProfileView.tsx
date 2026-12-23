@@ -67,17 +67,9 @@ export function PlacementProfileView() {
       await updateMyProfileApi({ profilePicUrl: url });
       setUserProfile({ profilePic: url });
 
-      if (Platform.OS === 'web') {
-        window.alert('Profile photo updated successfully!');
-      } else {
-        Alert.alert('Success', 'Profile photo updated successfully!');
-      }
+      Alert.alert('Success', 'Profile photo updated successfully!');
     } catch (err: any) {
-      if (Platform.OS === 'web') {
-        window.alert(err.message || 'Failed to upload photo');
-      } else {
-        Alert.alert('Error', err.message || 'Failed to upload photo');
-      }
+      Alert.alert('Error', err.message || 'Failed to upload photo');
     } finally {
       setUploadingPhoto(false);
     }
@@ -91,11 +83,7 @@ export function PlacementProfileView() {
 
   const handleSaveProfile = async () => {
     if (!editName.trim()) {
-      if (Platform.OS === 'web') {
-        window.alert('Full name is required.');
-      } else {
-        Alert.alert('Required', 'Full name is required.');
-      }
+      Alert.alert('Required', 'Full name is required.');
       return;
     }
 
@@ -113,17 +101,9 @@ export function PlacementProfileView() {
 
       setEditModalVisible(false);
 
-      if (Platform.OS === 'web') {
-        window.alert('Profile details updated successfully!');
-      } else {
-        Alert.alert('Success', 'Profile details updated successfully!');
-      }
+      Alert.alert('Success', 'Profile details updated successfully!');
     } catch (err: any) {
-      if (Platform.OS === 'web') {
-        window.alert(err.message || 'Failed to save profile changes');
-      } else {
-        Alert.alert('Error', err.message || 'Failed to save profile changes');
-      }
+      Alert.alert('Error', err.message || 'Failed to save profile changes');
     } finally {
       setSavingProfile(false);
     }

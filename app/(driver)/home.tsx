@@ -8,6 +8,7 @@ import { performLogout } from '../../utils/logout';
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { DriverDrawer } from '../../features/driver/components/DriverDrawer';
 import { DriverTripsView } from '../../features/driver/components/DriverTripsView';
 import { FontFamily } from '../../constants/fonts';
@@ -51,6 +52,7 @@ export default function DriverHomeScreen() {
 
   const [activeTab, setActiveTab] = useState<Tab>('trips');
   useDebugTab('driver', activeTab);
+  useTabInUrl(activeTab, setActiveTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
