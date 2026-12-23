@@ -106,7 +106,7 @@ export default function HomeScreen() {
     } else {
       setSlotsLoading(false);
     }
-  }, []);
+  }, [isProfileSynced]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -119,38 +119,11 @@ export default function HomeScreen() {
     }
   }, [fetchAll]);
 
+  // Load on open and again each time the student returns to Home, so the cards
+  // pick up newly marked attendance and timetable changes.
   useEffect(() => {
-    if (!isProfileSynced) return;
-    let mounted = true;
-
-    fetchStudentAttendanceHistoryApi()
-      .then((res) => {
-        if (mounted) setOverall(res?.overall || null);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (mounted) setAttendanceLoading(false);
-      });
-
-    const today = toLocalYMD();
-    const utcDay = new Date(`${today}T00:00:00Z`).getUTCDay();
-
-    fetchMyTimetableApi(today)
-      .then((res) => {
-        if (mounted) {
-          const all = res?.slots || [];
-          setTodaySlots(all.filter((s: any) => s.dayOfWeek === utcDay));
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (mounted) setSlotsLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [isProfileSynced]);
+    if (activeTab === 'home') void fetchAll();
+  }, [activeTab, fetchAll]);
 
   const currentSlot = findCurrentSlot(todaySlots);
 
@@ -178,6 +151,8 @@ export default function HomeScreen() {
                 loading={attendanceLoading || slotsLoading}
                 overall={overall}
                 currentSlot={currentSlot}
+                onAttendancePress={() => setActiveTab('attendance')}
+                onPeriodPress={() => setActiveTab('schedule')}
               />
               <StudentHomePlacementCard />
               <StudentHomeAnnouncements onPress={() => setActiveTab('announcements')} />
