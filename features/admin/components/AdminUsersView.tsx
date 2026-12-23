@@ -219,7 +219,7 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
       const message = res?.tempPassword
         ? `${roleLabel} account created! Temporary password (shown once): ${res.tempPassword}\n\nShare it securely — the user must change it at first login.`
         : password
-          ? `${roleLabel} account created! They can log in with the password you set.`
+          ? `${roleLabel} account created! They can log in with the password you set: ${password.trim()}`
           : `${roleLabel} account created! They can log in with the institution default password.`;
       Alert.alert('Success', message);
     } catch (err: any) {
@@ -456,7 +456,8 @@ export const AdminUsersView: React.FC<AdminUsersViewProps> = ({
                     secureTextEntry
                     autoCapitalize="none"
                     autoCorrect={false}
-                    placeholder="Leave empty for institution default"
+                    autoComplete="new-password"
+                    placeholder="Leave empty to use the default or generate one"
                     placeholderTextColor="#9CA3AF"
                   />
                 </View>

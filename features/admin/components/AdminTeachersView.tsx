@@ -3,6 +3,7 @@ import { View, StyleSheet, Text, ScrollView, TextInput, TouchableOpacity, Modal,
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { DropdownSelect } from './DropdownSelect';
+import { confirmResetPassword } from './confirmResetPassword';
 import { BulkImportModal } from './BulkImportModal';
 import { AdminMemberDetailSheet } from './AdminMemberDetailSheet';
 import { createSubjectTeacherApi, updateClassSectionApi } from '../../../api/academics';
@@ -424,7 +425,7 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
       const message = res?.tempPassword
         ? `Teacher account created! Temporary password (shown once): ${res.tempPassword}\n\nShare it securely — the teacher must change it at first login.`
         : password
-          ? 'Teacher account created! They can log in with the password you set.'
+          ? `Teacher account created! They can log in with the password you set: ${password.trim()}`
           : 'Teacher account created! They can log in with the institution default password.';
       const notes = [assignNote, payrollNote].filter(Boolean).join('\n');
       Alert.alert('Success', message + (notes ? `\n\n${notes}` : ''));
@@ -608,11 +609,12 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
               secureTextEntry
               autoCapitalize="none"
               autoCorrect={false}
-              placeholder="Leave empty for institution default"
+              autoComplete="new-password"
+              placeholder="Leave empty to use the default or generate one"
               placeholderTextColor="#9CA3AF"
             />
           </View>
-          <Text style={styles.hintText}>Invitation is emailed; the teacher changes this password on first login.</Text>
+          <Text style={styles.hintText}>Share this password with the teacher; they change it on first login.</Text>
         </View>
       </>
     );
@@ -855,6 +857,16 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
             const teacher = detailTeacher;
             setDetailTeacher(null);
             openEdit(teacher);
+          },
+        },
+        {
+          label: 'Reset Password',
+          icon: 'key-variant',
+          color: '#D97706',
+          onPress: () => {
+            const teacher = detailTeacher;
+            setDetailTeacher(null);
+            confirmResetPassword(teacher);
           },
         },
         {

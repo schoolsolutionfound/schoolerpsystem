@@ -12,7 +12,9 @@ export async function uploadProfilePictureApi(uri: string): Promise<string> {
     const response = await fetch(uri);
     const blob = await response.blob();
     const storageRef = ref(storage, `profile_pics/${currentUser.uid}_${Date.now()}.jpg`);
-    await uploadBytes(storageRef, blob);
+    // Phones can hand over a blob with no type; storage.rules only accepts images.
+    const contentType = blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+    await uploadBytes(storageRef, blob, { contentType });
     const downloadUrl = await getDownloadURL(storageRef);
     return downloadUrl;
   } catch (error: any) {

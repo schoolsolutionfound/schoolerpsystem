@@ -6,6 +6,7 @@ import { BorderRadius } from '../../../constants/theme';
 import { DropdownSelect } from './DropdownSelect';
 import { BulkImportModal } from './BulkImportModal';
 import { fetchFeesApi, createFeePaymentApi } from '../../../api/admin';
+import { confirmResetPassword } from './confirmResetPassword';
 
 interface CreateFeeOption {
   id: string;
@@ -660,7 +661,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
       const message = res?.tempPassword
         ? `Student account created! Temporary password (shown once): ${res.tempPassword}\n\nShare it securely — the student must change it at first login.`
         : password
-          ? 'Student account created! They can log in with the password you set.'
+          ? `Student account created! They can log in with the password you set: ${password.trim()}`
           : 'Student account created! They can log in with the institution default password.';
       const feeNote =
         feesAdded > 0
@@ -947,7 +948,8 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
                     autoCorrect={false}
-                    placeholder="Leave empty for institution default"
+                    autoComplete="new-password"
+                    placeholder="Leave empty to use the default or generate one"
                     placeholderTextColor="#9CA3AF"
                   />
                   <TouchableOpacity onPress={() => setShowPassword((s) => !s)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -1180,6 +1182,10 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                     <TouchableOpacity style={styles.detailActionBtn} onPress={() => { setDetailSheet(null); openEdit(detailSheet); }}>
                       <MaterialCommunityIcons name="pencil" size={18} color="#F4C430" />
                       <Text style={styles.detailActionText}>Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.detailActionBtn} onPress={() => { setDetailSheet(null); confirmResetPassword(detailSheet); }}>
+                      <MaterialCommunityIcons name="key-variant" size={18} color="#D97706" />
+                      <Text style={[styles.detailActionText, { color: '#D97706' }]}>Password</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.detailActionBtn} onPress={() => { setDetailSheet(null); setPromoteModal({ students: [detailSheet] }); }}>
                       <MaterialCommunityIcons name="arrow-up-bold" size={18} color="#16A34A" />
