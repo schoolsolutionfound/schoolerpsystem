@@ -261,6 +261,21 @@ export async function fetchParentFeesApi() {
   return apiClient('/admin/fees/parent');
 }
 
+export interface FeePaymentDto {
+  id: string;
+  date: string;
+  particulars: string;
+  amount: number;
+  status: string;
+  receiptNo: string;
+  method: string;
+}
+
+/** Receipts of the signed-in student, or of a parent's linked child. */
+export async function fetchMyFeePaymentsApi(): Promise<FeePaymentDto[]> {
+  return apiClient('/admin/fees/my-payments');
+}
+
 export async function fetchMyFeesApi() {
   return apiClient('/admin/fees/student');
 }

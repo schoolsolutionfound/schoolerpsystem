@@ -155,15 +155,12 @@ export class AuthService {
     }
   }
 
+  /**
+   * Ends this device's session only: the handler rejects its exact token and the
+   * app drops its own refresh token. Revoking the account's refresh tokens would
+   * also sign the user out everywhere else; password changes and resets do that.
+   */
   public async logout(currentUser: AuthenticatedUser) {
-    if (isFirebaseAdminInitialized && currentUser.uid) {
-      try {
-        await admin.auth().revokeRefreshTokens(currentUser.uid);
-      } catch (err: any) {
-        console.warn('[Auth Service] Refresh token revocation failed:', err.message);
-      }
-    }
-
     if (currentUser.uid) {
       invalidateVerifiedTokensForUid(currentUser.uid);
     }

@@ -21,7 +21,7 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { useUserStore } from '../../../store/useUserStore';
 import { generateStudentFeeReceiptPdf } from '../utils/receiptPdfGenerator';
-import { fetchMyFeesApi } from '../../../api/academics';
+import { fetchMyFeesApi, fetchMyFeePaymentsApi, type FeePaymentDto } from '../../../api/academics';
 import { FeeSummarySkeleton } from '../../shared/components/skeletons/SharedSkeletons';
 import { FeeCheckoutView, type FeeCheckoutLine } from '../../shared/payments/FeeCheckoutView';
 
@@ -41,15 +41,14 @@ interface FeeTypeItem {
   pending: number;
 }
 
-interface PaymentHistoryItem {
-  id: string;
-  date: string;
-  particulars: string;
-  amount: number;
-  status: 'Paid';
-  receiptNo: string;
-  method: string;
-}
+type PaymentHistoryItem = FeePaymentDto;
+
+const STATUS_LABELS: Record<string, string> = {
+  paid: 'Paid',
+  refunded: 'Refunded',
+  partially_refunded: 'Part refund',
+  cancelled: 'Cancelled',
+};
 
 interface FeeRecord {
   id: string;
@@ -76,6 +75,8 @@ export const StudentHomeFeeSummary: React.FC = () => {
   // State
   const [activeTab, setActiveTab] = useState<TabType>('payment');
   const [feeRecords, setFeeRecords] = useState<FeeRecord[]>([]);
+  // null when the history could not be loaded
+  const [payments, setPayments] = useState<PaymentHistoryItem[] | null>([]);
   const [selectedFeeTypeId, setSelectedFeeTypeId] = useState<string>('');
   const [showFeeTypeModal, setShowFeeTypeModal] = useState<boolean>(false);
 
@@ -89,14 +90,10 @@ export const StudentHomeFeeSummary: React.FC = () => {
   const [checkoutAmount, setCheckoutAmount] = useState<number | undefined>(undefined);
 
   const loadFees = useCallback(async () => {
-    try {
-      const res = await fetchMyFeesApi();
-      setFeeRecords(Array.isArray(res) ? res : []);
-    } catch {
-      setFeeRecords([]);
-    } finally {
-      setLoading(false);
-    }
+    const [fees, history] = await Promise.allSettled([fetchMyFeesApi(), fetchMyFeePaymentsApi()]);
+    setFeeRecords(fees.status === 'fulfilled' && Array.isArray(fees.value) ? fees.value : []);
+    setPayments(history.status === 'fulfilled' && Array.isArray(history.value) ? history.value : null);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -124,22 +121,6 @@ export const StudentHomeFeeSummary: React.FC = () => {
         particulars: record.title,
         amount: Number(record.totalDue ?? record.amount) || 0,
       })),
-    [feeRecords]
-  );
-
-  const dynamicHistoryList: PaymentHistoryItem[] = useMemo(
-    () =>
-      feeRecords
-        .filter((record) => Number(record.paid ?? (record.status === 'paid' ? record.amount : 0)) > 0)
-        .map((record) => ({
-          id: record.id,
-          date: record.paymentDate || '',
-          particulars: record.title,
-          amount: Number(record.paid ?? record.amount) || 0,
-          status: 'Paid' as const,
-          receiptNo: record.receiptNo || '',
-          method: record.paymentMethod || '',
-        })),
     [feeRecords]
   );
 
@@ -458,9 +439,15 @@ export const StudentHomeFeeSummary: React.FC = () => {
             {/* Header: Pay History (NO ICON) */}
             <Text style={styles.cardHeaderTitle}>Pay History</Text>
 
+            {!payments?.length && (
+              <Text style={styles.tableBodyDateText}>
+                {payments ? 'No payments yet.' : 'Payment history could not be loaded. Refresh to try again.'}
+              </Text>
+            )}
+
             {/* Table */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: '100%' }}>
-              <View style={[styles.tableBox, { minWidth: 480 }]}>
+              <View style={[styles.tableBox, { minWidth: 500 }]}>
                 {/* Header Row */}
                 <View style={styles.tableHeaderRow}>
                   <View style={[styles.tableCol, { width: 95, alignItems: 'flex-start', paddingLeft: 10 }]}>
@@ -475,7 +462,7 @@ export const StudentHomeFeeSummary: React.FC = () => {
                     <Text style={styles.tableColHeader}>Amount (₹)</Text>
                   </View>
                   <View style={styles.tableDividerVertical} />
-                  <View style={[styles.tableCol, { width: 65 }]}>
+                  <View style={[styles.tableCol, { width: 85 }]}>
                     <Text style={styles.tableColHeader}>Status</Text>
                   </View>
                   <View style={styles.tableDividerVertical} />
@@ -485,7 +472,7 @@ export const StudentHomeFeeSummary: React.FC = () => {
                 </View>
 
                 {/* Rows */}
-                {dynamicHistoryList.map((item) => (
+                {(payments || []).map((item) => (
                   <View key={item.id}>
                     <View style={styles.tableDividerHorizontal} />
                     <View style={styles.tableBodyRow}>
@@ -503,12 +490,14 @@ export const StudentHomeFeeSummary: React.FC = () => {
                         </Text>
                       </View>
                       <View style={styles.tableDividerVertical} />
-                      <View style={[styles.tableCol, { width: 65 }]}>
-                        <Text style={styles.paidPlainText}>Paid</Text>
+                      <View style={[styles.tableCol, { width: 85 }]}>
+                        <Text style={[styles.paidPlainText, item.status !== 'paid' && { color: '#B91C1C' }]}>
+                          {STATUS_LABELS[item.status] || item.status}
+                        </Text>
                       </View>
                       <View style={styles.tableDividerVertical} />
                       <View style={[styles.tableCol, { width: 95 }]}>
-                        {item.receiptNo && item.date && item.method && item.particulars ? (
+                        {item.status === 'paid' && item.receiptNo && item.date && item.method && item.particulars ? (
                           <TouchableOpacity
                             style={styles.downloadActionBtn}
                             activeOpacity={0.7}

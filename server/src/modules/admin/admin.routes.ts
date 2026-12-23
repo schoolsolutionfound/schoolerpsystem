@@ -45,6 +45,7 @@ import {
   deleteExpenseHandler,
   getParentFeesHandler,
   getStudentFeesHandler,
+  getOwnFeePaymentsHandler,
 } from './admin.controller.js';
 import { authenticate, requireAdmin, requireAdminOrPrincipal, requireRole, requireStudentDirectoryReader } from '../shared/middleware/auth.js';
 
@@ -115,6 +116,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
   fastify.get('/fees/parent', { preHandler: [requireRole('parent')] }, getParentFeesHandler);
   // Student-scoped fee statement (self resolved from session uid)
   fastify.get('/fees/student', { preHandler: [requireRole('student')] }, getStudentFeesHandler);
+  // Receipts of the signed-in student or the parent's linked child
+  fastify.get('/fees/my-payments', { preHandler: [requireRole('student', 'parent')] }, getOwnFeePaymentsHandler);
 
   // Legacy Feeds
   fastify.post('/single-feed', { preHandler: [requireAdmin], config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, singleFeedHandler);

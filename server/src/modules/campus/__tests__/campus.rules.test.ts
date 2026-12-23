@@ -9,6 +9,8 @@ import {
   leaveAuthority,
   leaveOverBalance,
   leaveStartProblem,
+  rankCandidates,
+  timesOverlap,
 } from '../campus.rules.js';
 import {
   ApplyLeaveSchema,
@@ -47,6 +49,25 @@ describe('leave routing', () => {
         { applicantId: 'p1', approvalAuthority: 'principal', department: '' }
       )
     ).toBe(false);
+  });
+});
+
+describe('class cover', () => {
+  const at = (startTime: string, endTime: string) => ({ startTime, endTime });
+
+  it('treats back-to-back periods as free and overlapping ones as busy', () => {
+    expect(timesOverlap(at('09:00', '09:45'), at('09:45', '10:30'))).toBe(false);
+    expect(timesOverlap(at('09:00', '09:45'), at('09:30', '10:15'))).toBe(true);
+    expect(timesOverlap(at('09:00', '09:45'), at('09:00', '09:45'))).toBe(true);
+  });
+
+  it('lists teachers of the same subject first', () => {
+    const ranked = rankCandidates([
+      { name: 'Asha', sameSubject: false },
+      { name: 'Zoya', sameSubject: true },
+      { name: 'Bina', sameSubject: false },
+    ]);
+    expect(ranked.map((t) => t.name)).toEqual(['Zoya', 'Asha', 'Bina']);
   });
 });
 

@@ -18,13 +18,27 @@ export interface TeacherClassSubject {
   studentCount: number;
 }
 
+async function fetchMyId(): Promise<string> {
+  const me: any = await apiClient('/users/me');
+  return me?.id || me?.user?.id || '';
+}
+
 /** Subject assignments of the signed-in user (keyed by their user row id). */
 async function fetchMyAssignments(): Promise<any[]> {
-  const me: any = await apiClient('/users/me');
-  const teacherId = me?.id || me?.user?.id;
+  const teacherId = await fetchMyId();
   if (!teacherId) return [];
   const rows: any = await fetchSubjectTeachersApi({ teacherId });
   return Array.isArray(rows) ? rows : [];
+}
+
+/** Classes the signed-in teacher may post to: ones they teach a subject in or are class teacher of. */
+export async function loadOwnClasses(): Promise<{ id: string; name: string }[]> {
+  const [me, sections, assignments] = await Promise.all([fetchMyId(), fetchClassSectionsApi(), fetchMyAssignments()]);
+  const taught = new Set(assignments.map((a) => a.classSectionId));
+  return (Array.isArray(sections) ? sections : [])
+    .filter((s: any) => taught.has(s.id) || (me && s.classTeacherId === me))
+    .map((s: any) => ({ id: s.id, name: s.name }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 
 /** Periods for the next seven days. The endpoint returns one day at a time. */

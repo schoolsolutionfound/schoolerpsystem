@@ -13,6 +13,7 @@ import {
   Platform,
   Image,
 } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { MaterialCommunityIcons, Feather } from './common/Icons';
 import { InlineSearchDropdown } from './common/InlineSearchDropdown';
@@ -25,13 +26,16 @@ import {
   fetchClassSubjectsApi,
   deleteHomeworkApi,
 } from '../../../api/academics';
-import { uploadHomeworkImageApi } from '../../../api/upload';
+import { uploadHomeworkFileApi } from '../../../api/upload';
+import { HomeworkDetailModal } from '../../shared/components/HomeworkDetailModal';
+import { attachmentCountLabel, fileIcon, isImageAttachment } from '../../shared/utils/attachments';
 import { TeacherHomeworkSkeleton } from './skeletons';
 
 export interface ReferenceImageItem {
   id: string;
   uri: string;
   name: string;
+  mimeType?: string;
 }
 
 interface HomeworkItem {
@@ -45,9 +49,16 @@ interface HomeworkItem {
   status: string;
   createdAt: string;
   attachments?: { name: string; url: string }[] | null;
+  assignedDate?: string;
+  subjectName?: string;
+  teacherName?: string;
 }
 
-const MAX_IMAGES = 10;
+const MAX_FILES = 10;
+const MAX_FILE_MB = 25;
+
+const isPicture = (f: ReferenceImageItem) =>
+  f.mimeType ? f.mimeType.startsWith('image/') : isImageAttachment({ name: f.name, url: f.uri });
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -83,6 +94,7 @@ export const TeacherHomeworkView: React.FC = () => {
 
   // Multi Reference Images state
   const [referenceImages, setReferenceImages] = useState<ReferenceImageItem[]>([]);
+  const [openHomework, setOpenHomework] = useState<HomeworkItem | null>(null);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
 
   // Due Date Calendar state
@@ -222,11 +234,35 @@ export const TeacherHomeworkView: React.FC = () => {
   };
 
   const addReferenceImages = (images: ReferenceImageItem[]) => {
-    const room = MAX_IMAGES - referenceImages.length;
+    const room = MAX_FILES - referenceImages.length;
     if (images.length > room) {
-      Alert.alert('Too Many Images', `You can attach up to ${MAX_IMAGES} images to one homework.`);
+      Alert.alert('Too Many Files', `You can attach up to ${MAX_FILES} files to one homework.`);
     }
-    setReferenceImages((prev) => [...prev, ...images].slice(0, MAX_IMAGES));
+    setReferenceImages((prev) => [...prev, ...images].slice(0, MAX_FILES));
+  };
+
+  // Any file type: PDF, Word, slides, video, pictures
+  const handlePickFiles = async () => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({ type: '*/*', multiple: true, copyToCacheDirectory: true });
+      if (res.canceled || !res.assets?.length) return;
+      const tooBig = res.assets.filter((a) => (a.size || 0) >= MAX_FILE_MB * 1024 * 1024);
+      if (tooBig.length > 0) {
+        Alert.alert('File Too Large', `Each file must be under ${MAX_FILE_MB} MB: ${tooBig.map((a) => a.name).join(', ')}`);
+      }
+      addReferenceImages(
+        res.assets
+          .filter((a) => !tooBig.includes(a))
+          .map((a, idx) => ({
+            id: `hw-file-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
+            uri: a.uri,
+            name: a.name,
+            mimeType: a.mimeType,
+          })),
+      );
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Could not pick files');
+    }
   };
 
   // Multiple reference images picker
@@ -243,6 +279,7 @@ export const TeacherHomeworkView: React.FC = () => {
           id: `hw-ref-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
           uri: a.uri,
           name: a.fileName || `Image ${referenceImages.length + idx + 1}.jpg`,
+          mimeType: a.mimeType || 'image/jpeg',
         }));
         addReferenceImages(newImgs);
       }
@@ -263,6 +300,7 @@ export const TeacherHomeworkView: React.FC = () => {
           id: `hw-cam-${Date.now()}`,
           uri: a.uri,
           name: a.fileName || `Photo ${referenceImages.length + 1}.jpg`,
+          mimeType: a.mimeType || 'image/jpeg',
         };
         addReferenceImages([newImg]);
       }
@@ -281,19 +319,19 @@ export const TeacherHomeworkView: React.FC = () => {
       return;
     }
     setCreating(true);
-    // Images already saved have an https link; new ones are still on this device.
+    // Files already saved have an https link; new ones are still on this device.
     let attachments: { name: string; url: string }[];
     try {
       attachments = await Promise.all(
         referenceImages.map((img) =>
-          img.uri.startsWith('https://') ? { name: img.name, url: img.uri } : uploadHomeworkImageApi(img.uri, img.name),
+          img.uri.startsWith('https://') ? { name: img.name, url: img.uri } : uploadHomeworkFileApi(img.uri, img.name, img.mimeType),
         ),
       );
     } catch {
       setCreating(false);
       Alert.alert(
-        'Images Not Uploaded',
-        'The images could not be uploaded, so this homework has not been saved. Try again, or remove the images and save without them.',
+        'Files Not Uploaded',
+        'The files could not be uploaded, so this homework has not been saved. Try again, or remove the files and save without them.',
       );
       return;
     }
@@ -420,7 +458,13 @@ export const TeacherHomeworkView: React.FC = () => {
           </View>
         ) : (
           homework.map((hw) => (
-            <View key={hw.id} style={styles.card}>
+            <TouchableOpacity
+              key={hw.id}
+              style={styles.card}
+              onPress={() => setOpenHomework(hw)}
+              activeOpacity={0.85}
+              accessibilityLabel={`Open homework ${hw.title}`}
+            >
               <View style={styles.cardTop}>
                 <Text style={styles.cardTitle} numberOfLines={1}>
                   {hw.title}
@@ -447,14 +491,14 @@ export const TeacherHomeworkView: React.FC = () => {
                 </View>
                 {hw.attachments && hw.attachments.length > 0 && (
                   <View style={styles.cardImageBadge}>
-                    <MaterialCommunityIcons name="image-multiple" size={12} color="#0284C7" />
+                    <MaterialCommunityIcons name="paperclip" size={12} color="#0284C7" />
                     <Text style={styles.cardImageBadgeText}>
-                      {hw.attachments.length} {hw.attachments.length === 1 ? 'image' : 'images'}
+                      {attachmentCountLabel(hw.attachments.length)}
                     </Text>
                   </View>
                 )}
               </View>
-            </View>
+            </TouchableOpacity>
           ))
         )}
       </ScrollView>
@@ -717,7 +761,7 @@ export const TeacherHomeworkView: React.FC = () => {
             {/* Reference Images Section */}
             <View style={styles.refSectionHeader}>
               <View style={styles.refTitleRow}>
-                <Text style={styles.label}>Reference Images</Text>
+                <Text style={styles.label}>Attachments</Text>
                 {referenceImages.length > 0 && (
                   <View style={styles.refCountBadge}>
                     <Text style={styles.refCountText}>{referenceImages.length}</Text>
@@ -727,11 +771,19 @@ export const TeacherHomeworkView: React.FC = () => {
               <View style={styles.refActionButtons}>
                 <TouchableOpacity
                   style={styles.addImagesBtn}
-                  onPress={handlePickMultipleImages}
+                  onPress={handlePickFiles}
                   activeOpacity={0.8}
                 >
                   <Feather name="plus" size={13} color="#FFFFFF" />
-                  <Text style={styles.addImagesBtnText}>Import Images</Text>
+                  <Text style={styles.addImagesBtnText}>Add Files</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.cameraBtn}
+                  onPress={handlePickMultipleImages}
+                  activeOpacity={0.8}
+                  accessibilityLabel="Add photos from gallery"
+                >
+                  <MaterialCommunityIcons name="image-multiple-outline" size={14} color="#1E293B" />
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.cameraBtn}
@@ -746,13 +798,13 @@ export const TeacherHomeworkView: React.FC = () => {
             {referenceImages.length === 0 ? (
               <TouchableOpacity
                 style={styles.refUploadBox}
-                onPress={handlePickMultipleImages}
+                onPress={handlePickFiles}
                 activeOpacity={0.8}
               >
-                <MaterialCommunityIcons name="image-multiple-outline" size={26} color="#0284C7" />
-                <Text style={styles.refUploadTitle}>Attach Multiple Reference Images</Text>
+                <MaterialCommunityIcons name="paperclip" size={26} color="#0284C7" />
+                <Text style={styles.refUploadTitle}>Attach Files</Text>
                 <Text style={styles.refUploadSub}>
-                  Upload question sheets, problem diagrams, or rubrics
+                  {`PDF, Word, slides, photos, video or any other file, up to ${MAX_FILE_MB} MB each`}
                 </Text>
               </TouchableOpacity>
             ) : (
@@ -765,12 +817,21 @@ export const TeacherHomeworkView: React.FC = () => {
                   <View key={img.id} style={styles.refThumbWrapper}>
                     <TouchableOpacity
                       activeOpacity={0.85}
+                      disabled={!isPicture(img)}
                       onPress={() => setPreviewImageUri(img.uri)}
                     >
-                      <Image source={{ uri: img.uri }} style={styles.refThumbImage} />
-                      <View style={styles.refZoomBadge}>
-                        <Feather name="maximize-2" size={10} color="#FFFFFF" />
-                      </View>
+                      {isPicture(img) ? (
+                        <>
+                          <Image source={{ uri: img.uri }} style={styles.refThumbImage} />
+                          <View style={styles.refZoomBadge}>
+                            <Feather name="maximize-2" size={10} color="#FFFFFF" />
+                          </View>
+                        </>
+                      ) : (
+                        <View style={[styles.refThumbImage, { alignItems: 'center', justifyContent: 'center' }]}>
+                          <MaterialCommunityIcons name={fileIcon(img.name) as any} size={30} color="#111827" />
+                        </View>
+                      )}
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.refRemoveBtn}
@@ -790,6 +851,8 @@ export const TeacherHomeworkView: React.FC = () => {
         </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <HomeworkDetailModal homework={openHomework} onClose={() => setOpenHomework(null)} />
 
       {/* Full-screen Reference Image Preview Modal */}
       <Modal

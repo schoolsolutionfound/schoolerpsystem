@@ -2571,6 +2571,30 @@ export class AdminService {
     return this.buildFeeStatement(institutionCode, student.id, student);
   }
 
+  /** Every receipt of the signed-in student, or of a parent's linked child, newest first. */
+  async getOwnFeePayments(institutionCode: string, uid: string) {
+    const user = await dbFindUserByIdOrUid(uid);
+    const role = user?.role.toLowerCase();
+    if (!user || user.institutionCode.toLowerCase() !== institutionCode.toLowerCase() || (role !== 'student' && role !== 'parent')) {
+      throw { statusCode: 403, code: 'FORBIDDEN', message: 'Only students and parents can view their payments' };
+    }
+    const studentId = role === 'student' ? user.id : (await getPrimaryParentChild(user.id))?.studentId;
+    if (!studentId || !db) return [];
+    const receipts = await feeService.listReceipts(institutionCode, { studentId });
+    return receipts
+      .filter((r) => r.status !== 'pending')
+      .map((r) => ({
+        id: r.id,
+        date: r.paymentDate || r.createdAt?.toISOString().slice(0, 10) || '',
+        particulars: Array.from(new Set(r.allocations.map((a) => a.title))).join(', ') || 'School fees',
+        amount: Number(r.amount) || 0,
+        status: r.status,
+        receiptNo: r.receiptNo || '',
+        method: r.paymentMethod,
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }
+
   private async buildFeeStatement(institutionCode: string, studentId: string, student: {
     id: string;
     fullName?: string;

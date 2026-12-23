@@ -49,6 +49,7 @@ export const AnnouncementList: React.FC<AnnouncementListProps> = ({
   onMarkRead,
   isManagement = false,
   actionLoading = false,
+  allowBroadTargets = true,
 }) => {
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
   const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
@@ -153,7 +154,7 @@ export const AnnouncementList: React.FC<AnnouncementListProps> = ({
           <EmptyState
             iconName="bullhorn-outline"
             title="No Announcements"
-            description="Tap '+ Add' to post a notice with a time period."
+            description={onCreate ? "Tap 'Add' to post a notice." : 'New announcements will appear here.'}
           />
         }
         ListFooterComponent={
@@ -248,6 +249,7 @@ export const AnnouncementList: React.FC<AnnouncementListProps> = ({
           onSubmit={handleCreateSubmit}
           initialData={editingAnnouncement}
           loading={actionLoading}
+          allowBroadTargets={allowBroadTargets}
         />
       )}
     </View>

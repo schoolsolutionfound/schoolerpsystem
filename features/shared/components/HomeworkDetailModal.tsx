@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BorderRadius } from '../../../constants/theme';
 import { FontFamily } from '../../../constants/fonts';
+import { fileExtension, fileIcon, isImageAttachment, type Attachment } from '../utils/attachments';
+import { ArticleText } from './ArticleText';
 import { daysUntil, dueLabel, dueTone, formatDate } from '../utils/homeworkDates';
 
-export interface HomeworkAttachment {
-  name: string;
-  url: string;
-}
+export type HomeworkAttachment = Attachment;
 
 export interface HomeworkDetail {
   id: string;
@@ -17,6 +16,8 @@ export interface HomeworkDetail {
   description?: string;
   dueDate: string;
   assignedDate?: string;
+  subjectName?: string;
+  teacherName?: string;
   priority?: string;
   attachments?: HomeworkAttachment[] | null;
 }
@@ -27,7 +28,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Everything in one homework, with its images. Shared by the student and parent screens. */
+/** One homework laid out as an article, with its pictures and files. Shared by the student and parent screens. */
 export const HomeworkDetailModal: React.FC<Props> = ({ homework, subjectName, onClose }) => {
   const insets = useSafeAreaInsets();
   const [openImage, setOpenImage] = useState<HomeworkAttachment | null>(null);
@@ -37,7 +38,12 @@ export const HomeworkDetailModal: React.FC<Props> = ({ homework, subjectName, on
 
   const days = daysUntil(homework.dueDate);
   const tone = dueTone(days);
-  const images = homework.attachments || [];
+  const attachments = homework.attachments || [];
+  const images = attachments.filter((a) => isImageAttachment(a) && !failed[a.url]);
+  // A picture this device cannot show (HEIC, for example) is still offered as a file.
+  const files = attachments.filter((a) => !images.includes(a));
+  const openFile = (file: HomeworkAttachment) =>
+    Linking.openURL(file.url).catch(() => Alert.alert('Could Not Open File', file.name));
   const priority = homework.priority || 'normal';
 
   const close = () => {
@@ -52,7 +58,7 @@ export const HomeworkDetailModal: React.FC<Props> = ({ homework, subjectName, on
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false} />
         <View style={styles.modal}>
           <View style={styles.header}>
-            <Text style={styles.subject} numberOfLines={1}>{subjectName || 'Homework'}</Text>
+            <Text style={styles.subject} numberOfLines={1}>{homework.subjectName || subjectName || 'Homework'}</Text>
             <View style={[styles.badge, { backgroundColor: tone.bg }]}>
               <Text style={[styles.badgeText, { color: tone.text }]}>{dueLabel(days)}</Text>
             </View>
@@ -64,6 +70,7 @@ export const HomeworkDetailModal: React.FC<Props> = ({ homework, subjectName, on
           <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
             <View>
               <Text style={styles.title}>{homework.title}</Text>
+              {homework.teacherName ? <Text style={styles.byline}>By {homework.teacherName}</Text> : null}
               <View style={styles.facts}>
                 <View style={styles.fact}>
                   <Text style={styles.factLabel}>Assigned</Text>
@@ -80,39 +87,46 @@ export const HomeworkDetailModal: React.FC<Props> = ({ homework, subjectName, on
               </View>
             </View>
 
-            <View>
-              <Text style={styles.sectionTitle}>Instructions</Text>
-              <Text style={styles.description} selectable>
-                {homework.description?.trim() || 'Your teacher did not add any instructions.'}
-              </Text>
-            </View>
+            <ArticleText text={homework.description?.trim() || 'Your teacher did not add any instructions.'} />
 
-            {images.length > 0 && (
+            {images.map((image) => (
+              <TouchableOpacity
+                key={image.url}
+                onPress={() => setOpenImage(image)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`Open image ${image.name}`}
+              >
+                <Image
+                  source={{ uri: image.url }}
+                  style={styles.image}
+                  resizeMode="contain"
+                  onError={() => setFailed((prev) => ({ ...prev, [image.url]: true }))}
+                />
+                <Text style={styles.caption} numberOfLines={1}>{image.name}</Text>
+              </TouchableOpacity>
+            ))}
+
+            {files.length > 0 && (
               <View>
-                <Text style={styles.sectionTitle}>Images ({images.length})</Text>
-                {images.map((image) =>
-                  failed[image.url] ? (
-                    <View key={image.url} style={[styles.image, styles.imageFailed]}>
-                      <MaterialCommunityIcons name="image-off-outline" size={28} color="#9CA3AF" />
-                      <Text style={styles.imageFailedText}>This image could not be loaded.</Text>
+                <Text style={styles.sectionTitle}>Attachments</Text>
+                {files.map((file) => (
+                  <TouchableOpacity
+                    key={file.url}
+                    style={styles.file}
+                    onPress={() => openFile(file)}
+                    activeOpacity={0.8}
+                    accessibilityRole="link"
+                    accessibilityLabel={`Open file ${file.name}`}
+                  >
+                    <MaterialCommunityIcons name={fileIcon(file.name)} size={24} color="#111827" />
+                    <View style={styles.fileInfo}>
+                      <Text style={styles.fileName} numberOfLines={2}>{file.name}</Text>
+                      <Text style={styles.fileType}>{fileExtension(file.name).toUpperCase() || 'File'}</Text>
                     </View>
-                  ) : (
-                    <TouchableOpacity
-                      key={image.url}
-                      onPress={() => setOpenImage(image)}
-                      activeOpacity={0.85}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Open image ${image.name}`}
-                    >
-                      <Image
-                        source={{ uri: image.url }}
-                        style={styles.image}
-                        resizeMode="contain"
-                        onError={() => setFailed((prev) => ({ ...prev, [image.url]: true }))}
-                      />
-                    </TouchableOpacity>
-                  ),
-                )}
+                    <MaterialCommunityIcons name="open-in-new" size={18} color="#6B7280" />
+                  </TouchableOpacity>
+                ))}
               </View>
             )}
           </ScrollView>
@@ -147,7 +161,7 @@ const styles = StyleSheet.create({
   },
   modal: {
     width: '100%',
-    maxWidth: 480,
+    maxWidth: 680,
     maxHeight: '100%',
     overflow: 'hidden',
     backgroundColor: '#FFFFFF',
@@ -167,11 +181,12 @@ const styles = StyleSheet.create({
   },
   iconBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  body: { padding: 16, gap: 18 },
+  body: { padding: 20, gap: 20 },
   subject: { flex: 1, fontSize: 12, fontFamily: FontFamily.semibold, color: '#6B7280' },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5 },
   badgeText: { fontSize: 11, fontFamily: FontFamily.bold },
-  title: { fontSize: 18, fontFamily: FontFamily.bold, color: '#111827' },
+  title: { fontSize: 24, lineHeight: 31, fontFamily: FontFamily.bold, color: '#111827' },
+  byline: { marginTop: 6, fontSize: 13, fontFamily: FontFamily.semibold, color: '#6B7280' },
   facts: {
     flexDirection: 'row',
     gap: 24,
@@ -184,16 +199,27 @@ const styles = StyleSheet.create({
   factLabel: { fontSize: 11, fontFamily: FontFamily.regular, color: '#6B7280' },
   factValue: { fontSize: 12, fontFamily: FontFamily.semibold, color: '#111827' },
   sectionTitle: { fontSize: 14, fontFamily: FontFamily.bold, color: '#111827' },
-  description: { fontSize: 14, fontFamily: FontFamily.regular, color: '#4B5563', lineHeight: 21, marginTop: 6 },
   image: {
     width: '100%',
     height: 240,
-    marginTop: 10,
     borderRadius: BorderRadius.card,
     backgroundColor: '#FAF8F5',
   },
-  imageFailed: { alignItems: 'center', justifyContent: 'center', gap: 6 },
-  imageFailedText: { fontSize: 12, fontFamily: FontFamily.regular, color: '#6B7280' },
+  caption: { marginTop: 6, fontSize: 12, fontFamily: FontFamily.regular, color: '#6B7280', textAlign: 'center' },
+  file: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#E8E5DC',
+    backgroundColor: '#FAF8F5',
+  },
+  fileInfo: { flex: 1 },
+  fileName: { fontSize: 13, fontFamily: FontFamily.semibold, color: '#111827' },
+  fileType: { fontSize: 11, fontFamily: FontFamily.regular, color: '#6B7280' },
   viewer: {
     position: 'absolute',
     top: 0,

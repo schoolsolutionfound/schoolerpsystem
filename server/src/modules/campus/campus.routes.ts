@@ -107,7 +107,10 @@ export async function campusRoutes(fastify: FastifyInstance) {
   // Class cover
   const teaching = ['teacher', 'hod', 'principal'];
   fastify.get('/transfers', read(...teaching), handle((a) => transfers.listTransfers(a)));
-  fastify.get('/transfers/candidates/:slotId', read(...teaching), handle((a, _r, p) => transfers.listCandidates(a, p.slotId)));
+  fastify.get('/transfers/candidates/:slotId', read(...teaching), handle((a, r, p) => {
+    const { date } = r.query as { date?: string };
+    return transfers.listCandidates(a, p.slotId, /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : undefined);
+  }));
   fastify.post('/transfers', write(...teaching), handle((a, r) => transfers.createTransfer(a, parseBody(CreateTransferSchema, r.body)), 201));
   fastify.post('/transfers/:id/respond', write(...teaching), handle((a, r, p) => transfers.respondToTransfer(a, p.id, parseBody(RespondTransferSchema, r.body).status)));
   fastify.delete('/transfers/:id', write(...teaching), handle((a, _r, p) => transfers.cancelTransfer(a, p.id)));

@@ -7,6 +7,7 @@ import {
 } from './announcement.schema.js';
 import {
   dbFindUserByIdOrUid,
+  dbFindUsersByIdsOrUids,
   dbFindStudentClassSectionId,
 } from '../shared/db/index.js';
 import { resolveParentChildren } from '../users/parent-links.js';
@@ -62,6 +63,30 @@ function targetsIncludeViewer(
 }
 
 export class AnnouncementService {
+  /** Adds who posted each announcement and the names of the classes it is for. */
+  private async withDetails(
+    institutionCode: string,
+    items: AnnouncementWithTargetsAndReadStatus[]
+  ): Promise<AnnouncementWithTargetsAndReadStatus[]> {
+    if (items.length === 0) return items;
+    const classIdOf = (t: { classId?: string | null; sectionId?: string | null }) => t.classId || t.sectionId || '';
+    const classIds = new Set(items.flatMap((a) => (a.targets || []).map(classIdOf)).filter(Boolean));
+    const [authors, classNames] = await Promise.all([
+      dbFindUsersByIdsOrUids(items.map((a) => a.createdBy)),
+      announcementRepository.findClassNames(institutionCode, [...classIds]),
+    ]);
+    const authorOf = new Map(authors.flatMap((u) => [[u.id, u] as const, [u.firebaseUid, u] as const]));
+    return items.map((a) => {
+      const author = authorOf.get(a.createdBy);
+      return {
+        ...a,
+        targets: (a.targets || []).map((t) => ({ ...t, className: classNames.get(classIdOf(t)) || '' })),
+        postedByName: author?.fullName || '',
+        postedByRole: author ? normalizeAnnouncementRole(author.role) : '',
+      };
+    });
+  }
+
   /**
    * Helper date validation.
    */
@@ -397,7 +422,7 @@ export class AnnouncementService {
       }
     }
 
-    return item;
+    return (await this.withDetails(institutionCode, [item]))[0];
   }
 
   /**
@@ -411,7 +436,8 @@ export class AnnouncementService {
     actor: AnnouncementActor
   ): Promise<{ items: AnnouncementWithTargetsAndReadStatus[]; total: number }> {
     const createdBy = isAnnouncementManager(actor.role) ? undefined : actor.userId;
-    return await announcementRepository.list(institutionCode, query, pagination, { createdBy });
+    const { items, total } = await announcementRepository.list(institutionCode, query, pagination, { createdBy });
+    return { items: await this.withDetails(institutionCode, items), total };
   }
 
   /**
@@ -424,13 +450,14 @@ export class AnnouncementService {
     userId: string,
     pagination: { limit: number; offset: number }
   ): Promise<{ items: AnnouncementWithTargetsAndReadStatus[]; total: number }> {
-    return await announcementRepository.listUserFeed(
+    const { items, total } = await announcementRepository.listUserFeed(
       institutionCode,
       userRole,
       userClassSectionIds,
       userId,
       pagination
     );
+    return { items: await this.withDetails(institutionCode, items), total };
   }
 
   /**

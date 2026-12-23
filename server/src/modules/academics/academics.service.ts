@@ -205,8 +205,28 @@ export class AcademicsService {
     return sections;
   }
 
+  /** Two records for the same class and section split its students, timetable and attendance. */
+  private assertClassNotTaken(
+    rows: { id: string; name: string; department?: string | null; academicYear?: string | null; section?: string | null }[],
+    candidate: { department?: string | null; academicYear?: string | null; section?: string | null },
+    ownId = ''
+  ) {
+    const norm = (v?: string | null) => (v || '').trim().toLowerCase();
+    // Schools keep the section letter in academicYear too, or leave it empty.
+    const key = (c: typeof candidate) => {
+      const year = norm(c.academicYear) === norm(c.section) ? '' : norm(c.academicYear);
+      return [norm(c.department), year, norm(c.section)].join('|');
+    };
+    if (!norm(candidate.department)) return;
+    const taken = rows.find((r) => r.id !== ownId && key(r) === key(candidate));
+    if (taken) {
+      throw { statusCode: 409, code: 'DUPLICATE_CLASS_SECTION', message: `This class and section already exists as "${taken.name}"` };
+    }
+  }
+
   public async createClassSection(institutionCode: string, input: CreateClassSectionInput) {
     const existingSections = await academicsRepository.listClassSections(institutionCode);
+    this.assertClassNotTaken(existingSections, input);
     if (existingSections.some((s) => (s.name || '').trim().toLowerCase() === (input.name || '').trim().toLowerCase())) {
       throw { statusCode: 409, code: 'DUPLICATE_CLASS_SECTION', message: `Class/section "${input.name}" already exists` };
     }
@@ -227,6 +247,12 @@ export class AcademicsService {
     }
     if (existing.institutionCode.toLowerCase() !== institutionCode.toLowerCase()) {
       throw { statusCode: 403, code: 'FORBIDDEN', message: 'Access denied: class/section belongs to another institution' };
+    }
+    const changed = (['department', 'academicYear', 'section'] as const).some(
+      (k) => input[k] !== undefined && input[k] !== (existing[k] || '')
+    );
+    if (changed) {
+      this.assertClassNotTaken(await academicsRepository.listClassSections(institutionCode), { ...existing, ...input }, id);
     }
     if (input.classTeacherId) {
       const teacher = await this.findTeacher(institutionCode, input.classTeacherId);
@@ -397,13 +423,26 @@ export class AcademicsService {
     const students = await this.getStudentsForClassSection(slot.classSectionId);
     const subject = await academicsRepository.getSubjectById(slot.subjectId);
 
+    // Each student's attendance so far in this subject, for the % column.
+    const totals = new Map<string, { attended: number; total: number }>();
+    for (const row of await academicsRepository.listAttendanceEntriesWithSubject(students.map((s) => s.id))) {
+      if (row.subjectId !== slot.subjectId) continue;
+      const t = totals.get(row.studentId) || { attended: 0, total: 0 };
+      t.total++;
+      if (row.attendanceStatus !== 'absent') t.attended++;
+      totals.set(row.studentId, t);
+    }
+
     return {
       slot: await this.enrichSlot(slot),
       classSection: classSection
         ? { id: classSection.id, name: classSection.name, department: classSection.department, section: classSection.section }
         : null,
       subject: subject ? { id: subject.id, name: subject.name, code: subject.code } : null,
-      students,
+      students: students.map((s) => {
+        const t = totals.get(s.id);
+        return { ...s, attendancePercentage: t ? Math.round((t.attended / t.total) * 100) : null };
+      }),
     };
   }
 
@@ -438,7 +477,7 @@ export class AcademicsService {
     );
     for (const entry of input.entries) {
       if (!validStudentIds.has(entry.studentId)) {
-        throw { statusCode: 400, code: 'INVALID_STUDENT', message: `studentId ${entry.studentId} is not a member of this class/section` };
+        throw { statusCode: 400, code: 'INVALID_STUDENT', message: 'The student list of this class has changed. Reload the register and try again.' };
       }
       if (!ATTENDANCE_STATUSES.includes(entry.attendanceStatus)) {
         throw { statusCode: 400, code: 'INVALID_STATUS', message: `attendanceStatus must be one of: ${ATTENDANCE_STATUSES.join(', ')}` };
@@ -477,7 +516,12 @@ export class AcademicsService {
         );
       });
 
-      const rows = entryRows.map((e) => ({ ...e, attendanceRecordId: record.id }));
+      // Saving replaces the whole register, so carry over the marks of students
+      // who have since moved to another class instead of erasing them.
+      const movedAway = previousEntries
+        .filter((e) => !validStudentIds.has(e.studentId))
+        .map((e) => ({ studentId: e.studentId, attendanceStatus: e.attendanceStatus, remarks: e.remarks || '' }));
+      const rows = [...entryRows, ...movedAway].map((e) => ({ ...e, attendanceRecordId: record.id }));
       await academicsRepository.replaceEntriesForRecord(record.id, rows, tx);
       await this.autoLockIfPastEndOfDay(record.id, input.date, tx);
       return { record, changedEntries };
@@ -1933,12 +1977,30 @@ export class AcademicsService {
     });
   }
 
+  /** Adds the subject and teacher names the homework screens show. */
+  private async withHomeworkNames<T extends { subjectId: string; teacherId: string }>(rows: T[]) {
+    const subjectIds = Array.from(new Set(rows.map((r) => r.subjectId)));
+    const [subjects, teachers] = await Promise.all([
+      Promise.all(subjectIds.map((id) => academicsRepository.getSubjectById(id))),
+      dbFindUsersByIdsOrUids(rows.map((r) => r.teacherId)),
+    ]);
+    const subjectName = new Map(subjects.flatMap((s) => (s ? [[s.id, s.name] as const] : [])));
+    const teacherName = new Map(
+      teachers.flatMap((t) => [[t.id, t.fullName] as const, [t.firebaseUid, t.fullName] as const])
+    );
+    return rows.map((r) => ({
+      ...r,
+      subjectName: subjectName.get(r.subjectId) || '',
+      teacherName: teacherName.get(r.teacherId) || '',
+    }));
+  }
+
   public async listHomeworkByClass(institutionCode: string, classSectionId: string) {
-    return academicsRepository.listHomeworkByClass(classSectionId, institutionCode);
+    return this.withHomeworkNames(await academicsRepository.listHomeworkByClass(classSectionId, institutionCode));
   }
 
   public async listHomeworkByTeacher(institutionCode: string, teacherId: string) {
-    return academicsRepository.listHomeworkByTeacher(teacherId, institutionCode);
+    return this.withHomeworkNames(await academicsRepository.listHomeworkByTeacher(teacherId, institutionCode));
   }
 
   public async getHomeworkById(institutionCode: string, id: string) {
@@ -1968,11 +2030,11 @@ export class AcademicsService {
   }
 
   public async listHomeworkForStudent(institutionCode: string, classSectionId: string) {
-    return academicsRepository.listHomeworkByClass(classSectionId, institutionCode);
+    return this.withHomeworkNames(await academicsRepository.listHomeworkByClass(classSectionId, institutionCode));
   }
 
   public async listHomeworkForParent(institutionCode: string, classSectionId: string) {
-    return academicsRepository.listHomeworkByClass(classSectionId, institutionCode);
+    return this.withHomeworkNames(await academicsRepository.listHomeworkByClass(classSectionId, institutionCode));
   }
 }
 

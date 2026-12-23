@@ -6,6 +6,7 @@ import { FontFamily } from '../../../constants/fonts';
 import { fetchMyTimetableApi, fetchStudentHomeworkApi } from '../../../api/academics';
 import { toLocalYMD } from '../../../utils/localDate';
 import { daysUntil, dueLabel, dueTone, formatDate } from '../../shared/utils/homeworkDates';
+import { attachmentCountLabel } from '../../shared/utils/attachments';
 import { HomeworkDetailModal, type HomeworkAttachment } from '../../shared/components/HomeworkDetailModal';
 
 interface HomeworkItem {
@@ -13,6 +14,8 @@ interface HomeworkItem {
   title: string;
   description: string;
   subjectId: string;
+  subjectName?: string;
+  teacherName?: string;
   dueDate: string;
   assignedDate?: string;
   priority: string;
@@ -80,7 +83,7 @@ export const StudentHomeworkView: React.FC = () => {
   const renderCard = (hw: HomeworkItem) => {
     const days = daysUntil(hw.dueDate);
     const tone = dueTone(days);
-    const imageCount = hw.attachments?.length || 0;
+    const fileCount = hw.attachments?.length || 0;
     const important = hw.priority === 'high' || hw.priority === 'urgent';
     return (
       <TouchableOpacity
@@ -92,7 +95,7 @@ export const StudentHomeworkView: React.FC = () => {
         accessibilityLabel={`Open homework ${hw.title}`}
       >
         <View style={styles.cardTop}>
-          <Text style={styles.subject} numberOfLines={1}>{subjectNames[hw.subjectId] || 'Homework'}</Text>
+          <Text style={styles.subject} numberOfLines={1}>{hw.subjectName || subjectNames[hw.subjectId] || 'Homework'}</Text>
           <View style={[styles.badge, { backgroundColor: tone.bg }]}>
             <Text style={[styles.badgeText, { color: tone.text }]}>{dueLabel(days)}</Text>
           </View>
@@ -110,10 +113,10 @@ export const StudentHomeworkView: React.FC = () => {
             <Text style={styles.dateLabel}>Due</Text>
             <Text style={styles.dateValue}>{formatDate(hw.dueDate)}</Text>
           </View>
-          {imageCount > 0 && (
+          {fileCount > 0 && (
             <View style={styles.imageCount}>
-              <MaterialCommunityIcons name="image-outline" size={14} color="#6B7280" />
-              <Text style={styles.dateLabel}>{imageCount === 1 ? '1 image' : `${imageCount} images`}</Text>
+              <MaterialCommunityIcons name="paperclip" size={14} color="#6B7280" />
+              <Text style={styles.dateLabel}>{attachmentCountLabel(fileCount)}</Text>
             </View>
           )}
           {important && (

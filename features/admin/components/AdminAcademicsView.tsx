@@ -402,9 +402,18 @@ function ModalShell({ visible, title, onClose, children, footer }: any) {
   );
 }
 
+/** Class name built from its parts: "Class 7 A", or "CSE 1st Year A" in a college. */
+const joinClassName = (...parts: string[]) => parts.map((v) => v.trim()).filter(Boolean).join(' ');
+
+/** Some class lists hold "Class 6 A"; the class itself is "Class 6". */
+const withoutSection = (level: string, section: string) => {
+  const suffix = ` ${section.trim()}`.toLowerCase();
+  const value = level.trim();
+  return section.trim() && value.toLowerCase().endsWith(suffix) ? value.slice(0, -suffix.length).trim() : value;
+};
+
 function ClassesTab({ institutionType, departments, academicYears, sections, classSections, teachers, onDataChange }: any) {
   const [modalOpen, setModalOpen] = useState(false);
-  const [name, setName] = useState('');
   const [department, setDepartment] = useState(departments[0] || '');
   const [academicYear, setAcademicYear] = useState(academicYears[0] || '');
   const [section, setSection] = useState(sections[0] || '');
@@ -412,18 +421,22 @@ function ClassesTab({ institutionType, departments, academicYears, sections, cla
   const [submitting, setSubmitting] = useState(false);
 
   const handleCreate = async () => {
-    if (!name) { Alert.alert('Missing', 'Class/section name is required'); return; }
+    if (isSchool ? !academicYear.trim() : !department.trim() || !academicYear.trim()) {
+      Alert.alert('Missing', isSchool ? 'Please choose a class.' : 'Please choose a department and year.');
+      return;
+    }
+    const level = isSchool ? withoutSection(academicYear, section) : academicYear;
+    const name = isSchool ? joinClassName(level, section) : joinClassName(department, academicYear, section);
     setSubmitting(true);
     try {
       // Canonical storage: school department = class, academicYear = section
       // letter; college department = department, academicYear = year.
       await createClassSectionApi(
         isSchool
-          ? { name, department: academicYear, academicYear: section, section, classTeacherId }
+          ? { name, department: level, academicYear: section, section, classTeacherId }
           : { name, department, academicYear, section, classTeacherId }
       );
       setModalOpen(false);
-      setName('');
       setClassTeacherId('');
       onDataChange();
     } catch (err: any) {
@@ -441,7 +454,6 @@ function ClassesTab({ institutionType, departments, academicYears, sections, cla
   };
 
   const [editTarget, setEditTarget] = useState<any | null>(null);
-  const [editName, setEditName] = useState('');
   const [editDepartment, setEditDepartment] = useState('');
   const [editAcademicYear, setEditAcademicYear] = useState('');
   const [editSection, setEditSection] = useState('');
@@ -450,16 +462,15 @@ function ClassesTab({ institutionType, departments, academicYears, sections, cla
 
   const openEdit = (cs: any) => {
     setEditTarget(cs);
-    setEditName(cs.name || '');
     setEditDepartment(cs.department || '');
-    setEditAcademicYear(cs.academicYear || '');
+    // Schools store the class in department and the section in academicYear
+    setEditAcademicYear((isSchool ? cs.department : cs.academicYear) || '');
     setEditSection(cs.section || '');
     setEditClassTeacherId(cs.classTeacherId || '');
   };
 
   const closeEdit = () => {
     setEditTarget(null);
-    setEditName('');
     setEditDepartment('');
     setEditAcademicYear('');
     setEditSection('');
@@ -468,21 +479,38 @@ function ClassesTab({ institutionType, departments, academicYears, sections, cla
 
   const handleSaveEdit = async () => {
     if (!editTarget) return;
-    if (!editName) { Alert.alert('Missing', 'Class/section name is required'); return; }
+    if (isSchool ? !editAcademicYear.trim() : !editDepartment.trim() || !editAcademicYear.trim()) {
+      Alert.alert('Missing', isSchool ? 'Please choose a class.' : 'Please choose a department and year.');
+      return;
+    }
+    const level = isSchool ? withoutSection(editAcademicYear, editSection) : editAcademicYear;
+    const same =
+      editSection === (editTarget.section || '') &&
+      (isSchool
+        ? level === (editTarget.department || '')
+        : editDepartment === (editTarget.department || '') && level === (editTarget.academicYear || ''));
+    // Changing only the class teacher keeps the class exactly as it is
+    const name = same
+      ? editTarget.name
+      : isSchool
+      ? joinClassName(level, editSection)
+      : joinClassName(editDepartment, level, editSection);
     setEditSubmitting(true);
     try {
       await updateClassSectionApi(
         editTarget.id,
-        isSchool
+        same
+          ? { classTeacherId: editClassTeacherId }
+          : isSchool
           ? {
-              name: editName,
-              department: editAcademicYear,
+              name,
+              department: level,
               academicYear: editSection,
               section: editSection,
               classTeacherId: editClassTeacherId,
             }
           : {
-              name: editName,
+              name,
               department: editDepartment,
               academicYear: editAcademicYear,
               section: editSection,
@@ -664,15 +692,6 @@ function ClassesTab({ institutionType, departments, academicYears, sections, cla
           </>
         }
       >
-        <FormGroup label="Name *">
-          <TextInput
-            style={styles.input}
-            placeholder={isSchool ? 'e.g. Class 10 A' : 'e.g. CSE 1st Year A'}
-            value={name}
-            onChangeText={setName}
-            placeholderTextColor="#9CA3AF"
-          />
-        </FormGroup>
         {classFields(false)}
         <DropdownSelect
           variant="inline"
@@ -698,9 +717,6 @@ function ClassesTab({ institutionType, departments, academicYears, sections, cla
           </>
         }
       >
-        <FormGroup label="Name *">
-          <TextInput style={styles.input} placeholder="Class / section name" value={editName} onChangeText={setEditName} placeholderTextColor="#9CA3AF" />
-        </FormGroup>
         {classFields(true)}
         <View style={styles.inlineRow}>
           <Text style={styles.cardMeta}>

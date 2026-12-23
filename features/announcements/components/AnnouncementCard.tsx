@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Announcement } from '../types';
 import { Colors } from '../../../constants/theme';
+import { postedByLabel } from '../utils/postedBy';
 import { FontFamily } from '../../../constants/fonts';
 
 interface AnnouncementCardProps {
@@ -47,6 +48,10 @@ export const AnnouncementCard: React.FC<AnnouncementCardProps> = ({
     const first = announcement.targets[0];
     if (first.targetType === 'all') {
       return { label: 'All', icon: 'account-group-outline' as const };
+    }
+    const classNames = announcement.targets.map((t) => t.className).filter(Boolean);
+    if (first.targetType === 'class' || first.targetType === 'section') {
+      return { label: classNames.join(', ') || 'Class', icon: 'google-classroom' as const  };
     }
     const role = (first.targetRole || '').toLowerCase().trim();
     if (role === 'student') {
@@ -118,10 +123,12 @@ export const AnnouncementCard: React.FC<AnnouncementCardProps> = ({
 
         <View style={styles.roleBadge}>
           <MaterialCommunityIcons name={targetRoleInfo.icon} size={15} color="#92400E" />
-          <Text style={styles.roleLabel}>Role:</Text>
+          <Text style={styles.roleLabel}>For:</Text>
           <Text style={styles.roleValue}>{targetRoleInfo.label}</Text>
         </View>
       </View>
+
+      {postedByLabel(announcement) ? <Text style={styles.postedBy}>{postedByLabel(announcement)}</Text> : null}
     </TouchableOpacity>
   );
 };
@@ -171,6 +178,11 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     color: '#334155',
     lineHeight: 20,
+  },
+  postedBy: {
+    fontSize: 12,
+    fontFamily: FontFamily.semibold,
+    color: '#6B7280',
   },
   periodRow: {
     flexDirection: 'row',

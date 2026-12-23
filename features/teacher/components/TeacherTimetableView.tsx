@@ -137,7 +137,7 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
   const [transferModalVisible, setTransferModalVisible] = useState(false);
   const [selectedTransferSlot, setSelectedTransferSlot] = useState<any>(null);
 
-  const { requests, getTransferForPeriod } = useClassTransfers();
+  const { requests, getTransferForPeriod, refetch: refetchTransfers } = useClassTransfers();
 
   const pendingIncomingCount = useMemo(() => {
     return requests.filter(
@@ -241,15 +241,16 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await load(selectedDate);
+    await Promise.all([load(selectedDate), refetchTransfers()]);
     if (view === 'week') await loadWeek();
     setRefreshing(false);
-  }, [load, loadWeek, selectedDate, view]);
+  }, [load, loadWeek, refetchTransfers, selectedDate, view]);
 
   const switchView = (v: 'day' | 'week') => {
     setView(v);
   };
 
+  const todayStr = formatDateString(new Date());
   const basePeriods = data?.periods || [];
 
   const periods = useMemo(() => {
@@ -292,6 +293,24 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
         />
       }
     >
+      {pendingIncomingCount > 0 && (
+        <TouchableOpacity
+          style={styles.requestBanner}
+          activeOpacity={0.8}
+          onPress={() => {
+            setSelectedTransferSlot(null);
+            setTransferModalVisible(true);
+          }}
+        >
+          <Text style={styles.requestBannerText}>
+            {pendingIncomingCount === 1
+              ? '1 request to cover a class'
+              : `${pendingIncomingCount} requests to cover classes`}
+          </Text>
+          <Text style={styles.requestBannerAction}>Review</Text>
+        </TouchableOpacity>
+      )}
+
       {/* 1. Month Header & 7-Day Carousel Strip Card */}
       <View style={styles.calendarCard}>
         <View style={styles.calendarHeaderRow}>
@@ -520,7 +539,7 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
 
                   {/* Column 4: Golden Yellow Transfer Button matching screenshot */}
                   <View style={styles.actionsCol}>
-                    <TouchableOpacity
+                    {(selectedDate >= todayStr || transfer || p.isCovering) && <TouchableOpacity
                       style={[
                         styles.transferYellowBtn,
                         (transfer?.status === 'accepted' || p.isCovering) && styles.transferBtnAccepted,
@@ -563,7 +582,7 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
                           ? 'Pending'
                           : 'Transfer'}
                       </Text>
-                    </TouchableOpacity>
+                    </TouchableOpacity>}
                   </View>
                 </View>
               </View>
@@ -836,6 +855,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingLeft: 4,
   },
+  requestBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    backgroundColor: '#FFFBEB',
+  },
+  requestBannerText: { flex: 1, fontSize: 13, fontFamily: FontFamily.semibold, color: '#111827' },
+  requestBannerAction: { fontSize: 13, fontFamily: FontFamily.bold, color: '#92400E' },
   transferYellowBtn: {
     backgroundColor: '#FAB82C',
     borderRadius: 5,

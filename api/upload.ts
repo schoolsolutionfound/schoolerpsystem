@@ -44,25 +44,34 @@ export async function uploadDocumentApi(uri: string, fileName: string): Promise<
   }
 }
 
-/** Uploads one homework reference image and returns the link students open. */
-export async function uploadHomeworkImageApi(uri: string, fileName: string): Promise<{ name: string; url: string }> {
+const IMAGE_FOLDER_LIMIT = 10 * 1024 * 1024;
+
+/** Uploads one homework attachment of any type and returns the link students open. */
+export async function uploadHomeworkFileApi(
+  uri: string,
+  fileName: string,
+  mimeType?: string
+): Promise<{ name: string; url: string }> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
-    throw new AppError('User must be logged in to upload images', 'UNAUTHORIZED', 401);
+    throw new AppError('User must be logged in to upload files', 'UNAUTHORIZED', 401);
   }
 
   try {
     const response = await fetch(uri);
     const blob = await response.blob();
-    const name = (fileName || 'image.jpg').slice(-200);
+    const name = (fileName || 'file').slice(-200);
     const safeName = name.replace(/[^\w.\-]+/g, '_');
     const unique = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const storageRef = ref(storage, `homework_images/${currentUser.uid}/${unique}_${safeName}`);
-    const contentType = blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+    // Phones can hand over a blob with no type, so fall back to what the picker said.
+    const contentType = blob.type || mimeType || 'application/octet-stream';
+    const folder =
+      contentType.startsWith('image/') && blob.size < IMAGE_FOLDER_LIMIT ? 'homework_images' : 'homework_files';
+    const storageRef = ref(storage, `${folder}/${currentUser.uid}/${unique}_${safeName}`);
     await uploadBytes(storageRef, blob, { contentType });
     return { name, url: await getDownloadURL(storageRef) };
   } catch (error: any) {
-    console.error('Homework Image Upload Error:', error);
-    throw new AppError('Failed to upload homework image to storage.', 'STORAGE_UPLOAD_ERROR', 500);
+    console.error('Homework File Upload Error:', error);
+    throw new AppError('Failed to upload homework file to storage.', 'STORAGE_UPLOAD_ERROR', 500);
   }
 }

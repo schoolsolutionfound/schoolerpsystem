@@ -64,11 +64,11 @@ export function useClassTransfers() {
   return { requests, refetch, sendTransferRequest, respondToRequest, cancelTransferRequest, getTransferForPeriod };
 }
 
-/** Teachers of the same subject who could cover the given class. */
-export function useTransferCandidates(slotId: string | undefined) {
+/** Teachers who are free to cover the given class on the date. */
+export function useTransferCandidates(slotId: string | undefined, date: string | undefined) {
   return useQuery({
-    queryKey: ['class-transfer-candidates', slotId],
-    queryFn: () => fetchTransferCandidatesApi(slotId!),
-    enabled: Boolean(slotId),
+    queryKey: ['class-transfer-candidates', slotId, date],
+    queryFn: () => fetchTransferCandidatesApi(slotId!, date!),
+    enabled: Boolean(slotId && date),
   });
 }

@@ -619,6 +619,12 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
         date: selectedDate,
       });
     } catch (err: any) {
+      if (err?.code === 'INVALID_STUDENT') {
+        // A student moved class while this register was open; show the current list first.
+        await loadSlotData();
+        Alert.alert('Student List Changed', 'A student has moved to another class. The list has been updated. Please check the attendance and save again.');
+        return;
+      }
       Alert.alert('Error', err?.message || 'Failed to save attendance');
     } finally {
       setSaving(false);

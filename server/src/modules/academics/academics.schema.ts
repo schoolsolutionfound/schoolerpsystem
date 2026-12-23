@@ -179,7 +179,7 @@ const HomeworkAttachmentsSchema = z
     name: z.string().min(1).max(200),
     url: z.string().url().max(2000).startsWith('https://', 'Attachment links must use https'),
   }))
-  .max(10, 'Homework can have at most 10 images');
+  .max(10, 'Homework can have at most 10 attachments');
 
 export const CreateHomeworkSchema = z.object({
   classSectionId: z.string().min(1, 'classSectionId is required').max(100),

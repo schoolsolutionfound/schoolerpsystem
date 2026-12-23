@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, Platform, RefreshControl } from 'react-native';
+import { AppState, View, StyleSheet, ScrollView, Platform, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useUserStore } from '../../store/useUserStore';
@@ -121,47 +121,16 @@ export default function HomeScreen() {
     }
   }, [fetchAll]);
 
+  // Load on open, each time the parent returns to Home, and when the app or browser
+  // tab comes back into view, so newly marked attendance shows up.
   useEffect(() => {
-    let mounted = true;
-
-    fetchParentAttendanceApi()
-      .then((res) => {
-        if (mounted) {
-          setOverall(res?.overall || null);
-          if (res?.childName) {
-            useUserStore.getState().setUserProfile({
-              childName: res.childName,
-              childId: res.childId || '',
-              linkedStudentUSN: res.childUSN || '',
-              relation: res.relation || '',
-            });
-          }
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (mounted) setAttendanceLoading(false);
-      });
-
-    const today = toLocalYMD();
-    const utcDay = new Date(`${today}T00:00:00Z`).getUTCDay();
-
-    fetchParentTimetableApi(today)
-      .then((res) => {
-        if (mounted) {
-          const all = res?.slots || [];
-          setTodaySlots(all.filter((s: any) => s.dayOfWeek === utcDay));
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (mounted) setSlotsLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    if (activeTab !== 'home') return;
+    void fetchAll();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void fetchAll();
+    });
+    return () => sub.remove();
+  }, [activeTab, fetchAll]);
 
   const currentSlot = findCurrentSlot(todaySlots);
 

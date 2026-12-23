@@ -4,10 +4,12 @@ import * as schema from '../shared/db/schema.js';
 import { AnnouncementQueryInput, TargetInput } from './announcement.schema.js';
 
 export interface AnnouncementWithTargetsAndReadStatus extends schema.AnnouncementRecord {
-  targets: schema.AnnouncementTargetRecord[];
+  targets: (schema.AnnouncementTargetRecord & { className?: string })[];
   isRead?: boolean;
   readAt?: Date | null;
   readCount?: number;
+  postedByName?: string;
+  postedByRole?: string;
 }
 
 export class AnnouncementRepository {
@@ -455,6 +457,15 @@ export class AnnouncementRepository {
    * Class section IDs a teacher owns (class-teacher assignments + subject assignments).
    * Used to restrict non-manager announcement targeting to their own classes.
    */
+  async findClassNames(institutionCode: string, ids: string[]): Promise<Map<string, string>> {
+    if (!db || ids.length === 0) return new Map();
+    const rows = await db
+      .select({ id: schema.classSections.id, name: schema.classSections.name })
+      .from(schema.classSections)
+      .where(and(eq(schema.classSections.institutionCode, institutionCode), inArray(schema.classSections.id, ids)));
+    return new Map(rows.map((r) => [r.id, r.name]));
+  }
+
   async findTeacherClassIds(institutionCode: string, teacherId: string): Promise<string[]> {
     if (!db) return [];
 

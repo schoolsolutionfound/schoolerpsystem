@@ -12,6 +12,7 @@ vi.mock('../announcement.repository.js', () => ({
     getUnreadCount: vi.fn(),
     publishDueScheduled: vi.fn(),
     findTeacherClassIds: vi.fn(),
+    findClassNames: vi.fn(async () => new Map([['cs1', 'Class 6 A']])),
   },
 }));
 
@@ -19,6 +20,7 @@ vi.mock('../../shared/db/index.js', () => ({
   db: null,
   dbFindUserById: vi.fn(),
   dbFindUserByIdOrUid: vi.fn(),
+  dbFindUsersByIdsOrUids: vi.fn(async () => []),
   dbFindStudentByUsnInInstitution: vi.fn(),
   dbFindStudentClassSectionId: vi.fn(),
 }));
@@ -28,6 +30,7 @@ import { announcementRepository } from '../announcement.repository.js';
 import {
   dbFindUserById,
   dbFindUserByIdOrUid,
+  dbFindUsersByIdsOrUids,
   dbFindStudentByUsnInInstitution,
   dbFindStudentClassSectionId,
 } from '../../shared/db/index.js';
@@ -330,5 +333,23 @@ describe('listAnnouncements scoping (fix 3: teachers only see their own)', () =>
     await announcementService.listAnnouncements(INST, {}, { limit: 100, offset: 0 }, admin);
 
     expect(repo.list).toHaveBeenCalledWith(INST, {}, { limit: 100, offset: 0 }, { createdBy: undefined });
+  });
+});
+
+describe('who posted an announcement', () => {
+  it('adds the author name, role and the target class name', async () => {
+    vi.mocked(dbFindUsersByIdsOrUids).mockResolvedValueOnce([
+      { id: 'u1', firebaseUid: 'uid-principal', fullName: 'Asha Rao', role: 'Principal' },
+    ] as any);
+    repo.findClassNames.mockResolvedValueOnce(new Map([['cs1', 'Class 6 A']]));
+    repo.list.mockResolvedValueOnce({
+      items: [makeAnnouncement({ createdBy: 'uid-principal', targets: [{ targetType: 'class', classId: 'cs1' }] })],
+      total: 1,
+    });
+
+    const { items } = await announcementService.listAnnouncements(INST, {}, { limit: 100, offset: 0 }, admin);
+
+    expect(items[0]).toMatchObject({ postedByName: 'Asha Rao', postedByRole: 'principal' });
+    expect(items[0].targets[0].className).toBe('Class 6 A');
   });
 });

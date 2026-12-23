@@ -21,7 +21,7 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { useUserStore } from '../../../store/useUserStore';
 import { generateParentFeeReceiptPdf } from '../utils/receiptPdfGenerator';
-import { fetchParentFeesApi } from '../../../api/academics';
+import { fetchParentFeesApi, fetchMyFeePaymentsApi, type FeePaymentDto } from '../../../api/academics';
 import { FeeSummarySkeleton } from '../../shared/components/skeletons/SharedSkeletons';
 import { FeeCheckoutView, type FeeCheckoutLine } from '../../shared/payments/FeeCheckoutView';
 
@@ -30,7 +30,6 @@ export interface ParentHomeFeeSummaryProps {
 }
 
 type TabType = 'payment' | 'structure' | 'history';
-type PaymentMethodType = 'upi' | 'debit' | 'credit' | 'netbanking';
 
 interface FeeStructureItem {
   slNo: number;
@@ -46,15 +45,14 @@ interface FeeTypeItem {
   pending: number;
 }
 
-interface PaymentHistoryItem {
-  id: string;
-  date: string;
-  particulars: string;
-  amount: number;
-  status: 'Paid';
-  receiptNo: string;
-  method: string;
-}
+type PaymentHistoryItem = FeePaymentDto;
+
+const STATUS_LABELS: Record<string, string> = {
+  paid: 'Paid',
+  refunded: 'Refunded',
+  partially_refunded: 'Part refund',
+  cancelled: 'Cancelled',
+};
 
 interface FeeRecord {
   id: string;
@@ -81,12 +79,13 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
 
   const [activeTab, setActiveTab] = useState<TabType>('payment');
   const [feeRecords, setFeeRecords] = useState<FeeRecord[]>([]);
+  // null when the history could not be loaded
+  const [payments, setPayments] = useState<PaymentHistoryItem[] | null>([]);
   const [selectedFeeTypeId, setSelectedFeeTypeId] = useState<string>('');
   const [showFeeTypeModal, setShowFeeTypeModal] = useState<boolean>(false);
 
   const [enteredAmount, setEnteredAmount] = useState<string>('');
   const [isEditingAmount, setIsEditingAmount] = useState<boolean>(false);
-  const [selectedMethod, setSelectedMethod] = useState<PaymentMethodType>('upi');
   const [selectedReceipt, setSelectedReceipt] = useState<PaymentHistoryItem | null>(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -95,14 +94,10 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
   const [checkoutAmount, setCheckoutAmount] = useState<number | undefined>(undefined);
 
   const loadFees = useCallback(async () => {
-    try {
-      const res = await fetchParentFeesApi();
-      setFeeRecords(Array.isArray(res) ? res : []);
-    } catch {
-      setFeeRecords([]);
-    } finally {
-      setLoading(false);
-    }
+    const [fees, history] = await Promise.allSettled([fetchParentFeesApi(), fetchMyFeePaymentsApi()]);
+    setFeeRecords(fees.status === 'fulfilled' && Array.isArray(fees.value) ? fees.value : []);
+    setPayments(history.status === 'fulfilled' && Array.isArray(history.value) ? history.value : null);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -130,22 +125,6 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
         particulars: record.title,
         amount: Number(record.totalDue ?? record.amount) || 0,
       })),
-    [feeRecords]
-  );
-
-  const dynamicHistoryList: PaymentHistoryItem[] = useMemo(
-    () =>
-      feeRecords
-        .filter((record) => Number(record.paid ?? (record.status === 'paid' ? record.amount : 0)) > 0)
-        .map((record) => ({
-          id: record.id,
-          date: record.paymentDate || '',
-          particulars: record.title,
-          amount: Number(record.paid ?? record.amount) || 0,
-          status: 'Paid' as const,
-          receiptNo: record.receiptNo || '',
-          method: record.paymentMethod || '',
-        })),
     [feeRecords]
   );
 
@@ -393,93 +372,6 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
               </TouchableOpacity>
             </View>
 
-            <Text style={[styles.inputSectionLabel, { marginTop: 18 }]}>Payment Method</Text>
-            <View style={styles.methodsGrid}>
-              <TouchableOpacity
-                style={[
-                  styles.methodCard,
-                  selectedMethod === 'upi' && styles.methodCardSelected,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setSelectedMethod('upi')}
-              >
-                <View style={styles.methodCardTop}>
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      selectedMethod === 'upi' && styles.radioCircleSelected,
-                    ]}
-                  >
-                    {selectedMethod === 'upi' && <View style={styles.radioDot} />}
-                  </View>
-                </View>
-                <Text style={styles.methodLabel}>UPI</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.methodCard,
-                  selectedMethod === 'debit' && styles.methodCardSelected,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setSelectedMethod('debit')}
-              >
-                <View style={styles.methodCardTop}>
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      selectedMethod === 'debit' && styles.radioCircleSelected,
-                    ]}
-                  >
-                    {selectedMethod === 'debit' && <View style={styles.radioDot} />}
-                  </View>
-                </View>
-                <Text style={styles.methodLabel}>Debit Card</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.methodCard,
-                  selectedMethod === 'credit' && styles.methodCardSelected,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setSelectedMethod('credit')}
-              >
-                <View style={styles.methodCardTop}>
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      selectedMethod === 'credit' && styles.radioCircleSelected,
-                    ]}
-                  >
-                    {selectedMethod === 'credit' && <View style={styles.radioDot} />}
-                  </View>
-                </View>
-                <Text style={styles.methodLabel}>Credit Card</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.methodCard,
-                  selectedMethod === 'netbanking' && styles.methodCardSelected,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setSelectedMethod('netbanking')}
-              >
-                <View style={styles.methodCardTop}>
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      selectedMethod === 'netbanking' && styles.radioCircleSelected,
-                    ]}
-                  >
-                    {selectedMethod === 'netbanking' && <View style={styles.radioDot} />}
-                  </View>
-                </View>
-                <Text style={styles.methodLabel}>Net Banking</Text>
-              </TouchableOpacity>
-            </View>
-
             <TouchableOpacity
               style={styles.proceedBtn}
               activeOpacity={0.85}
@@ -552,8 +444,14 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
           <View style={styles.cardContainer}>
             <Text style={styles.cardHeaderTitle}>Pay History</Text>
 
+            {!payments?.length && (
+              <Text style={styles.tableBodyDateText}>
+                {payments ? 'No payments yet.' : 'Payment history could not be loaded. Refresh to try again.'}
+              </Text>
+            )}
+
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ minWidth: '100%' }}>
-              <View style={[styles.tableBox, { minWidth: 480 }]}>
+              <View style={[styles.tableBox, { minWidth: 500 }]}>
                 <View style={styles.tableHeaderRow}>
                   <View style={[styles.tableCol, { width: 95, alignItems: 'flex-start', paddingLeft: 10 }]}>
                     <Text style={styles.tableColHeader}>Date</Text>
@@ -567,7 +465,7 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
                     <Text style={styles.tableColHeader}>Amount (₹)</Text>
                   </View>
                   <View style={styles.tableDividerVertical} />
-                  <View style={[styles.tableCol, { width: 65 }]}>
+                  <View style={[styles.tableCol, { width: 85 }]}>
                     <Text style={styles.tableColHeader}>Status</Text>
                   </View>
                   <View style={styles.tableDividerVertical} />
@@ -576,7 +474,7 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
                   </View>
                 </View>
 
-                {dynamicHistoryList.map((item) => (
+                {(payments || []).map((item) => (
                   <View key={item.id}>
                     <View style={styles.tableDividerHorizontal} />
                     <View style={styles.tableBodyRow}>
@@ -594,12 +492,14 @@ export const ParentHomeFeeSummary: React.FC<ParentHomeFeeSummaryProps> = ({ onBa
                         </Text>
                       </View>
                       <View style={styles.tableDividerVertical} />
-                      <View style={[styles.tableCol, { width: 65 }]}>
-                        <Text style={styles.paidPlainText}>Paid</Text>
+                      <View style={[styles.tableCol, { width: 85 }]}>
+                        <Text style={[styles.paidPlainText, item.status !== 'paid' && { color: '#B91C1C' }]}>
+                          {STATUS_LABELS[item.status] || item.status}
+                        </Text>
                       </View>
                       <View style={styles.tableDividerVertical} />
                       <View style={[styles.tableCol, { width: 95 }]}>
-                        {item.receiptNo && item.date && item.method && item.particulars ? (
+                        {item.status === 'paid' && item.receiptNo && item.date && item.method && item.particulars ? (
                           <TouchableOpacity
                             style={styles.downloadActionBtn}
                             activeOpacity={0.7}
@@ -969,54 +869,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: FontFamily.bold,
     color: '#111827',
-  },
-  methodsGrid: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 6,
-  },
-  methodCard: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 5,
-    padding: 8,
-    justifyContent: 'space-between',
-    minHeight: 68,
-  },
-  methodCardSelected: {
-    borderColor: '#FDC836',
-    backgroundColor: '#FFFDF0',
-  },
-  methodCardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  methodLabel: {
-    fontSize: 11,
-    fontFamily: FontFamily.medium,
-    color: '#111827',
-    marginTop: 8,
-  },
-  radioCircle: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 1.5,
-    borderColor: '#D1D5DB',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioCircleSelected: {
-    borderColor: '#FDC836',
-  },
-  radioDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#FDC836',
   },
   proceedBtn: {
     backgroundColor: '#FDC836',
