@@ -248,7 +248,7 @@ export const AdminParentsView: React.FC<AdminParentsViewProps> = ({
       setCreateModalOpen(false);
       resetForm();
       if (res?.inviteSent) {
-        Alert.alert('Parent Created', `Invite email with the temporary password was sent to ${email.trim().toLowerCase()}.`);
+        Alert.alert('Parent Created', `An email with the temporary password was sent to ${email.trim().toLowerCase()}. Ask them to check spam too.\n\nIf it does not arrive, open this parent and use Reset Password to get a new one.`);
       } else if (res?.tempPassword) {
         Alert.alert(
           'Parent Created',
