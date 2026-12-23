@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, StyleSheet, Text, ScrollView, RefreshControl } from 'react-native';
+import { View, StyleSheet, Text, ScrollView, RefreshControl, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { fetchParentHomeworkApi } from '../../../api/academics';
 import { toLocalYMD } from '../../../utils/localDate';
+import { HomeworkDetailModal, type HomeworkAttachment } from '../../shared/components/HomeworkDetailModal';
 
 interface HomeworkItem {
   id: string;
@@ -14,6 +15,8 @@ interface HomeworkItem {
   priority: string;
   status: string;
   createdAt: string;
+  assignedDate?: string;
+  attachments?: HomeworkAttachment[] | null;
 }
 
 export const ParentHomeworkView: React.FC = () => {
@@ -21,6 +24,7 @@ export const ParentHomeworkView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [selected, setSelected] = useState<HomeworkItem | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
@@ -94,7 +98,14 @@ export const ParentHomeworkView: React.FC = () => {
           homework.map((hw) => {
             const overdue = hw.status === 'active' && isOverdue(hw.dueDate);
             return (
-              <View key={hw.id} style={[styles.card, overdue && styles.cardOverdue]}>
+              <TouchableOpacity
+                key={hw.id}
+                style={[styles.card, overdue && styles.cardOverdue]}
+                onPress={() => setSelected(hw)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={`Open homework ${hw.title}`}
+              >
                 <View style={styles.cardTop}>
                   <View style={[styles.priorityDot, { backgroundColor: priorityColor(hw.priority) }]} />
                   <Text style={styles.cardTitle} numberOfLines={1}>{hw.title}</Text>
@@ -114,15 +125,25 @@ export const ParentHomeworkView: React.FC = () => {
                       Due: {hw.dueDate}
                     </Text>
                   </View>
+                  {hw.attachments && hw.attachments.length > 0 && (
+                    <View style={styles.metaChip}>
+                      <MaterialCommunityIcons name="image-outline" size={14} color="#6B6B6B" />
+                      <Text style={styles.metaText}>
+                        {hw.attachments.length === 1 ? '1 image' : `${hw.attachments.length} images`}
+                      </Text>
+                    </View>
+                  )}
                   <View style={[styles.priorityBadge, { backgroundColor: priorityColor(hw.priority) + '18' }]}>
                     <Text style={[styles.priorityBadgeText, { color: priorityColor(hw.priority) }]}>{hw.priority}</Text>
                   </View>
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           })
         )}
       </ScrollView>
+
+      <HomeworkDetailModal homework={selected} onClose={() => setSelected(null)} />
     </View>
   );
 };

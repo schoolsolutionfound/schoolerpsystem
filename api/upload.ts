@@ -43,3 +43,26 @@ export async function uploadDocumentApi(uri: string, fileName: string): Promise<
     throw new AppError('Failed to upload document to storage.', 'STORAGE_UPLOAD_ERROR', 500);
   }
 }
+
+/** Uploads one homework reference image and returns the link students open. */
+export async function uploadHomeworkImageApi(uri: string, fileName: string): Promise<{ name: string; url: string }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new AppError('User must be logged in to upload images', 'UNAUTHORIZED', 401);
+  }
+
+  try {
+    const response = await fetch(uri);
+    const blob = await response.blob();
+    const name = (fileName || 'image.jpg').slice(-200);
+    const safeName = name.replace(/[^\w.\-]+/g, '_');
+    const unique = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const storageRef = ref(storage, `homework_images/${currentUser.uid}/${unique}_${safeName}`);
+    const contentType = blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+    await uploadBytes(storageRef, blob, { contentType });
+    return { name, url: await getDownloadURL(storageRef) };
+  } catch (error: any) {
+    console.error('Homework Image Upload Error:', error);
+    throw new AppError('Failed to upload homework image to storage.', 'STORAGE_UPLOAD_ERROR', 500);
+  }
+}

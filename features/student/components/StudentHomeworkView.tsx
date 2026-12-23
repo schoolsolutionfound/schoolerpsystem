@@ -5,6 +5,8 @@ import { BorderRadius } from '../../../constants/theme';
 import { FontFamily } from '../../../constants/fonts';
 import { fetchMyTimetableApi, fetchStudentHomeworkApi } from '../../../api/academics';
 import { toLocalYMD } from '../../../utils/localDate';
+import { daysUntil, dueLabel, dueTone, formatDate } from '../../shared/utils/homeworkDates';
+import { HomeworkDetailModal, type HomeworkAttachment } from '../../shared/components/HomeworkDetailModal';
 
 interface HomeworkItem {
   id: string;
@@ -15,36 +17,10 @@ interface HomeworkItem {
   assignedDate?: string;
   priority: string;
   status: string;
+  attachments?: HomeworkAttachment[] | null;
 }
 
 type Filter = 'all' | 'upcoming' | 'past';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Whole days from today to a YYYY-MM-DD date (negative when it has passed). */
-function daysUntil(ymd: string): number {
-  const utc = (value: string) => Date.parse(`${value.slice(0, 10)}T00:00:00Z`);
-  return Math.round((utc(ymd) - utc(toLocalYMD())) / DAY_MS);
-}
-
-function formatDate(ymd?: string): string {
-  if (!ymd) return '';
-  const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function dueLabel(days: number): string {
-  if (days === 0) return 'Due today';
-  if (days === 1) return 'Due tomorrow';
-  if (days > 1) return `${days} days left`;
-  return days === -1 ? '1 day overdue' : `${-days} days overdue`;
-}
-
-function dueTone(days: number) {
-  if (days < 0) return { bg: '#FEE2E2', text: '#B91C1C' };
-  if (days <= 1) return { bg: '#FEF3C7', text: '#92400E' };
-  return { bg: '#DCFCE7', text: '#166534' };
-}
 
 export const StudentHomeworkView: React.FC = () => {
   const [homework, setHomework] = useState<HomeworkItem[]>([]);
@@ -53,6 +29,7 @@ export const StudentHomeworkView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [selected, setSelected] = useState<HomeworkItem | null>(null);
 
   const fetchData = useCallback(async () => {
     // Homework only carries a subject id; the timetable supplies the names.
@@ -103,9 +80,17 @@ export const StudentHomeworkView: React.FC = () => {
   const renderCard = (hw: HomeworkItem) => {
     const days = daysUntil(hw.dueDate);
     const tone = dueTone(days);
+    const imageCount = hw.attachments?.length || 0;
     const important = hw.priority === 'high' || hw.priority === 'urgent';
     return (
-      <View key={hw.id} style={styles.card}>
+      <TouchableOpacity
+        key={hw.id}
+        style={styles.card}
+        onPress={() => setSelected(hw)}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel={`Open homework ${hw.title}`}
+      >
         <View style={styles.cardTop}>
           <Text style={styles.subject} numberOfLines={1}>{subjectNames[hw.subjectId] || 'Homework'}</Text>
           <View style={[styles.badge, { backgroundColor: tone.bg }]}>
@@ -114,7 +99,7 @@ export const StudentHomeworkView: React.FC = () => {
         </View>
 
         <Text style={styles.cardTitle}>{hw.title}</Text>
-        {hw.description ? <Text style={styles.cardDesc}>{hw.description}</Text> : null}
+        {hw.description ? <Text style={styles.cardDesc} numberOfLines={2}>{hw.description}</Text> : null}
 
         <View style={styles.cardFooter}>
           <View style={styles.dateCol}>
@@ -125,6 +110,12 @@ export const StudentHomeworkView: React.FC = () => {
             <Text style={styles.dateLabel}>Due</Text>
             <Text style={styles.dateValue}>{formatDate(hw.dueDate)}</Text>
           </View>
+          {imageCount > 0 && (
+            <View style={styles.imageCount}>
+              <MaterialCommunityIcons name="image-outline" size={14} color="#6B7280" />
+              <Text style={styles.dateLabel}>{imageCount === 1 ? '1 image' : `${imageCount} images`}</Text>
+            </View>
+          )}
           {important && (
             <View style={styles.priority}>
               <MaterialCommunityIcons name="flag" size={14} color="#B91C1C" />
@@ -132,7 +123,7 @@ export const StudentHomeworkView: React.FC = () => {
             </View>
           )}
         </View>
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -183,6 +174,12 @@ export const StudentHomeworkView: React.FC = () => {
           visible.map(renderCard)
         )}
       </ScrollView>
+
+      <HomeworkDetailModal
+        homework={selected}
+        subjectName={selected ? subjectNames[selected.subjectId] : undefined}
+        onClose={() => setSelected(null)}
+      />
     </View>
   );
 };
@@ -244,7 +241,9 @@ const styles = StyleSheet.create({
   cardFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 24,
+    flexWrap: 'wrap',
+    columnGap: 20,
+    rowGap: 8,
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
@@ -253,6 +252,7 @@ const styles = StyleSheet.create({
   dateCol: { gap: 1 },
   dateLabel: { fontSize: 11, fontFamily: FontFamily.regular, color: '#6B7280' },
   dateValue: { fontSize: 12, fontFamily: FontFamily.semibold, color: '#111827' },
+  imageCount: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   priority: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
   priorityText: { fontSize: 11, fontFamily: FontFamily.semibold, color: '#B91C1C' },
 });

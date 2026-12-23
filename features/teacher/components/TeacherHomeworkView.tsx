@@ -25,6 +25,7 @@ import {
   fetchClassSubjectsApi,
   deleteHomeworkApi,
 } from '../../../api/academics';
+import { uploadHomeworkImageApi } from '../../../api/upload';
 import { TeacherHomeworkSkeleton } from './skeletons';
 
 export interface ReferenceImageItem {
@@ -43,8 +44,10 @@ interface HomeworkItem {
   priority?: string;
   status: string;
   createdAt: string;
-  referenceImages?: ReferenceImageItem[];
+  attachments?: { name: string; url: string }[] | null;
 }
+
+const MAX_IMAGES = 10;
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -197,7 +200,7 @@ export const TeacherHomeworkView: React.FC = () => {
     }
     setSelectedSubject(hw.subjectId || '');
     setDueDate(hw.dueDate || '');
-    setReferenceImages(hw.referenceImages || []);
+    setReferenceImages((hw.attachments || []).map((a) => ({ id: a.url, uri: a.url, name: a.name })));
     setIsCreateClassOpen(false);
     setIsCreateSubjectOpen(false);
     setIsCalendarOpen(false);
@@ -218,13 +221,21 @@ export const TeacherHomeworkView: React.FC = () => {
     setShowCreate(true);
   };
 
+  const addReferenceImages = (images: ReferenceImageItem[]) => {
+    const room = MAX_IMAGES - referenceImages.length;
+    if (images.length > room) {
+      Alert.alert('Too Many Images', `You can attach up to ${MAX_IMAGES} images to one homework.`);
+    }
+    setReferenceImages((prev) => [...prev, ...images].slice(0, MAX_IMAGES));
+  };
+
   // Multiple reference images picker
   const handlePickMultipleImages = async () => {
     try {
       const res = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
-        quality: 0.8,
+        quality: 0.6,
       });
 
       if (!res.canceled && res.assets && res.assets.length > 0) {
@@ -233,7 +244,7 @@ export const TeacherHomeworkView: React.FC = () => {
           uri: a.uri,
           name: a.fileName || `Image ${referenceImages.length + idx + 1}.jpg`,
         }));
-        setReferenceImages((prev) => [...prev, ...newImgs]);
+        addReferenceImages(newImgs);
       }
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Could not pick images');
@@ -243,7 +254,7 @@ export const TeacherHomeworkView: React.FC = () => {
   const handleCaptureCameraImage = async () => {
     try {
       const res = await ImagePicker.launchCameraAsync({
-        quality: 0.8,
+        quality: 0.6,
       });
 
       if (!res.canceled && res.assets && res.assets.length > 0) {
@@ -253,7 +264,7 @@ export const TeacherHomeworkView: React.FC = () => {
           uri: a.uri,
           name: a.fileName || `Photo ${referenceImages.length + 1}.jpg`,
         };
-        setReferenceImages((prev) => [...prev, newImg]);
+        addReferenceImages([newImg]);
       }
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Could not capture photo');
@@ -270,12 +281,29 @@ export const TeacherHomeworkView: React.FC = () => {
       return;
     }
     setCreating(true);
+    // Images already saved have an https link; new ones are still on this device.
+    let attachments: { name: string; url: string }[];
+    try {
+      attachments = await Promise.all(
+        referenceImages.map((img) =>
+          img.uri.startsWith('https://') ? { name: img.name, url: img.uri } : uploadHomeworkImageApi(img.uri, img.name),
+        ),
+      );
+    } catch {
+      setCreating(false);
+      Alert.alert(
+        'Images Not Uploaded',
+        'The images could not be uploaded, so this homework has not been saved. Try again, or remove the images and save without them.',
+      );
+      return;
+    }
     try {
       if (editingHomeworkId) {
         await updateHomeworkApi(editingHomeworkId, {
           title: title.trim(),
           description: description.trim(),
           dueDate: dueDate.trim(),
+          attachments,
         });
         setHomework((prev) =>
           prev.map((h) =>
@@ -287,7 +315,7 @@ export const TeacherHomeworkView: React.FC = () => {
                   dueDate: dueDate.trim(),
                   classSectionId: selectedClass,
                   subjectId: selectedSubject,
-                  referenceImages: [...referenceImages],
+                  attachments,
                 }
               : h
           )
@@ -300,6 +328,7 @@ export const TeacherHomeworkView: React.FC = () => {
           description: description.trim(),
           dueDate: dueDate.trim(),
           priority: 'normal',
+          attachments,
         });
         if (res) {
           const newItem: HomeworkItem = {
@@ -312,7 +341,7 @@ export const TeacherHomeworkView: React.FC = () => {
             priority: 'normal',
             status: 'active',
             createdAt: new Date().toISOString(),
-            referenceImages: [...referenceImages],
+            attachments,
           };
           setHomework((prev) => [newItem, ...prev]);
         }
@@ -416,11 +445,11 @@ export const TeacherHomeworkView: React.FC = () => {
                 <View style={styles.metaChip}>
                   <Text style={styles.metaText}>Due: {hw.dueDate}</Text>
                 </View>
-                {hw.referenceImages && hw.referenceImages.length > 0 && (
+                {hw.attachments && hw.attachments.length > 0 && (
                   <View style={styles.cardImageBadge}>
                     <MaterialCommunityIcons name="image-multiple" size={12} color="#0284C7" />
                     <Text style={styles.cardImageBadgeText}>
-                      {hw.referenceImages.length} {hw.referenceImages.length === 1 ? 'image' : 'images'}
+                      {hw.attachments.length} {hw.attachments.length === 1 ? 'image' : 'images'}
                     </Text>
                   </View>
                 )}

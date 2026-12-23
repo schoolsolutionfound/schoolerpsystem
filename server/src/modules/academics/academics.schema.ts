@@ -173,6 +173,14 @@ export type SaveMarksInput = z.infer<typeof SaveMarksSchema>;
 
 export const HOMEWORK_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 
+// Files are uploaded to storage by the app; only their links are saved here.
+const HomeworkAttachmentsSchema = z
+  .array(z.object({
+    name: z.string().min(1).max(200),
+    url: z.string().url().max(2000).startsWith('https://', 'Attachment links must use https'),
+  }))
+  .max(10, 'Homework can have at most 10 images');
+
 export const CreateHomeworkSchema = z.object({
   classSectionId: z.string().min(1, 'classSectionId is required').max(100),
   subjectId: z.string().min(1, 'subjectId is required').max(100),
@@ -180,6 +188,7 @@ export const CreateHomeworkSchema = z.object({
   description: z.string().max(5000).optional().default(''),
   dueDate: z.string().regex(dateRegex, 'dueDate must be YYYY-MM-DD'),
   priority: z.enum(HOMEWORK_PRIORITIES).optional().default('normal'),
+  attachments: HomeworkAttachmentsSchema.optional().default([]),
 });
 
 export const UpdateHomeworkSchema = z.object({
@@ -187,6 +196,7 @@ export const UpdateHomeworkSchema = z.object({
   description: z.string().max(5000).optional(),
   dueDate: z.string().regex(dateRegex).optional(),
   priority: z.enum(HOMEWORK_PRIORITIES).optional(),
+  attachments: HomeworkAttachmentsSchema.optional(),
   status: z.enum(['active', 'closed', 'archived']).optional(),
 });
 
