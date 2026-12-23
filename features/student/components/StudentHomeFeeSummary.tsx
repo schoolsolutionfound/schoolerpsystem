@@ -1,7 +1,7 @@
 /**
  * @file StudentHomeFeeSummary.tsx
  * @description Student Fees & Dues View with Payment, Fee Structure, and Pay History.
- * Designed matching the user-provided design with all icons removed except payment method icons.
+ * The payment method is chosen in the gateway checkout, not on this screen.
  */
 
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
@@ -25,12 +25,7 @@ import { fetchMyFeesApi } from '../../../api/academics';
 import { FeeSummarySkeleton } from '../../shared/components/skeletons/SharedSkeletons';
 import { FeeCheckoutView, type FeeCheckoutLine } from '../../shared/payments/FeeCheckoutView';
 
-export interface StudentHomeFeeSummaryProps {
-  onBack?: () => void;
-}
-
 type TabType = 'payment' | 'structure' | 'history';
-type PaymentMethodType = 'upi' | 'debit' | 'credit' | 'netbanking';
 
 interface FeeStructureItem {
   slNo: number;
@@ -73,7 +68,7 @@ interface FeeRecord {
   paymentMethod?: string;
 }
 
-export const StudentHomeFeeSummary: React.FC<StudentHomeFeeSummaryProps> = ({ onBack }) => {
+export const StudentHomeFeeSummary: React.FC = () => {
   const institutionName = useUserStore((s) => s.institutionName);
   const fullName = useUserStore((s) => s.fullName) || '';
   const rollNoOrUSN = useUserStore((s) => s.rollNoOrUSN) || '';
@@ -86,7 +81,6 @@ export const StudentHomeFeeSummary: React.FC<StudentHomeFeeSummaryProps> = ({ on
 
   const [enteredAmount, setEnteredAmount] = useState<string>('');
   const [isEditingAmount, setIsEditingAmount] = useState<boolean>(false);
-  const [selectedMethod, setSelectedMethod] = useState<PaymentMethodType>('upi');
   const [selectedReceipt, setSelectedReceipt] = useState<PaymentHistoryItem | null>(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -239,17 +233,6 @@ export const StudentHomeFeeSummary: React.FC<StudentHomeFeeSummaryProps> = ({ on
   if (loading) {
     return (
       <View style={styles.container}>
-        <View style={styles.topHeader}>
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={onBack}
-            activeOpacity={0.7}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          >
-            <Feather name="chevron-left" size={28} color="#111827" />
-          </TouchableOpacity>
-          <Text style={styles.topHeaderTitle}>Fees</Text>
-        </View>
         <FeeSummarySkeleton />
       </View>
     );
@@ -257,22 +240,6 @@ export const StudentHomeFeeSummary: React.FC<StudentHomeFeeSummaryProps> = ({ on
 
   return (
     <View style={styles.container}>
-      {/* Soft warm decor in top right matching student theme */}
-      <View style={styles.decorCircle} pointerEvents="none" />
-
-      {/* Top Header Bar */}
-      <View style={styles.topHeader}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={onBack}
-          activeOpacity={0.7}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <Feather name="chevron-left" size={28} color="#111827" />
-        </TouchableOpacity>
-        <Text style={styles.topHeaderTitle}>Fees</Text>
-      </View>
-
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -405,98 +372,6 @@ export const StudentHomeFeeSummary: React.FC<StudentHomeFeeSummaryProps> = ({ on
                 }}
               >
                 <Text style={styles.payFullAmountBtnText}>Pay Full Amount</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Payment Method Section (NO ICONS) */}
-            <Text style={[styles.inputSectionLabel, { marginTop: 18 }]}>Payment Method</Text>
-            <View style={styles.methodsGrid}>
-              {/* UPI */}
-              <TouchableOpacity
-                style={[
-                  styles.methodCard,
-                  selectedMethod === 'upi' && styles.methodCardSelected,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setSelectedMethod('upi')}
-              >
-                <View style={styles.methodCardTop}>
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      selectedMethod === 'upi' && styles.radioCircleSelected,
-                    ]}
-                  >
-                    {selectedMethod === 'upi' && <View style={styles.radioDot} />}
-                  </View>
-                </View>
-                <Text style={styles.methodLabel}>UPI</Text>
-              </TouchableOpacity>
-
-              {/* Debit Card */}
-              <TouchableOpacity
-                style={[
-                  styles.methodCard,
-                  selectedMethod === 'debit' && styles.methodCardSelected,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setSelectedMethod('debit')}
-              >
-                <View style={styles.methodCardTop}>
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      selectedMethod === 'debit' && styles.radioCircleSelected,
-                    ]}
-                  >
-                    {selectedMethod === 'debit' && <View style={styles.radioDot} />}
-                  </View>
-                </View>
-                <Text style={styles.methodLabel}>Debit Card</Text>
-              </TouchableOpacity>
-
-              {/* Credit Card */}
-              <TouchableOpacity
-                style={[
-                  styles.methodCard,
-                  selectedMethod === 'credit' && styles.methodCardSelected,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setSelectedMethod('credit')}
-              >
-                <View style={styles.methodCardTop}>
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      selectedMethod === 'credit' && styles.radioCircleSelected,
-                    ]}
-                  >
-                    {selectedMethod === 'credit' && <View style={styles.radioDot} />}
-                  </View>
-                </View>
-                <Text style={styles.methodLabel}>Credit Card</Text>
-              </TouchableOpacity>
-
-              {/* Net Banking */}
-              <TouchableOpacity
-                style={[
-                  styles.methodCard,
-                  selectedMethod === 'netbanking' && styles.methodCardSelected,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setSelectedMethod('netbanking')}
-              >
-                <View style={styles.methodCardTop}>
-                  <View
-                    style={[
-                      styles.radioCircle,
-                      selectedMethod === 'netbanking' && styles.radioCircleSelected,
-                    ]}
-                  >
-                    {selectedMethod === 'netbanking' && <View style={styles.radioDot} />}
-                  </View>
-                </View>
-                <Text style={styles.methodLabel}>Net Banking</Text>
               </TouchableOpacity>
             </View>
 
@@ -806,36 +681,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FAF8F5',
   },
-  decorCircle: {
-    position: 'absolute',
-    top: -40,
-    right: -40,
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    backgroundColor: '#FEF3C7',
-    opacity: 0.6,
-  },
-  topHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 8,
-    gap: 8,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-  },
-  topHeaderTitle: {
-    fontSize: 20,
-    fontFamily: FontFamily.bold,
-    color: '#111827',
-  },
-
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 6,
@@ -1012,80 +857,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: FontFamily.bold,
     color: '#111827',
-  },
-
-  /* ─── Payment Methods ─────────────────────────────────────────────── */
-  methodsGrid: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 6,
-  },
-  methodCard: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 5,
-    padding: 8,
-    justifyContent: 'space-between',
-    minHeight: 68,
-  },
-  methodCardSelected: {
-    borderColor: '#FDC836',
-    backgroundColor: '#FFFDF0',
-  },
-  methodCardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  methodLabel: {
-    fontSize: 11,
-    fontFamily: FontFamily.medium,
-    color: '#111827',
-    marginTop: 8,
-  },
-  radioCircle: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 1.5,
-    borderColor: '#D1D5DB',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioCircleSelected: {
-    borderColor: '#FDC836',
-  },
-  radioDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#FDC836',
-  },
-
-  /* ─── Custom UPI Emblem Slants ────────────────────────────────────── */
-  upiIconContainer: {
-    width: 20,
-    height: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  upiSlantOrange: {
-    width: 6,
-    height: 15,
-    backgroundColor: '#EA580C',
-    transform: [{ skewX: '-25deg' }],
-    marginRight: 2,
-    borderRadius: 1,
-  },
-  upiSlantGreen: {
-    width: 6,
-    height: 15,
-    backgroundColor: '#16A34A',
-    transform: [{ skewX: '-25deg' }],
-    borderRadius: 1,
   },
 
   /* ─── Proceed to Pay Button ───────────────────────────────────────── */

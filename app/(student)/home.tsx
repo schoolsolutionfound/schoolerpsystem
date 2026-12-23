@@ -75,6 +75,12 @@ export default function HomeScreen() {
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [todaySlots, setTodaySlots] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  // Re-render every 30s so the current period moves on by itself.
+  const [, setClockTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setClockTick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const fetchAll = useCallback(async () => {
     if (!isProfileSynced) return;
@@ -177,6 +183,7 @@ export default function HomeScreen() {
               <StudentHomePeriodsList
                 loading={slotsLoading}
                 slots={todaySlots}
+                currentSlotId={currentSlot?.id}
                 onSchedulePress={() => setActiveTab('schedule')}
               />
             </ScrollView>
@@ -195,7 +202,7 @@ export default function HomeScreen() {
       case 'bus':
         return <StudentBusTrackingView />;
       case 'fees':
-        return <StudentHomeFeeSummary onBack={() => setActiveTab('home')} />;
+        return <StudentHomeFeeSummary />;
       case 'library':
         return <StudentLibraryView onBack={() => setActiveTab('home')} />;
       default:
@@ -206,7 +213,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safe}>
-        {activeTab !== 'fees' && activeTab !== 'library' && (
+        {activeTab !== 'library' && (
           <UnifiedHeader
             userName={fullName}
             profilePic={profilePic}

@@ -106,6 +106,7 @@ export const StudentAttendanceView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [mode, setMode] = useState<ViewMode>('subject');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('__all__');
   const [calMonth, setCalMonth] = useState(new Date().getMonth());
   const [calYear, setCalYear] = useState(new Date().getFullYear());
   const [errorMessage, setErrorMessage] = useState('');
@@ -220,7 +221,13 @@ export const StudentAttendanceView: React.FC = () => {
       </View>
 
       {mode === 'subject' ? (
-        <SubjectWiseListView data={data} />
+        <SubjectWiseListView
+          data={data}
+          onSelectSubject={(subjectId) => {
+            setSelectedSubjectId(subjectId);
+            setMode('monthly');
+          }}
+        />
       ) : (
         <MonthlyCalendarView
           calMonth={calMonth}
@@ -228,6 +235,8 @@ export const StudentAttendanceView: React.FC = () => {
           setCalMonth={setCalMonth}
           setCalYear={setCalYear}
           data={data}
+          selectedSubjectId={selectedSubjectId}
+          setSelectedSubjectId={setSelectedSubjectId}
           onDateSelect={handleScrollToDetail}
         />
       )}
@@ -239,7 +248,10 @@ export const StudentAttendanceView: React.FC = () => {
 
 /* ─── Subject Wise List View ─────────────────────────────────────────────── */
 
-const SubjectWiseListView: React.FC<{ data: any }> = ({ data }) => {
+const SubjectWiseListView: React.FC<{ data: any; onSelectSubject: (subjectId: string) => void }> = ({
+  data,
+  onSelectSubject,
+}) => {
   const perSubject = data?.perSubject || [];
 
   if (perSubject.length === 0) {
@@ -264,7 +276,12 @@ const SubjectWiseListView: React.FC<{ data: any }> = ({ data }) => {
         const color = getAttendanceColor(pctNum);
 
         return (
-          <TouchableOpacity key={row.subject?.id || i} style={styles.subjectCard} activeOpacity={0.7}>
+          <TouchableOpacity
+            key={row.subject?.id || i}
+            style={styles.subjectCard}
+            activeOpacity={0.7}
+            onPress={() => onSelectSubject(row.subject?.id || '__all__')}
+          >
             <View style={styles.subjectCardLeft}>
               {code ? <Text style={styles.subjectCode}>{code}</Text> : null}
               <Text style={styles.subjectName} numberOfLines={1}>{name}</Text>
@@ -304,6 +321,8 @@ interface MonthlyCalendarViewProps {
   setCalMonth: (m: number) => void;
   setCalYear: (y: number) => void;
   data: any;
+  selectedSubjectId: string;
+  setSelectedSubjectId: (subjectId: string) => void;
   onDateSelect?: () => void;
 }
 
@@ -313,9 +332,10 @@ const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
   setCalMonth,
   setCalYear,
   data,
+  selectedSubjectId,
+  setSelectedSubjectId,
   onDateSelect,
 }) => {
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string>('__all__');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 

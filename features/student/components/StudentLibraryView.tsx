@@ -55,13 +55,20 @@ export interface LibraryFineItem {
 }
 
 
+const LOAN_STATUS_LABEL: Record<ReceivedBookItem['status'], string> = {
+  IN_HAND: 'With you',
+  DUE_SOON: 'Due soon',
+  OVERDUE: 'Overdue',
+  RETURNED: 'Returned',
+};
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function mapLoans(acct?: MyLibraryAccount): ReceivedBookItem[] {
   const today = toLocalYMD();
   return (acct?.loans || []).map((l) => {
     const due = String(l.dueDate || '').slice(0, 10);
-    const returned = l.returnedAt ? toLocalYMD(new Date(l.returnedAt)) : undefined;
+    const returned = l.returnDate ? String(l.returnDate).slice(0, 10) : undefined;
     const st = String(l.status || '').toUpperCase();
     let status: ReceivedBookItem['status'] = 'IN_HAND';
     if (returned || st === 'RETURNED') status = 'RETURNED';
@@ -75,7 +82,7 @@ function mapLoans(acct?: MyLibraryAccount): ReceivedBookItem[] {
       category: '',
       isbn: l.bookIsbn || '',
       shelfLocation: '',
-      issuedDate: l.issuedAt ? toLocalYMD(new Date(l.issuedAt)) : '',
+      issuedDate: String(l.issueDate || '').slice(0, 10),
       dueDate: due,
       returnedDate: returned,
       status,
@@ -107,6 +114,7 @@ export const StudentLibraryView: React.FC<StudentLibraryViewProps> = ({ onBack }
 
   const [activeBlock, setActiveBlock] = useState<LibraryBlock>('received');
   const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   // Received Books State
   const [receivedBooks, setReceivedBooks] = useState<ReceivedBookItem[]>([]);
@@ -135,7 +143,7 @@ export const StudentLibraryView: React.FC<StudentLibraryViewProps> = ({ onBack }
   }, []);
 
   useEffect(() => {
-    void load();
+    void load().finally(() => setLoading(false));
   }, [load]);
 
   const onRefresh = useCallback(() => {
@@ -288,7 +296,7 @@ export const StudentLibraryView: React.FC<StudentLibraryViewProps> = ({ onBack }
           />
         }
       >
-        {refreshing ? (
+        {refreshing || loading ? (
           <StudentLibrarySkeleton />
         ) : (
           <>
@@ -340,22 +348,32 @@ export const StudentLibraryView: React.FC<StudentLibraryViewProps> = ({ onBack }
                             <Text style={styles.bookMetaLabel}>Book ID: </Text>
                             <Text style={styles.bookMetaVal}>{book.accessionNo}</Text>
                           </Text>
+                          <Text style={styles.bookMetaText}>
+                            <Text style={styles.bookMetaLabel}>Issued: </Text>
+                            <Text style={styles.bookMetaVal}>{book.issuedDate || '-'}</Text>
+                          </Text>
+                          <Text style={styles.bookMetaText}>
+                            <Text style={styles.bookMetaLabel}>Status: </Text>
+                            <Text style={styles.bookMetaVal}>{LOAN_STATUS_LABEL[book.status]}</Text>
+                          </Text>
                         </View>
 
                         {/* Action Row */}
                         <View style={styles.cardFooterRow}>
                           <Text style={styles.bookMetaText}>
-                            <Text style={styles.bookMetaLabel}>Due Date: </Text>
-                            <Text style={styles.bookMetaVal}>{book.dueDate}</Text>
+                            <Text style={styles.bookMetaLabel}>{book.status === 'RETURNED' ? 'Returned: ' : 'Due Date: '}</Text>
+                            <Text style={styles.bookMetaVal}>{(book.status === 'RETURNED' && book.returnedDate) || book.dueDate}</Text>
                           </Text>
 
-                          <TouchableOpacity
-                            style={styles.payBtn}
-                            onPress={() => handleRequestRenewal(book)}
-                            activeOpacity={0.8}
-                          >
-                            <Text style={styles.payBtnText}>Renewal</Text>
-                          </TouchableOpacity>
+                          {book.status !== 'RETURNED' && (
+                            <TouchableOpacity
+                              style={styles.payBtn}
+                              onPress={() => handleRequestRenewal(book)}
+                              activeOpacity={0.8}
+                            >
+                              <Text style={styles.payBtnText}>Renewal</Text>
+                            </TouchableOpacity>
+                          )}
                         </View>
                       </View>
                     ))
@@ -667,7 +685,7 @@ const styles = StyleSheet.create({
   blockSwitcher: {
     flexDirection: 'row',
     backgroundColor: '#F3F4F6',
-    borderRadius: 12,
+    borderRadius: 5,
     padding: 4,
     gap: 4,
   },
@@ -679,7 +697,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: 8,
+    borderRadius: 5,
   },
   blockTabBtnActive: {
     backgroundColor: '#F4C430',
@@ -698,7 +716,7 @@ const styles = StyleSheet.create({
   roundBadge: {
     minWidth: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: 5,
     paddingHorizontal: 6,
     justifyContent: 'center',
     alignItems: 'center',
@@ -745,7 +763,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F9FAFB',
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    borderRadius: 10,
+    borderRadius: 5,
     paddingHorizontal: 12,
     paddingVertical: Platform.OS === 'ios' ? 10 : 6,
   },
@@ -765,7 +783,7 @@ const styles = StyleSheet.create({
   filterChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 5,
     backgroundColor: '#F3F4F6',
     borderWidth: 1,
     borderColor: '#E5E7EB',
@@ -790,7 +808,7 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 5,
     borderWidth: 1,
     borderColor: '#E5E7EB',
     padding: 14,
@@ -871,7 +889,7 @@ const styles = StyleSheet.create({
   datesGrid: {
     flexDirection: 'row',
     backgroundColor: '#F9FAFB',
-    borderRadius: 8,
+    borderRadius: 5,
     padding: 8,
     gap: 8,
     borderWidth: 1,
@@ -912,7 +930,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F4C430',
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 8,
+    borderRadius: 5,
   },
   payBtnText: {
     fontSize: 12,
@@ -928,7 +946,7 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 5,
   },
   receiptBtnText: {
     fontSize: 11,
@@ -942,7 +960,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 36,
     backgroundColor: '#F9FAFB',
-    borderRadius: 12,
+    borderRadius: 5,
     borderWidth: 1,
     borderColor: '#E5E7EB',
     gap: 8,
@@ -972,7 +990,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 5,
     padding: 20,
     gap: 16,
     shadowColor: '#000',
@@ -998,7 +1016,7 @@ const styles = StyleSheet.create({
   },
   modalSummaryBox: {
     backgroundColor: '#F9FAFB',
-    borderRadius: 10,
+    borderRadius: 5,
     borderWidth: 1,
     borderColor: '#E5E7EB',
     padding: 14,
@@ -1043,7 +1061,7 @@ const styles = StyleSheet.create({
   modalCancelBtn: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: 5,
     backgroundColor: '#F3F4F6',
     alignItems: 'center',
   },
@@ -1055,7 +1073,7 @@ const styles = StyleSheet.create({
   modalPayBtn: {
     flex: 2,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: 5,
     backgroundColor: '#F4C430',
     alignItems: 'center',
   },
@@ -1082,7 +1100,7 @@ const styles = StyleSheet.create({
   },
   modalCloseReceiptBtn: {
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: 5,
     backgroundColor: '#000000',
     alignItems: 'center',
   },

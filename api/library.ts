@@ -677,7 +677,13 @@ export async function getLibraryReportsApi(): Promise<LibraryReportStats> {
 /** The signed-in student's (or a parent's child's) library account: loans and fines. */
 export interface MyLibraryAccount {
   member: { id: string; fullName?: string; rollNoOrUSN?: string } | null;
-  loans: (LibraryLoan & { bookTitle?: string; bookIsbn?: string; accessionNumber?: string })[];
+  loans: (LibraryLoan & {
+    issueDate?: string;
+    returnDate?: string | null;
+    bookTitle?: string;
+    bookIsbn?: string;
+    accessionNumber?: string;
+  })[];
   fines: (LibraryFine & { bookTitle?: string; accessionNumber?: string })[];
 }
 

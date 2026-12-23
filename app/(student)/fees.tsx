@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { StudentHomeFeeSummary } from '../../features/student/components/StudentHomeFeeSummary';
 
 export default function StudentFeesScreen() {
@@ -10,7 +11,13 @@ export default function StudentFeesScreen() {
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safe}>
-        <StudentHomeFeeSummary onBack={() => router.back()} />
+        <UnifiedHeader
+          title="Fees"
+          onBackPress={() => router.back()}
+          onMenuPress={() => router.back()}
+          onNotificationsPress={() => router.push('/notifications')}
+        />
+        <StudentHomeFeeSummary />
       </SafeAreaView>
     </View>
   );

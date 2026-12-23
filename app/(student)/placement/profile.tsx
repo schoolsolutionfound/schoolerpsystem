@@ -86,7 +86,7 @@ export default function PlacementProfileScreen() {
   };
 
   const handleBack = () => {
-    safeGoBack(navigation, '/(student)/placement/index');
+    safeGoBack(navigation, '/(student)/placement');
   };
 
   if (loading) {

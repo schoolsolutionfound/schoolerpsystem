@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -25,6 +25,9 @@ interface PeriodItem {
   endTime: string;
 }
 
+/** Width of one day column in the week grid. */
+const WEEK_DAY_WIDTH = 80;
+
 function getWeekDays(baseDate: Date) {
   const current = new Date(baseDate);
   const day = current.getDay();
@@ -34,8 +37,8 @@ function getWeekDays(baseDate: Date) {
   monday.setDate(current.getDate() + diffToMon);
 
   const days = [];
-  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-  for (let i = 0; i < 5; i++) {
+  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  for (let i = 0; i < dayNames.length; i++) {
     const d = new Date(monday);
     d.setDate(monday.getDate() + i);
     days.push({
@@ -44,7 +47,7 @@ function getWeekDays(baseDate: Date) {
       dayName: dayNames[i],
       monthName: d.toLocaleDateString('en-US', { month: 'short' }),
       dateString: toLocalYMD(d),
-      dayOfWeek: i + 1, // 1 for Mon ... 5 for Fri
+      dayOfWeek: i + 1, // 1 for Mon ... 6 for Sat
     });
   }
   return days;
@@ -62,10 +65,10 @@ export const StudentTimetableView: React.FC = () => {
   // Dynamically default to current system date
   const [baseDate, setBaseDate] = useState<Date>(() => new Date());
 
-  // Dynamically select today's weekday index (Mon=0..Fri=4, default to 0 on weekends)
+  // Dynamically select today's weekday index (Mon=0..Sat=5, default to 0 on Sunday)
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(() => {
     const day = new Date().getDay(); // 0 is Sun, 1 is Mon, 2 is Tue, 3 is Wed, 4 is Thu, 5 is Fri, 6 is Sat
-    if (day >= 1 && day <= 5) return day - 1;
+    if (day >= 1) return day - 1;
     return 0; // Default to Mon
   });
   const [view, setView] = useState<'day' | 'week'>('day');
@@ -78,13 +81,25 @@ export const StudentTimetableView: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const weekDays = useMemo(() => getWeekDays(baseDate), [baseDate]);
+  const allDays = useMemo(() => getWeekDays(baseDate), [baseDate]);
+  // Saturday only appears when this class has Saturday periods.
+  const hasSaturday = (data?.slots || []).some((s: any) => s.dayOfWeek === 6);
+  const weekDays = hasSaturday ? allDays : allDays.slice(0, 5);
   const activeDay = weekDays[selectedDayIndex] || weekDays[0];
+  const requestDate = allDays[selectedDayIndex]?.dateString;
+  const todayString = toLocalYMD(new Date());
+  const weekGridRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+
+  // On a phone the later days start off screen, so bring today into view.
+  const scrollWeekToToday = () => {
+    const index = weekDays.findIndex((d) => d.dateString === todayString);
+    if (index > 1) weekGridRef.current?.scrollTo({ x: (index - 1) * WEEK_DAY_WIDTH, animated: false });
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetchMyTimetableApi(activeDay?.dateString);
+      const res = await fetchMyTimetableApi(requestDate);
       setData(res);
       setErrorMessage('');
     } catch (err: any) {
@@ -95,7 +110,7 @@ export const StudentTimetableView: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [activeDay?.dateString]);
+  }, [requestDate]);
 
   useEffect(() => {
     load();
@@ -214,10 +229,10 @@ export const StudentTimetableView: React.FC = () => {
             <MaterialCommunityIcons name="chevron-left" size={20} color="#111827" />
           </TouchableOpacity>
 
-          {/* 5 Day Pills (Mon - Fri) */}
+          {/* Day Pills (Mon - Fri, plus Sat when scheduled) */}
           <View style={styles.daysRow}>
             {weekDays.map((d, index) => {
-              const isSelected = selectedDayIndex === index;
+              const isSelected = activeDay.dateString === d.dateString;
               return (
                 <TouchableOpacity
                   key={d.dateString}
@@ -354,6 +369,8 @@ export const StudentTimetableView: React.FC = () => {
           /* ─── Mode 2: Week View ──────────────────────────────────────── */
           <View style={styles.weekViewContainer}>
             <ScrollView
+              ref={weekGridRef}
+              onContentSizeChange={scrollWeekToToday}
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.weekGridScroll}
@@ -365,7 +382,10 @@ export const StudentTimetableView: React.FC = () => {
                     <Text style={styles.weekHeaderCellText}>Period</Text>
                   </View>
                   {weekDays.map((d) => (
-                    <View key={d.dateString} style={styles.weekHeaderCell}>
+                    <View
+                      key={d.dateString}
+                      style={[styles.weekHeaderCell, d.dateString === todayString && styles.weekHeaderCellToday]}
+                    >
                       <Text style={styles.weekHeaderCellText}>{d.dayName}</Text>
                       <Text style={styles.weekHeaderDateText}>{d.dayNumber} {d.monthName}</Text>
                     </View>
@@ -381,11 +401,14 @@ export const StudentTimetableView: React.FC = () => {
                       <Text style={styles.weekPeriodTime}>{period.startTime}</Text>
                     </View>
 
-                    {/* Monday to Friday slots */}
+                    {/* One slot per day */}
                     {weekDays.map((d) => {
                       const subject = getSubjectForSlot(d.dayOfWeek, period.id);
                       return (
-                        <View key={d.dateString} style={styles.weekSlotCell}>
+                        <View
+                          key={d.dateString}
+                          style={[styles.weekSlotCell, d.dateString === todayString && styles.weekSlotCellToday]}
+                        >
                           <Text style={styles.weekSlotSubjectText} numberOfLines={2}>
                             {subject}
                           </Text>
@@ -728,13 +751,19 @@ const styles = StyleSheet.create({
     borderBottomColor: '#EFE7D8',
   },
   weekHeaderCell: {
-    width: 80,
+    width: WEEK_DAY_WIDTH,
     paddingVertical: 10,
     paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
     borderRightWidth: 1,
     borderRightColor: '#EFE7D8',
+  },
+  weekHeaderCellToday: {
+    backgroundColor: '#FDC836',
+  },
+  weekSlotCellToday: {
+    backgroundColor: '#FFF8E1',
   },
   cornerCell: {
     width: 76,
@@ -758,7 +787,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F3EFE8',
   },
   weekSlotCell: {
-    width: 80,
+    width: WEEK_DAY_WIDTH,
     minHeight: 52,
     alignItems: 'center',
     justifyContent: 'center',

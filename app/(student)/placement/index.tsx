@@ -27,17 +27,20 @@ export default function PlacementFeedScreen() {
   const [applications, setApplications] = useState<DriveApplication[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
 
   const fetchFeed = async () => {
     try {
       const [drivesData, appsData] = await Promise.all([
-        listDrives().catch(() => []),
+        listDrives(),
         getStudentApplications().catch(() => []),
       ]);
       setDrives(drivesData || []);
       setApplications(appsData || []);
-    } catch (err) {
+      setLoadError('');
+    } catch (err: any) {
+      setLoadError(err?.message || 'Could not load placement drives.');
       console.warn('Failed to load placement feed:', err);
     } finally {
       setLoading(false);
@@ -165,9 +168,11 @@ export default function PlacementFeedScreen() {
         {filteredDrives.length === 0 ? (
           <View style={styles.emptyCard}>
             <MaterialCommunityIcons name="briefcase-off-outline" size={40} color="#6B6B6B" />
-            <Text style={styles.emptyTitle}>No Placement Drives Available</Text>
+            <Text style={styles.emptyTitle}>{loadError ? 'Could not load drives' : 'No Placement Drives Available'}</Text>
             <Text style={styles.emptySub}>
-              {filter === 'applied'
+              {loadError
+                ? loadError
+                : filter === 'applied'
                 ? "You haven't applied to any drives yet. Check the eligible tab!"
                 : 'There are no active placement drives published for this filter.'}
             </Text>

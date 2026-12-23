@@ -37,7 +37,7 @@ export const StudentHomePlacementCard: React.FC = () => {
     <TouchableOpacity
       style={styles.card}
       activeOpacity={0.88}
-      onPress={() => router.push('/(student)/placement/index')}
+      onPress={() => router.push('/(student)/placement')}
     >
       <View style={styles.iconBox}>
         <MaterialCommunityIcons name="briefcase-outline" size={24} color="#F4C430" />
