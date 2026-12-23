@@ -232,9 +232,9 @@ ${notices.map((n, i) => `  ${i + 1}. [${n.priority.toUpperCase()}] ${n.title} (A
                         Enrolled Students: {sec.studentCount}
                       </Text>
                     </View>
-                    <View style={[styles.statusPill, { backgroundColor: sec.attendanceRate >= 75 ? '#DCFCE7' : '#FEE2E2' }]}>
-                      <Text style={[styles.statusPillText, { color: sec.attendanceRate >= 75 ? '#166534' : '#DC2626' }]}>
-                        {sec.attendanceRate}% Attendance
+                    <View style={[styles.statusPill, { backgroundColor: !sec.markedCount ? '#F3F4F6' : sec.attendanceRate >= 75 ? '#DCFCE7' : '#FEE2E2' }]}>
+                      <Text style={[styles.statusPillText, { color: !sec.markedCount ? '#6B7280' : sec.attendanceRate >= 75 ? '#166534' : '#DC2626' }]}>
+                        {sec.markedCount ? `${sec.attendanceRate}% Attendance` : 'Not marked today'}
                       </Text>
                     </View>
                   </View>

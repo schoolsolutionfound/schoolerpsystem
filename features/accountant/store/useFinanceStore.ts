@@ -45,7 +45,7 @@ import {
   generateDuePayrollApi,
 } from '../../../api/payroll';
 import { mapFeeData, mapExpenseRecords } from '../utils/feeMappers';
-import { cancelReceiptApi } from '../../../api/fees';
+import { cancelReceiptApi, fetchFeeSummaryApi, type FeeSummary } from '../../../api/fees';
 import { toLocalYMD } from '../../../utils/localDate';
 
 function mapPayrollSchedule(row: any): PayrollSchedule {
@@ -78,6 +78,8 @@ function mapPayrollSchedule(row: any): PayrollSchedule {
 interface FinanceState {
   incomeRecords: IncomeRecord[];
   expenseRecords: ExpenseRecord[];
+  /** Server-computed dues totals. Receipts alone cannot say what is unpaid. */
+  feeTotals: FeeSummary['totals'] | null;
   loaded: boolean;
   loading: boolean;
   error: string | null;
@@ -150,6 +152,7 @@ interface FinanceState {
 export const useFinanceStore = create<FinanceState>((set, get) => ({
   incomeRecords: [],
   expenseRecords: [],
+  feeTotals: null,
   loaded: false,
   loading: false,
   error: null,
@@ -165,10 +168,12 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     if (get().loading) return;
     set({ loading: true, error: null });
     try {
-      const [feesRes, paymentsRes, expensesRes] = await Promise.all([
+      const [feesRes, paymentsRes, expensesRes, summaryRes] = await Promise.all([
         fetchFeesApi(),
         fetchFeePaymentsApi(),
         fetchExpensesApi(),
+        // Ledger totals are supplementary: never fail the whole load on them.
+        fetchFeeSummaryApi().catch(() => null),
       ]);
       const fees = Array.isArray(feesRes) ? feesRes : [];
       const payments = Array.isArray(paymentsRes) ? paymentsRes : [];
@@ -179,6 +184,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       set({
         incomeRecords: mapFeeData(fees, payments, students),
         expenseRecords: mapExpenseRecords(expenses),
+        feeTotals: summaryRes?.totals ?? null,
         loaded: true,
         loading: false,
       });

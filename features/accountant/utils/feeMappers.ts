@@ -18,6 +18,8 @@ export interface FeePaymentRow {
   institutionCode?: string;
   feeStructureId: string;
   studentId: string;
+  studentName?: string;
+  rollNo?: string;
   amount: string | number;
   paymentMethod?: string;
   paymentDate?: string | null;
@@ -91,6 +93,8 @@ export function mapFeeData(
   const records: IncomeRecord[] = [];
 
   for (const p of payments || []) {
+    // Cancelled/refunded receipts are neither income nor money still owed.
+    if (['cancelled', 'refunded'].includes((p.status || '').toLowerCase().trim())) continue;
     const fee = feeById.get(p.feeStructureId);
     const student = studentById.get(p.studentId);
     const scope = parseScope(student?.scope);
@@ -98,9 +102,9 @@ export function mapFeeData(
       id: p.id,
       title: fee?.title || 'Fee Payment',
       category: normalizeCategory(fee?.category),
-      payerName: student?.fullName || p.studentId,
+      payerName: student?.fullName || p.studentName || p.studentId,
       studentId: p.studentId,
-      rollNo: student?.rollNoOrUSN || scope.rollNo || '',
+      rollNo: student?.rollNoOrUSN || p.rollNo || scope.rollNo || '',
       classSection: scope.classSectionName || scope.section || '',
       totalFee: fee ? toNumber(fee.amount) : undefined,
       amount: toNumber(p.amount),

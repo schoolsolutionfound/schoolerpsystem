@@ -205,7 +205,7 @@ export default function StudentProfileScreen() {
             <View style={styles.gridCell}>
               <Text style={styles.infoLabel}>10TH %</Text>
               <View style={styles.pctPill}>
-                <Text style={styles.pctPillText}>{tenthPercentage ? `${tenthPercentage}%` : 'â€“'}</Text>
+                <Text style={styles.pctPillText}>{tenthPercentage ? `${tenthPercentage}%` : '–'}</Text>
               </View>
             </View>
           </View>

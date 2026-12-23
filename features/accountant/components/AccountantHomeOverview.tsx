@@ -41,9 +41,7 @@ export const AccountantHomeOverview: React.FC<AccountantHomeOverviewProps> = ({
   const totalExpense = expenseRecords
     .filter((r) => r.status === 'paid')
     .reduce((sum, r) => sum + r.amount, 0);
-  const pendingDues = incomeRecords
-    .filter((r) => r.status !== 'paid')
-    .reduce((sum, r) => sum + r.amount, 0);
+  const pendingDues = useFinanceStore((s) => s.feeTotals?.pending);
   const net = totalIncome - totalExpense;
   const isSurplus = net >= 0;
   const firstName = (userName || 'Accountant').split(' ')[0];
@@ -125,7 +123,7 @@ export const AccountantHomeOverview: React.FC<AccountantHomeOverviewProps> = ({
               adjustsFontSizeToFit
               minimumFontScale={0.7}
             >
-              {formatINR(pendingDues)}
+              {pendingDues === undefined ? '—' : formatINR(pendingDues)}
             </Text>
           </View>
         </View>

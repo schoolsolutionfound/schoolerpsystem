@@ -1384,9 +1384,9 @@ export const PrincipalHomeroomsView: React.FC<PrincipalHomeroomsViewProps> = ({
                       <Text style={styles.classBadgeText}>{sec.studentCount || 0} Students</Text>
                     </View>
 
-                    <View style={[styles.classBadge, styles.badgeSuccess]}>
-                      <Text style={styles.badgeSuccessText}>
-                        {sec.attendanceRate ? `${sec.attendanceRate}%` : '94%'} Att
+                    <View style={[styles.classBadge, !!sec.markedCount && styles.badgeSuccess]}>
+                      <Text style={sec.markedCount ? styles.badgeSuccessText : styles.classBadgeText}>
+                        {sec.markedCount ? `${sec.attendanceRate}% Att` : 'Not marked'}
                       </Text>
                     </View>
 

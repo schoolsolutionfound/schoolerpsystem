@@ -3,12 +3,13 @@ import { View, StyleSheet, Text, Modal, Animated, KeyboardAvoidingView, Platform
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons, Feather } from '@expo/vector-icons';
-import { signInWithEmailAndPassword, updatePassword } from 'firebase/auth';
+import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../firebaseConfig';
 import { changePasswordApi } from '../api/auth';
 import { useUserStore } from '../store/useUserStore';
 import { FontFamily, FontSize } from '../constants/fonts';
 import { handleGlobalError } from '../utils/errorHandler';
+import { getHomeRouteForRole } from '../features/shared/utils/routeGuards';
 import { ChangePasswordForm } from '../features/auth/components/ChangePasswordForm';
 import { ShimmerProvider, ShimmerSkeleton } from '../features/student/components/ShimmerSkeleton';
 
@@ -49,6 +50,7 @@ const PasswordFormSkeleton: React.FC = () => (
 
 export default function ChangePasswordScreen() {
   const router = useRouter();
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -61,6 +63,9 @@ export default function ChangePasswordScreen() {
   const mustChangePassword = useUserStore((state) => state.mustChangePassword);
   const profileCompleted = useUserStore((state) => state.profileCompleted);
   const isFirstLogin = Boolean(mustChangePassword && !profileCompleted);
+
+  const goHome = () =>
+    router.replace((getHomeRouteForRole(useUserStore.getState().userRole) || '/') as any);
 
   const hasMinLength = newPassword.length >= 8;
   const hasUppercase = /[A-Z]/.test(newPassword);
@@ -85,6 +90,12 @@ export default function ChangePasswordScreen() {
   }
 
   const handleContinue = async () => {
+    // Forced changes skip this: the server only asks for it on voluntary ones.
+    if (!mustChangePassword && !currentPassword) {
+      handleGlobalError(new Error('Please enter your current password.'));
+      return;
+    }
+
     if (!newPassword || !confirmPassword) {
       handleGlobalError(new Error('Please fill in both password fields.'));
       return;
@@ -118,16 +129,10 @@ export default function ChangePasswordScreen() {
     setLoading(true);
 
     try {
-      if (auth.currentUser) {
-        try {
-          await updatePassword(auth.currentUser, newPassword);
-          console.log('[ChangePassword] Firebase client password updated successfully.');
-        } catch (fbErr: any) {
-          console.warn('[ChangePassword] Firebase client update notice:', fbErr?.message || fbErr);
-        }
-      }
-
-      await changePasswordApi(newPassword);
+      // The server verifies the current password and makes the change. Do not
+      // also update Firebase from here: that would change the password even
+      // when the server rejects the request.
+      await changePasswordApi(newPassword, mustChangePassword ? undefined : currentPassword);
 
       // The server revokes every refresh token on password change and rejects
       // tokens whose auth_time predates the revocation, so the current session
@@ -154,10 +159,10 @@ export default function ChangePasswordScreen() {
         setShowSuccessModal(false);
         if (isFirstLogin) {
           router.replace('/complete-profile');
-        } else if (router.canGoBack()) {
+        } else if (!mustChangePassword && router.canGoBack()) {
           router.back();
         } else {
-          router.replace('/(teacher)/home');
+          goHome();
         }
       }, 800);
     } catch (error: any) {
@@ -176,7 +181,7 @@ export default function ChangePasswordScreen() {
             <View style={styles.topBar}>
               <TouchableOpacity
                 style={styles.backBtn}
-                onPress={() => router.back()}
+                onPress={() => (router.canGoBack() ? router.back() : goHome())}
                 activeOpacity={0.7}
                 hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               >
@@ -240,6 +245,8 @@ export default function ChangePasswordScreen() {
             </View>
 
 <ChangePasswordForm
+              currentPassword={mustChangePassword ? undefined : currentPassword}
+              setCurrentPassword={setCurrentPassword}
               newPassword={newPassword}
               setNewPassword={setNewPassword}
               confirmPassword={confirmPassword}

@@ -146,6 +146,16 @@ export interface DuesStudent extends LedgerTotals {
   openCharges: number;
 }
 
+/** GET /admin/fees/summary: institution-wide totals from the fee ledger. */
+export interface FeeSummary {
+  studentCount: number;
+  totals: { expected: number; collected: number; pending: number; collectionRate: number; overdue: number };
+}
+
+export async function fetchFeeSummaryApi(): Promise<FeeSummary> {
+  return apiClient('/admin/fees/summary');
+}
+
 export interface DuesReport {
   asOf: string;
   studentCount: number;

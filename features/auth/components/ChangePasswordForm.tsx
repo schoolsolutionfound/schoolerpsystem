@@ -5,6 +5,9 @@ import { BorderRadius } from '../../../constants/theme';
 import { FontFamily, FontSize } from '../../../constants/fonts';
 
 interface ChangePasswordFormProps {
+  /** Leave undefined to hide the field (forced change and reset flows). */
+  currentPassword?: string;
+  setCurrentPassword?: (val: string) => void;
   newPassword: string;
   setNewPassword: (val: string) => void;
   confirmPassword: string;
@@ -29,6 +32,8 @@ interface ChangePasswordFormProps {
 }
 
 export const ChangePasswordForm: React.FC<ChangePasswordFormProps> = ({
+  currentPassword,
+  setCurrentPassword,
   newPassword,
   setNewPassword,
   confirmPassword,
@@ -55,6 +60,23 @@ export const ChangePasswordForm: React.FC<ChangePasswordFormProps> = ({
 
   return (
     <View style={styles.formCard}>
+      {/* Current Password */}
+      {currentPassword !== undefined && (
+        <View style={styles.inputGroup}>
+          <Text style={[styles.inputLabel, dark && styles.inputLabelDark]}>Current Password</Text>
+          <View style={[styles.passwordRow, dark && styles.passwordRowDark]}>
+            <TextInput
+              style={[styles.passwordInput, dark && styles.passwordInputDark]}
+              placeholder="Enter current password"
+              placeholderTextColor="#6B6B6B"
+              secureTextEntry
+              value={currentPassword}
+              onChangeText={setCurrentPassword}
+            />
+          </View>
+        </View>
+      )}
+
       {/* New Password */}
       <View style={styles.inputGroup}>
         <Text style={[styles.inputLabel, dark && styles.inputLabelDark]}>New Password</Text>

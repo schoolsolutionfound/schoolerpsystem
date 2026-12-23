@@ -22,8 +22,10 @@ import { IncomeRecord, PaymentMethod, PaymentStatus } from '../types/finance';
 import { formatINR } from '../utils/financeUtils';
 import { showAlert } from '../../shared/utils/showAlert';
 import { sharedFinanceStyles } from './financeStyles';
-import { fetchClassSectionsApi } from '../../../api/academics';
+import { FeeDuesView } from '../../shared/components/fees/FeeDuesView';
+import { feePermissionsFor } from '../../shared/components/fees/StudentLedgerModal';
 import { useUserStore } from '../../../store/useUserStore';
+import { fetchClassSectionsApi } from '../../../api/academics';
 import { generateStudentFeeReceiptPdf } from '../utils/financePdfGenerator';
 
 const METHOD_LABELS: Record<PaymentMethod, string> = {
@@ -42,6 +44,9 @@ export const StudentFeesView: React.FC = () => {
   const collectStudentFee = useFinanceStore((s) => s.collectStudentFee);
   const updateIncomeRecord = useFinanceStore((s) => s.updateIncomeRecord);
   const deleteIncome = useFinanceStore((s) => s.deleteIncome);
+  const feeTotals = useFinanceStore((s) => s.feeTotals);
+  const refreshTick = useFinanceStore((s) => s.refreshTick);
+  const userRole = useUserStore((s) => s.userRole);
   const [cancelTarget, setCancelTarget] = useState<IncomeRecord | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'unpaid' | 'paid'>('unpaid');
@@ -99,16 +104,12 @@ export const StudentFeesView: React.FC = () => {
     return (
       item.title.toLowerCase().includes(q) ||
       item.payerName.toLowerCase().includes(q) ||
-      (item.studentId && item.studentId.toLowerCase().includes(q))
+      (item.rollNo && item.rollNo.toLowerCase().includes(q))
     );
   });
 
   const totalCollected = studentRecords
     .filter((r) => r.status === 'paid')
-    .reduce((sum, r) => sum + r.amount, 0);
-
-  const totalUnpaid = studentRecords
-    .filter((r) => r.status !== 'paid')
     .reduce((sum, r) => sum + r.amount, 0);
 
   const handleConfirmCollect = async () => {
@@ -177,8 +178,8 @@ export const StudentFeesView: React.FC = () => {
         <View style={styles.kpiDivider} />
         <View style={styles.kpiCol}>
           <Text style={styles.kpiLabel}>Unpaid / Overdue</Text>
-          <Text style={[styles.kpiVal, { color: '#DC3545' }]}>{formatINR(totalUnpaid)}</Text>
-          <Text style={styles.kpiSub}>{studentRecords.filter((r) => r.status !== 'paid').length} Students Pending</Text>
+          <Text style={[styles.kpiVal, { color: '#DC3545' }]}>{feeTotals ? formatINR(feeTotals.pending) : '—'}</Text>
+          <Text style={styles.kpiSub}>{feeTotals ? `${formatINR(feeTotals.overdue)} overdue` : ''}</Text>
         </View>
       </View>
 
@@ -198,7 +199,7 @@ export const StudentFeesView: React.FC = () => {
             numberOfLines={1}
             style={[styles.tabToggleText, statusFilter === 'unpaid' && styles.tabToggleTextActive]}
           >
-            Unpaid ({studentRecords.filter((r) => r.status !== 'paid').length})
+            Unpaid
           </Text>
         </TouchableOpacity>
 
@@ -234,11 +235,16 @@ export const StudentFeesView: React.FC = () => {
             numberOfLines={1}
             style={[styles.tabToggleText, statusFilter === 'all' && styles.tabToggleTextActive]}
           >
-            All ({studentRecords.length})
+            Receipts ({studentRecords.length})
           </Text>
         </TouchableOpacity>
       </View>
 
+      {statusFilter === 'unpaid' ? (
+        // Balances live in the server's fee ledger, not in the receipts list.
+        <FeeDuesView permissions={feePermissionsFor(String(userRole))} refreshKey={refreshTick} />
+      ) : (
+      <>
       {/* Search Bar */}
       <View style={styles.searchBox}>
         <MaterialCommunityIcons name="magnify" size={18} color="#6B6B6B" />
@@ -322,7 +328,7 @@ export const StudentFeesView: React.FC = () => {
                     </Text>
                     <Text style={styles.feeSub} numberOfLines={1}>
                       Student: <Text style={styles.feeSubBold}>{item.payerName}</Text>
-                      {item.studentId ? ` (${item.studentId})` : ''}
+                      {item.rollNo ? ` (${item.rollNo})` : ''}
                       {item.classSection ? ` • ${item.classSection}` : ''}
                     </Text>
                   </View>
@@ -415,6 +421,8 @@ export const StudentFeesView: React.FC = () => {
           })
         )}
       </ScrollView>
+      </>
+      )}
 
       {/* ── Collect Fee Modal ── */}
       {collectItem && (
