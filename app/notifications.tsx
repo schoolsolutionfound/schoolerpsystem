@@ -16,8 +16,7 @@ import { Feather } from '@expo/vector-icons';
 import { FontFamily } from '../constants/fonts';
 import { BorderRadius } from '../constants/theme';
 import { useAnnouncementFeedQuery } from '../features/announcements/hooks/useAnnouncements';
-import { useClassTransferStore, ClassTransferRequest, isRequestForTeacher, isRequestFromTeacher } from '../features/teacher/services/classTransferStore';
-import { useUserStore } from '../store/useUserStore';
+import { useClassTransfers, ClassTransferRequest, isRequestForTeacher, isRequestFromTeacher } from '../features/teacher/services/classTransferStore';
 import { NotificationsSkeleton } from '../features/shared/components/skeletons/SharedSkeletons';
 import { markAnnouncementReadApi } from '../api/announcements';
 import {
@@ -61,12 +60,21 @@ export default function NotificationsScreen() {
   const [deletedIds, setDeletedIds] = useState<Set<string>>(new Set());
   const [inAppNotifications, setInAppNotifications] = useState<NotificationItem[]>([]);
 
-  const { requests: transferRequests, respondToRequest } = useClassTransferStore();
-  const employeeId = useUserStore((s) => s.employeeId);
-  const email = useUserStore((s) => s.email);
-  const fullName = useUserStore((s) => s.fullName);
-  const currentTeacherId = employeeId || email;
-  const currentTeacherName = (fullName || email || '').trim();
+  const { requests: transferRequests, respondToRequest, refetch: refetchTransfers } = useClassTransfers();
+
+  const answerTransfer = async (request: ClassTransferRequest, status: 'accepted' | 'rejected') => {
+    try {
+      await respondToRequest(request.id, status);
+      Alert.alert(
+        status === 'accepted' ? 'Request Accepted' : 'Request Declined',
+        status === 'accepted'
+          ? `${request.className} (${request.subject}) on ${request.date} is now in your schedule.`
+          : `You declined the transfer request from ${request.fromTeacherName}.`
+      );
+    } catch (err: any) {
+      Alert.alert('Could Not Update Transfer', err?.message || 'Please try again.');
+    }
+  };
 
   // Optionally fetch real announcements from server feed
   const { data: serverAnnouncements, refetch, isLoading: feedLoading } = useAnnouncementFeedQuery();
@@ -103,8 +111,8 @@ export default function NotificationsScreen() {
 
     // Map Class Transfer Requests (Incoming for current teacher)
     transferRequests.forEach((tr) => {
-      const isRecipient = isRequestForTeacher(tr, currentTeacherId, currentTeacherName);
-      const isSender = isRequestFromTeacher(tr, currentTeacherId, currentTeacherName);
+      const isRecipient = isRequestForTeacher(tr);
+      const isSender = isRequestFromTeacher(tr);
 
       if (isRecipient) {
         list.push({
@@ -195,7 +203,7 @@ export default function NotificationsScreen() {
         ...n,
         isRead: readIds.has(n.id) || n.isRead,
       }));
-  }, [serverAnnouncements, inAppNotifications, readIds, deletedIds, transferRequests, currentTeacherId, currentTeacherName]);
+  }, [serverAnnouncements, inAppNotifications, readIds, deletedIds, transferRequests]);
 
   // Filtered notifications
   const filteredNotifications = useMemo(() => {
@@ -229,7 +237,7 @@ export default function NotificationsScreen() {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([refetch?.(), loadInAppNotifications()]);
+      await Promise.all([refetch?.(), loadInAppNotifications(), refetchTransfers()]);
     } catch {}
     setRefreshing(false);
   };
@@ -509,17 +517,11 @@ export default function NotificationsScreen() {
 
                     {notif.transferRequest && notif.transferRequest.status === 'pending' && (
                       <View style={styles.notifActionRow}>
-                        {isRequestForTeacher(notif.transferRequest, currentTeacherId, currentTeacherName) ? (
+                        {isRequestForTeacher(notif.transferRequest) && (
                           <>
                             <TouchableOpacity
                               style={styles.notifAcceptBtn}
-                              onPress={() => {
-                                respondToRequest(notif.transferRequest!.id, 'accepted');
-                                Alert.alert(
-                                  'Request Accepted',
-                                  `You have accepted the transfer for ${notif.transferRequest!.className} (${notif.transferRequest!.subject}). It is now displayed in your Today's Timetable and Schedule.`
-                                );
-                              }}
+                              onPress={() => answerTransfer(notif.transferRequest!, 'accepted')}
                               activeOpacity={0.8}
                             >
                               <Feather name="check" size={13} color="#FFFFFF" />
@@ -528,53 +530,11 @@ export default function NotificationsScreen() {
 
                             <TouchableOpacity
                               style={styles.notifRejectBtn}
-                              onPress={() => {
-                                respondToRequest(notif.transferRequest!.id, 'rejected');
-                                Alert.alert(
-                                  'Request Declined',
-                                  `You declined the transfer request from ${notif.transferRequest!.fromTeacherName}.`
-                                );
-                              }}
+                              onPress={() => answerTransfer(notif.transferRequest!, 'rejected')}
                               activeOpacity={0.8}
                             >
                               <Feather name="x" size={13} color="#DC2626" />
                               <Text style={styles.notifRejectBtnText}>Reject</Text>
-                            </TouchableOpacity>
-                          </>
-                        ) : (
-                          <>
-                            <TouchableOpacity
-                              style={styles.notifAcceptBtn}
-                              onPress={() => {
-                                respondToRequest(notif.transferRequest!.id, 'accepted');
-                                Alert.alert(
-                                  'Transfer Accepted!',
-                                  `${notif.transferRequest!.toTeacherName} accepted your request to cover ${notif.transferRequest!.className} (${notif.transferRequest!.subject}). Today's timetable has been updated.`
-                                );
-                              }}
-                              activeOpacity={0.8}
-                            >
-                              <Feather name="check" size={13} color="#FFFFFF" />
-                              <Text style={styles.notifAcceptBtnText}>
-                                Accept ({notif.transferRequest.toTeacherName.replace(/^(Mr\.|Ms\.|Mrs\.|Dr\.)\s*/i, '').split(' ')[0]})
-                              </Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                              style={styles.notifRejectBtn}
-                              onPress={() => {
-                                respondToRequest(notif.transferRequest!.id, 'rejected');
-                                Alert.alert(
-                                  'Transfer Declined',
-                                  `${notif.transferRequest!.toTeacherName} declined the transfer request for ${notif.transferRequest!.className} (${notif.transferRequest!.subject}). Tap Transfer in Schedule to assign another teacher.`
-                                );
-                              }}
-                              activeOpacity={0.8}
-                            >
-                              <Feather name="x" size={13} color="#DC2626" />
-                              <Text style={styles.notifRejectBtnText}>
-                                Reject ({notif.transferRequest.toTeacherName.replace(/^(Mr\.|Ms\.|Mrs\.|Dr\.)\s*/i, '').split(' ')[0]})
-                              </Text>
                             </TouchableOpacity>
                           </>
                         )}

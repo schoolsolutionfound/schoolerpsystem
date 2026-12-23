@@ -24,6 +24,7 @@ const PRIMARY = [
   { key: 'fees', label: 'Fee Summary', icon: 'cash', tab: 'fees' },
   { key: 'schedule', label: 'Schedule', icon: 'calendar-outline', tab: 'schedule' },
   { key: 'library', label: 'Library', icon: 'book-open-page-variant-outline', tab: 'library' },
+  { key: 'documents', label: 'Document Requests', icon: 'file-certificate-outline', tab: 'documents' },
   { key: 'feedback', label: 'Feedback', icon: 'message-draw', tab: 'feedback' },
 ];
 

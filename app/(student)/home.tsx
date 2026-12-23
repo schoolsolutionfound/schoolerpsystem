@@ -14,6 +14,8 @@ import { StudentHomePeriodsList } from '../../features/student/components/Studen
 import { StudentTimetableView } from '../../features/student/components/StudentTimetableView';
 import { StudentAttendanceView } from '../../features/student/components/StudentAttendanceView';
 import { StudentMarksView } from '../../features/student/components/StudentMarksView';
+import { DocumentRequestsManagerView } from '../../features/shared/components/DocumentRequestsManagerView';
+import { StudentFeedbackReviewManagerView } from '../../features/shared/components/StudentFeedbackReviewManagerView';
 import { StudentHomeworkView } from '../../features/student/components/StudentHomeworkView';
 import { StudentDrawer } from '../../features/student/components/StudentDrawer';
 import { StudentBusTrackingView } from '../../features/student/components/StudentBusTrackingView';
@@ -26,7 +28,7 @@ import { FontFamily } from '../../constants/fonts';
 import { UserAnnouncementFeedView } from '../../features/announcements';
 import { toLocalYMD } from '../../utils/localDate';
 
-type Tab = 'home' | 'attendance' | 'bus' | 'marks' | 'schedule' | 'homework' | 'fees' | 'announcements' | 'library' | 'feedback';
+type Tab = 'home' | 'attendance' | 'bus' | 'marks' | 'schedule' | 'homework' | 'fees' | 'announcements' | 'library' | 'feedback' | 'documents' | 'campus-feedback';
 
 function toMinutes(timeStr?: string): number | null {
   if (!timeStr) return null;
@@ -64,6 +66,7 @@ export default function HomeScreen() {
   const profilePic = useUserStore((state) => state.profilePic);
   const email = useUserStore((state) => state.email) || '';
   const institutionName = useUserStore((state) => state.institutionName) || '';
+  const department = useUserStore((state) => state.department);
   const rollNoOrUSN = useUserStore((state) => state.rollNoOrUSN) || '';
   const isProfileSynced = useUserStore((state) => state.isProfileSynced);
 
@@ -184,7 +187,11 @@ export default function HomeScreen() {
       case 'library':
         return <StudentLibraryView />;
       case 'feedback':
-        return <StudentFeedbackView />;
+        return <StudentFeedbackView onReviewCampus={() => setActiveTab('campus-feedback')} />;
+      case 'campus-feedback':
+        return <StudentFeedbackReviewManagerView userRole="student" currentUserName={fullName} userDepartment={department} />;
+      case 'documents':
+        return <DocumentRequestsManagerView userRole="student" institutionName={institutionName} />;
       default:
         return null;
     }

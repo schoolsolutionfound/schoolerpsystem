@@ -15,30 +15,22 @@ import {
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
+import { useQuery } from '@tanstack/react-query';
 import { useConfigStore } from '../../../store/useConfigStore';
+import { useUserStore } from '../../../store/useUserStore';
+import {
+  createCalendarEventApi,
+  deleteCalendarEventApi,
+  fetchCalendarEventsApi,
+  updateCalendarEventApi,
+  type CalendarEventDto,
+  type CalendarEventType,
+} from '../../../api/campus';
 
-export type EventType =
-  | 'academic'
-  | 'exam'
-  | 'symposium'
-  | 'workshop'
-  | 'cultural'
-  | 'holiday'
-  | 'faculty_dev';
+export type EventType = CalendarEventType;
+export type CalendarEvent = CalendarEventDto;
 
-export interface CalendarEvent {
-  id: string;
-  title: string;
-  type: EventType;
-  scope: 'institution' | 'department';
-  department?: string;
-  startDate: string;
-  endDate: string;
-  time?: string;
-  venue: string;
-  description: string;
-  organizer: string;
-}
+const NO_EVENTS: CalendarEvent[] = [];
 
 interface AcademicCalendarEventsViewProps {
   userRole?: 'principal' | 'hod' | 'admin' | 'hr';
@@ -124,7 +116,13 @@ export const AcademicCalendarEventsView: React.FC<AcademicCalendarEventsViewProp
   const cardGap = 10;
   const cardWidth = isDesktop ? Math.floor((maxContentWidth - 32 - cardGap) / 2) : '100%';
 
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const email = useUserStore((s) => s.email);
+  const { data, error, isLoading, refetch } = useQuery({
+    queryKey: ['calendar-events', email],
+    queryFn: () => fetchCalendarEventsApi(),
+  });
+  const events = data ?? NO_EVENTS;
+  const [saving, setSaving] = useState(false);
   const institutionDepartments = useConfigStore((s) => s.institution.departments);
   const departmentOptions = useMemo(() => {
     const set = new Set<string>(institutionDepartments);
@@ -172,10 +170,20 @@ export const AcademicCalendarEventsView: React.FC<AcademicCalendarEventsViewProp
   };
 
   const handleOpenCreate = () => {
-    Alert.alert(
-      'Calendar Management Unavailable',
-      'Persisted calendar event management is not configured. Use an event announcement instead.'
-    );
+    setEditingEventId(null);
+    setFormTitle('');
+    setFormType('academic');
+    setFormScope(isPrincipalOrAdmin ? 'institution' : 'department');
+    setFormDept(userDepartment || departmentOptions[0] || '');
+    setScopeDropdownOpen(false);
+    setDeptDropdownOpen(false);
+    setFormStartDate('');
+    setFormEndDate('');
+    setFormTime('');
+    setFormVenue('');
+    setFormOrganizer('');
+    setFormDescription('');
+    setModalVisible(true);
   };
 
   const handleOpenEdit = (evt: CalendarEvent) => {
@@ -195,54 +203,39 @@ export const AcademicCalendarEventsView: React.FC<AcademicCalendarEventsViewProp
     setModalVisible(true);
   };
 
-  const handleSaveEvent = () => {
+  const handleSaveEvent = async () => {
+    if (saving) return;
     if (!formTitle.trim() || !formStartDate.trim() || !formVenue.trim()) {
       Alert.alert('Required Fields', 'Please provide event title, date, and venue.');
       return;
     }
 
-    if (editingEventId) {
-      // Edit existing
-      setEvents((prev) =>
-        prev.map((e) =>
-          e.id === editingEventId
-            ? {
-                ...e,
-                title: formTitle.trim(),
-                type: formType,
-                scope: formScope,
-                department: formScope === 'department' ? formDept : undefined,
-                startDate: formStartDate.trim(),
-                endDate: formEndDate.trim() || formStartDate.trim(),
-                time: formTime.trim(),
-                venue: formVenue.trim(),
-                organizer: formOrganizer.trim() || 'Institutional Academic Cell',
-                description: formDescription.trim(),
-              }
-            : e
-        )
+    const input: Omit<CalendarEvent, 'id'> = {
+      title: formTitle.trim(),
+      type: formType,
+      scope: formScope,
+      department: formScope === 'department' ? formDept : undefined,
+      startDate: formStartDate.trim(),
+      endDate: formEndDate.trim() || formStartDate.trim(),
+      time: formTime.trim(),
+      venue: formVenue.trim(),
+      organizer: formOrganizer.trim(),
+      description: formDescription.trim(),
+    };
+    setSaving(true);
+    try {
+      if (editingEventId) await updateCalendarEventApi(editingEventId, input);
+      else await createCalendarEventApi(input);
+      setModalVisible(false);
+      Alert.alert(
+        editingEventId ? 'Event Updated' : 'Event Scheduled',
+        `"${input.title}" ${editingEventId ? 'has been saved.' : 'was added to the academic calendar.'}`
       );
-      Alert.alert('Event Updated', `"${formTitle}" has been saved.`);
-    } else {
-      // Create new
-      const newEvt: CalendarEvent = {
-        id: `evt-${Date.now()}`,
-        title: formTitle.trim(),
-        type: formType,
-        scope: formScope,
-        department: formScope === 'department' ? formDept : undefined,
-        startDate: formStartDate.trim(),
-        endDate: formEndDate.trim() || formStartDate.trim(),
-        time: formTime.trim(),
-        venue: formVenue.trim(),
-        organizer: formOrganizer.trim() || 'Institutional Academic Cell',
-        description: formDescription.trim(),
-      };
-      setEvents((prev) => [newEvt, ...prev]);
-      Alert.alert('Event Scheduled', `"${formTitle}" added to the academic calendar.`);
+      await refetch();
+    } catch (err: any) {
+      Alert.alert('Could Not Save Event', err?.message || 'Please try again.');
     }
-
-    setModalVisible(false);
+    setSaving(false);
   };
 
   const handleDeleteEvent = (id: string, title: string) => {
@@ -251,8 +244,13 @@ export const AcademicCalendarEventsView: React.FC<AcademicCalendarEventsViewProp
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => {
-          setEvents((prev) => prev.filter((e) => e.id !== id));
+        onPress: async () => {
+          try {
+            await deleteCalendarEventApi(id);
+          } catch (err: any) {
+            Alert.alert('Could Not Delete Event', err?.message || 'Please try again.');
+          }
+          await refetch();
         },
       },
     ]);
@@ -387,7 +385,9 @@ export const AcademicCalendarEventsView: React.FC<AcademicCalendarEventsViewProp
             <View style={styles.emptyIconWrap}>
               <Feather name="calendar" size={24} color="#9CA3AF" />
             </View>
-            <Text style={styles.emptyTitle}>No events found</Text>
+            <Text style={styles.emptyTitle}>
+              {isLoading ? 'Loading events...' : error ? `Could not load events: ${error.message}` : 'No events found'}
+            </Text>
             <Text style={styles.emptySub}>
               {search || activeScopeFilter !== 'all'
                 ? 'Try adjusting your search keywords or department criteria.'

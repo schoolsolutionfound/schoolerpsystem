@@ -21,12 +21,19 @@ import {
   DocumentStatus,
   DOCUMENT_TYPE_CONFIG,
 } from '../types/documentRequest.types';
+import { useQuery } from '@tanstack/react-query';
+import { useUserStore } from '../../../store/useUserStore';
+import {
+  createDocumentRequestApi,
+  fetchDocumentRequestsApi,
+  processDocumentRequestApi,
+  queryDocumentRequestApi,
+} from '../../../api/campus';
+
+const NO_REQUESTS: DocumentRequest[] = [];
 
 interface DocumentRequestsManagerViewProps {
   userRole?: 'principal' | 'hod' | 'admin' | 'student';
-  currentStudentId?: string;
-  currentStudentName?: string;
-  currentStudentUSN?: string;
   userDepartment?: string;
   institutionName?: string;
 }
@@ -62,9 +69,6 @@ const PURPOSE_PRESETS = [
 
 export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewProps> = ({
   userRole = 'principal',
-  currentStudentId = '',
-  currentStudentName = '',
-  currentStudentUSN = '',
   userDepartment,
   institutionName = '',
 }) => {
@@ -72,7 +76,13 @@ export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewPr
   const isCompact = width < 420;
 
   // Requests state
-  const [requests] = useState<DocumentRequest[]>([]);
+  const email = useUserStore((s) => s.email);
+  const { data, error, isLoading, refetch } = useQuery({
+    queryKey: ['document-requests', email],
+    queryFn: fetchDocumentRequestsApi,
+  });
+  const requests = data ?? NO_REQUESTS;
+  const [submitting, setSubmitting] = useState(false);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -88,7 +98,6 @@ export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewPr
 
   // Action Modals
   const [selectedRequest, setSelectedRequest] = useState<DocumentRequest | null>(null);
-  const [detailsModalVisible, setDetailsModalVisible] = useState(false);
   const [processModalVisible, setProcessModalVisible] = useState(false);
   const [queryModalVisible, setQueryModalVisible] = useState(false);
   const [newRequestModalVisible, setNewRequestModalVisible] = useState(false);
@@ -98,11 +107,25 @@ export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewPr
   const [pickupDropdownOpen, setPickupDropdownOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 600);
+    await refetch();
+    setRefreshing(false);
+  };
+
+  /** Runs one desk action; the dialog stays open on failure so nothing typed is lost. */
+  const runAction = async (action: () => Promise<unknown>, closeDialog: () => void, success: string) => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await action();
+      closeDialog();
+      Alert.alert('Done', success);
+      await refetch();
+    } catch (err: any) {
+      Alert.alert('Could Not Save', err?.message || 'Please try again.');
+    }
+    setSubmitting(false);
   };
   const [processRemarksInput, setProcessRemarksInput] = useState('');
   const [queryTextInput, setQueryTextInput] = useState('');
@@ -139,17 +162,6 @@ export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewPr
   // Filtered requests
   const filteredRequests = useMemo(() => {
     const list = requests.filter((req) => {
-      // Role scope
-      if (userRole === 'student') {
-        if (req.studentId !== currentStudentId && req.rollNoOrUSN !== currentStudentUSN) {
-          return false;
-        }
-      } else if (userRole === 'hod' && userDepartment) {
-        if (req.department.toLowerCase() !== userDepartment.toLowerCase()) {
-          return false;
-        }
-      }
-
       // Department filter
       if (selectedDeptFilter !== 'all' && req.department !== selectedDeptFilter) {
         return false;
@@ -203,10 +215,6 @@ export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewPr
     });
   }, [
     requests,
-    userRole,
-    currentStudentId,
-    currentStudentUSN,
-    userDepartment,
     selectedDeptFilter,
     statusFilter,
     docTypeFilter,
@@ -215,9 +223,7 @@ export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewPr
 
   // Statistics
   const stats = useMemo(() => {
-    const list = userRole === 'hod' && userDepartment
-      ? requests.filter((r) => r.department.toLowerCase() === userDepartment.toLowerCase())
-      : requests;
+    const list = requests;
 
     return {
       total: list.length,
@@ -225,7 +231,7 @@ export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewPr
       queryRaised: list.filter((r) => r.status === 'query_raised').length,
       processed: list.filter((r) => r.status === 'processed' || r.status === 'generated').length,
     };
-  }, [requests, userRole, userDepartment]);
+  }, [requests]);
 
   // Process Handler
   const handleOpenProcessModal = (req: DocumentRequest) => {
@@ -237,10 +243,16 @@ export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewPr
   };
 
   const handleConfirmProcess = () => {
-    setProcessModalVisible(false);
-    Alert.alert(
-      'Document Workflow Unavailable',
-      'Document processing and student notification persistence are not configured.'
+    if (!selectedRequest) return;
+    const pickupLocation = pickupLocationInput.trim();
+    if (!pickupLocation) {
+      Alert.alert('Pickup Location Required', 'Tell the student where to collect the document.');
+      return;
+    }
+    runAction(
+      () => processDocumentRequestApi(selectedRequest.id, { pickupLocation, remarks: processRemarksInput.trim() || undefined }),
+      () => setProcessModalVisible(false),
+      `${selectedRequest.studentName} has been notified that the document is ready.`
     );
   };
 
@@ -253,18 +265,40 @@ export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewPr
   };
 
   const handleConfirmQuery = () => {
-    setQueryModalVisible(false);
-    Alert.alert(
-      'Document Workflow Unavailable',
-      'Document queries and student notification persistence are not configured.'
+    if (!selectedRequest) return;
+    const queryText = queryTextInput.trim();
+    if (!queryText) {
+      Alert.alert('Description Required', 'Describe what the student needs to provide.');
+      return;
+    }
+    runAction(
+      () => queryDocumentRequestApi(selectedRequest.id, queryText),
+      () => setQueryModalVisible(false),
+      `Your query was sent to ${selectedRequest.studentName}.`
     );
   };
 
   const handleSubmitNewRequest = () => {
-    setNewRequestModalVisible(false);
-    Alert.alert(
-      'Document Requests Unavailable',
-      'Document request persistence is not configured. Please contact the institution office.'
+    if (!newPurpose.trim()) {
+      Alert.alert('Purpose Required', 'Please state why you need this document.');
+      return;
+    }
+    runAction(
+      () =>
+        createDocumentRequestApi({
+          documentType: newDocType,
+          purpose: newPurpose.trim(),
+          copiesCount: newCopies,
+          urgency: newUrgency,
+          studentRemarks: newRemarks.trim() || undefined,
+        }),
+      () => {
+        setNewRequestModalVisible(false);
+        setNewPurpose('');
+        setNewCopies(1);
+        setNewRemarks('');
+      },
+      'Your request was sent to the document desk.'
     );
   };
 
@@ -403,7 +437,9 @@ export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewPr
         {filteredRequests.length === 0 ? (
           <View style={styles.emptyContainer}>
             <MaterialCommunityIcons name="file-document-outline" size={48} color="#D1D5DB" />
-            <Text style={styles.emptyTitle}>No Document Requests Found</Text>
+            <Text style={styles.emptyTitle}>
+              {isLoading ? 'Loading requests...' : error ? `Could not load requests: ${error.message}` : 'No Document Requests Found'}
+            </Text>
             <Text style={styles.emptySub}>
               {searchQuery || statusFilter !== 'all' || docTypeFilter !== 'all'
                 ? 'Try adjusting your search criteria or filter options.'
@@ -539,19 +575,6 @@ export const DocumentRequestsManagerView: React.FC<DocumentRequestsManagerViewPr
                       </View>
                     )}
 
-                    {/* Dossier & Actions */}
-                    <View style={styles.expandedActionsRow}>
-                      <TouchableOpacity
-                        style={styles.detailsBtn}
-                        onPress={() => {
-                          setSelectedRequest(req);
-                          setDetailsModalVisible(true);
-                        }}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={styles.detailsBtnText}>View Full Dossier</Text>
-                      </TouchableOpacity>
-                    </View>
                   </View>
                 )}
 

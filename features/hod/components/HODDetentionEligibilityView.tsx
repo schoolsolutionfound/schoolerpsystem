@@ -18,6 +18,7 @@ interface HODDetentionEligibilityViewProps {
   refreshing: boolean;
   onRefresh: () => void;
   onReviewRecord: (record: ExamEligibilityRecord) => void;
+  onRecalculate: () => void;
 }
 
 export const HODDetentionEligibilityView: React.FC<HODDetentionEligibilityViewProps> = ({
@@ -25,6 +26,7 @@ export const HODDetentionEligibilityView: React.FC<HODDetentionEligibilityViewPr
   refreshing,
   onRefresh,
   onReviewRecord,
+  onRecalculate,
 }) => {
   const [search, setSearch] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<HallTicketStatus | 'all'>('all');
@@ -81,6 +83,11 @@ export const HODDetentionEligibilityView: React.FC<HODDetentionEligibilityViewPr
           )}
         </View>
       </View>
+
+      <TouchableOpacity style={styles.recalculateBtn} onPress={onRecalculate} activeOpacity={0.8}>
+        <MaterialCommunityIcons name="refresh" size={16} color="#111827" />
+        <Text style={styles.recalculateText}>Recalculate from attendance</Text>
+      </TouchableOpacity>
 
       {/* Summary KPI Strip */}
       <View style={styles.summaryStrip}>
@@ -252,6 +259,22 @@ export const HODDetentionEligibilityView: React.FC<HODDetentionEligibilityViewPr
 };
 
 const styles = StyleSheet.create({
+  recalculateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    paddingVertical: 9,
+    borderRadius: 6,
+    backgroundColor: '#F4C430',
+  },
+  recalculateText: {
+    fontSize: 12.5,
+    fontFamily: FontFamily.bold,
+    color: '#111827',
+  },
   container: {
     flex: 1,
     backgroundColor: '#FFFDF7',

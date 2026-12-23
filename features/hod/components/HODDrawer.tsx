@@ -18,6 +18,8 @@ const MAIN_NAV: { key: HODTab; label: string; icon: string }[] = [
   { key: 'homerooms', label: 'Students', icon: 'account-group-outline' },
   { key: 'timetable', label: 'Timetable', icon: 'calendar-edit' },
   { key: 'staff', label: 'Faculty', icon: 'account-group-outline' },
+  { key: 'courses', label: 'Courses', icon: 'book-open-variant' },
+  { key: 'eligibility', label: 'Hall Tickets', icon: 'card-account-details-outline' },
   { key: 'events', label: 'Events & Calendar', icon: 'calendar-multiselect' },
   { key: 'leaves', label: 'Leave Approvals', icon: 'account-clock-outline' },
   { key: 'document_requests', label: 'Document Desk', icon: 'file-certificate-outline' },

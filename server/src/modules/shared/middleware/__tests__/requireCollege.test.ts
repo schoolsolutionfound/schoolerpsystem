@@ -25,7 +25,7 @@ vi.mock('../../../hod/hod.controller.js', () => {
     getKPIsHandler: ok, getFacultyHandler: ok, getCoursesHandler: ok, createCourseHandler: ok,
     assignCourseInstructorHandler: ok, getExamEligibilityHandler: ok, updateHallTicketStatusHandler: ok,
     getNoticesHandler: ok, createNoticeHandler: ok, updateNoticeHandler: ok, deleteNoticeHandler: ok,
-    getStudentsHandler: ok,
+    getStudentsHandler: ok, syncExamEligibilityHandler: ok,
   };
 });
 

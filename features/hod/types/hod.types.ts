@@ -112,6 +112,8 @@ export type HODTab =
   | 'students'
   | 'staff'
   | 'faculty'
+  | 'courses'
+  | 'eligibility'
   | 'fees'
   | 'notices'
   | 'timetable'

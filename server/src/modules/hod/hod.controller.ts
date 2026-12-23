@@ -279,3 +279,21 @@ export async function getStudentsHandler(request: FastifyRequest, reply: Fastify
   }
 }
 
+export async function syncExamEligibilityHandler(request: FastifyRequest, reply: FastifyReply) {
+  try {
+    const { instCode, department } = getTenantAndDept(request);
+    if (!department) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: 'DEPARTMENT_REQUIRED', message: 'Choose a department to recalculate.' },
+      });
+    }
+    const data = await hodService.syncExamEligibility(instCode, department);
+    return reply.send({ success: true, data });
+  } catch (err: any) {
+    return reply.status(err.statusCode || 500).send({
+      success: false,
+      error: { code: err.code, message: err.message || 'Failed to recalculate exam eligibility' },
+    });
+  }
+}

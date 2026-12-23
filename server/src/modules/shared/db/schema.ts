@@ -2260,3 +2260,208 @@ export const admissionFormConfigs = pgTable('admission_form_configs', {
 
 export type AdmissionFormConfigRecord = typeof admissionFormConfigs.$inferSelect;
 export type NewAdmissionFormConfigRecord = typeof admissionFormConfigs.$inferInsert;
+
+// ==========================================
+// CAMPUS OPERATIONS SCHEMA (drizzle/0003_campus_operations.sql)
+// Calendar, staff leave, document desk, student feedback, class cover
+// ==========================================
+
+export const calendarEvents = pgTable('calendar_events', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('cev')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  title: varchar('title', { length: 300 }).notNull(),
+  type: varchar('type', { length: 30 }).notNull().default('academic'), // academic | exam | symposium | workshop | cultural | holiday | faculty_dev
+  scope: varchar('scope', { length: 20 }).notNull().default('institution'), // institution | department
+  department: varchar('department', { length: 200 }).notNull().default(''),
+  startDate: date('start_date').notNull(),
+  endDate: date('end_date').notNull(),
+  time: varchar('time', { length: 100 }).notNull().default(''),
+  venue: varchar('venue', { length: 300 }).notNull().default(''),
+  organizer: varchar('organizer', { length: 300 }).notNull().default(''),
+  description: text('description').notNull().default(''),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  instStartIdx: index('idx_calendar_events_inst_start').on(table.institutionCode, table.startDate),
+}));
+
+export type CalendarEventRecord = typeof calendarEvents.$inferSelect;
+
+export const leaveRequests = pgTable('leave_requests', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('lv')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  applicantId: text('applicant_id').notNull(),
+  applicantName: text('applicant_name').notNull(),
+  employeeCode: varchar('employee_code', { length: 100 }).notNull().default(''),
+  designation: varchar('designation', { length: 100 }).notNull().default(''),
+  department: varchar('department', { length: 200 }).notNull().default(''),
+  leaveType: varchar('leave_type', { length: 20 }).notNull(), // casual | medical | earned | duty | other
+  approvalAuthority: varchar('approval_authority', { length: 20 }).notNull(), // hod | principal | hr
+  startDate: date('start_date').notNull(),
+  endDate: date('end_date').notNull(),
+  totalDays: integer('total_days').notNull(),
+  reason: text('reason').notNull(),
+  status: varchar('status', { length: 20 }).notNull().default('pending'), // pending | approved | rejected
+  reviewedBy: text('reviewed_by'),
+  reviewedByName: text('reviewed_by_name'),
+  reviewedAt: timestamp('reviewed_at'),
+  reviewRemarks: text('review_remarks'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  instStatusIdx: index('idx_leave_requests_inst_status').on(table.institutionCode, table.status),
+  applicantIdx: index('idx_leave_requests_applicant').on(table.institutionCode, table.applicantId),
+  applicantFk: foreignKey({
+    columns: [table.institutionCode, table.applicantId],
+    foreignColumns: [users.institutionCode, users.id],
+    name: 'fk_leave_requests_applicant',
+  }).onDelete('cascade'),
+}));
+
+export type LeaveRequestRecord = typeof leaveRequests.$inferSelect;
+
+export const documentRequests = pgTable('document_requests', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('dr')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  requestNumber: varchar('request_number', { length: 50 }).notNull(),
+  studentId: text('student_id').notNull(),
+  studentName: text('student_name').notNull(),
+  rollNoOrUSN: varchar('roll_no_usn', { length: 100 }).notNull().default(''),
+  department: varchar('department', { length: 200 }).notNull().default(''),
+  classOrSemester: varchar('class_or_semester', { length: 200 }).notNull().default(''),
+  documentType: varchar('document_type', { length: 40 }).notNull(),
+  purpose: varchar('purpose', { length: 500 }).notNull(),
+  urgency: varchar('urgency', { length: 20 }).notNull().default('normal'), // normal | urgent
+  copiesCount: integer('copies_count').notNull().default(1),
+  feeAmount: integer('fee_amount').notNull().default(0),
+  studentRemarks: text('student_remarks'),
+  status: varchar('status', { length: 20 }).notNull().default('pending'), // pending | query_raised | processed
+  reviewRemarks: text('review_remarks'),
+  processedBy: text('processed_by'),
+  processedAt: timestamp('processed_at'),
+  pickupLocation: varchar('pickup_location', { length: 300 }),
+  queryText: text('query_text'),
+  queriedBy: text('queried_by'),
+  queriedAt: timestamp('queried_at'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  instStatusIdx: index('idx_document_requests_inst_status').on(table.institutionCode, table.status),
+  studentIdx: index('idx_document_requests_student').on(table.institutionCode, table.studentId),
+  numberUnique: uniqueIndex('uq_document_requests_inst_number').on(table.institutionCode, table.requestNumber),
+  studentFk: foreignKey({
+    columns: [table.institutionCode, table.studentId],
+    foreignColumns: [users.institutionCode, users.id],
+    name: 'fk_document_requests_student',
+  }).onDelete('cascade'),
+}));
+
+export type DocumentRequestRecord = typeof documentRequests.$inferSelect;
+
+export const feedbackCycles = pgTable('feedback_cycles', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('fc')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  title: varchar('title', { length: 300 }).notNull(),
+  academicYear: varchar('academic_year', { length: 50 }).notNull().default(''),
+  semester: varchar('semester', { length: 100 }).notNull().default(''),
+  scope: varchar('scope', { length: 20 }).notNull().default('both'), // both | faculty_only | college_only
+  targetDepartments: jsonb('target_departments').$type<string[]>().notNull().default(['all']),
+  startDate: date('start_date').notNull(),
+  endDate: date('end_date').notNull(),
+  status: varchar('status', { length: 20 }).notNull().default('active'), // active | closed
+  description: text('description').notNull().default(''),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  instIdx: index('idx_feedback_cycles_inst').on(table.institutionCode),
+  instIdUnique: uniqueIndex('uq_feedback_cycles_inst_id').on(table.institutionCode, table.id),
+}));
+
+export type FeedbackCycleRecord = typeof feedbackCycles.$inferSelect;
+
+/**
+ * One table for both review kinds. `targetKey` is `facultyId|subject` for
+ * faculty reviews and `college` for facility reviews, so the unique index
+ * allows one review per student, per target, per cycle.
+ *
+ * `studentId` is stored only to enforce that rule; the API never returns it
+ * (or the name) to anyone but the author while `isAnonymous` is true.
+ */
+export const feedbackReviews = pgTable('feedback_reviews', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('fr')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  cycleId: text('cycle_id').notNull(),
+  kind: varchar('kind', { length: 20 }).notNull(), // faculty | college
+  targetKey: varchar('target_key', { length: 250 }).notNull(),
+  studentId: text('student_id').notNull(),
+  studentDepartment: varchar('student_department', { length: 200 }).notNull().default(''),
+  isAnonymous: boolean('is_anonymous').notNull().default(true),
+  facultyId: text('faculty_id'),
+  facultyName: text('faculty_name'),
+  facultyDepartment: varchar('faculty_department', { length: 200 }),
+  subjectName: varchar('subject_name', { length: 200 }),
+  ratings: jsonb('ratings').$type<Record<string, number>>().notNull(),
+  overallRating: numeric('overall_rating', { precision: 3, scale: 2 }).notNull(),
+  /** Free-text answers (strengths, suggestions, ...), keyed by field name. */
+  comments: jsonb('comments').$type<Record<string, string>>().notNull().default({}),
+  complaintText: text('complaint_text'),
+  actionNote: text('action_note'),
+  actionBy: text('action_by'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  instKindIdx: index('idx_feedback_reviews_inst_kind').on(table.institutionCode, table.kind),
+  facultyIdx: index('idx_feedback_reviews_faculty').on(table.institutionCode, table.facultyId),
+  oncePerTarget: uniqueIndex('uq_feedback_reviews_once').on(table.cycleId, table.studentId, table.targetKey),
+  cycleFk: foreignKey({
+    columns: [table.institutionCode, table.cycleId],
+    foreignColumns: [feedbackCycles.institutionCode, feedbackCycles.id],
+    name: 'fk_feedback_reviews_cycle',
+  }).onDelete('cascade'),
+  studentFk: foreignKey({
+    columns: [table.institutionCode, table.studentId],
+    foreignColumns: [users.institutionCode, users.id],
+    name: 'fk_feedback_reviews_student',
+  }).onDelete('cascade'),
+}));
+
+export type FeedbackReviewRecord = typeof feedbackReviews.$inferSelect;
+
+export const classTransfers = pgTable('class_transfers', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('ctr')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  timetableSlotId: text('timetable_slot_id').notNull(),
+  date: date('date').notNull(),
+  fromTeacherId: text('from_teacher_id').notNull(),
+  toTeacherId: text('to_teacher_id').notNull(),
+  reason: text('reason').notNull().default(''),
+  status: varchar('status', { length: 20 }).notNull().default('pending'), // pending | accepted | rejected | cancelled
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  fromIdx: index('idx_class_transfers_from').on(table.institutionCode, table.fromTeacherId),
+  toIdx: index('idx_class_transfers_to').on(table.institutionCode, table.toTeacherId),
+  // At most one open request per class on a given day.
+  openUnique: uniqueIndex('uq_class_transfers_open')
+    .on(table.timetableSlotId, table.date)
+    .where(sql`status in ('pending', 'accepted')`),
+  slotFk: foreignKey({
+    columns: [table.institutionCode, table.timetableSlotId],
+    foreignColumns: [timetableSlots.institutionCode, timetableSlots.id],
+    name: 'fk_class_transfers_slot',
+  }).onDelete('cascade'),
+  fromFk: foreignKey({
+    columns: [table.institutionCode, table.fromTeacherId],
+    foreignColumns: [users.institutionCode, users.id],
+    name: 'fk_class_transfers_from',
+  }).onDelete('cascade'),
+  toFk: foreignKey({
+    columns: [table.institutionCode, table.toTeacherId],
+    foreignColumns: [users.institutionCode, users.id],
+    name: 'fk_class_transfers_to',
+  }).onDelete('cascade'),
+}));
+
+export type ClassTransferRecord = typeof classTransfers.$inferSelect;

@@ -50,6 +50,7 @@ import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
 import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { AdminDrawer } from '../../features/admin/components/AdminDrawer';
 import { AdminPaymentSettingsView } from '../../features/admin/components/AdminPaymentSettingsView';
+import { LeaveApprovalView } from '../../features/shared/components/LeaveApprovalView';
 import { AdminFeesView } from '../../features/admin/components/AdminFeesView';
 import { AdminSettingsView } from '../../features/admin/components/AdminSettingsView';
 import { AdminAnnouncementsView } from '../../features/announcements';
@@ -90,7 +91,7 @@ export default function AdminHomeScreen() {
     };
   };
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'institution' | 'students' | 'teachers' | 'users' | 'parents' | 'academics' | 'timetable' | 'attendance' | 'announcements' | 'payments' | 'fees' | 'transport' | 'settings' | 'profile'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'institution' | 'students' | 'teachers' | 'users' | 'parents' | 'academics' | 'timetable' | 'attendance' | 'announcements' | 'payments' | 'fees' | 'transport' | 'leaves' | 'settings' | 'profile'>('dashboard');
   useDebugTab('admin', activeTab);
   useTabInUrl(activeTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -101,7 +102,7 @@ export default function AdminHomeScreen() {
   useEffect(() => {
     if (searchParams.tab) {
       const tab = searchParams.tab as any;
-      if (['dashboard', 'institution', 'students', 'teachers', 'users', 'parents', 'academics', 'timetable', 'attendance', 'announcements', 'payments', 'fees', 'transport', 'settings', 'profile'].includes(tab)) {
+      if (['dashboard', 'institution', 'students', 'teachers', 'users', 'parents', 'academics', 'timetable', 'attendance', 'announcements', 'payments', 'fees', 'transport', 'leaves', 'settings', 'profile'].includes(tab)) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setActiveTab(tab);
       }
@@ -593,6 +594,8 @@ export default function AdminHomeScreen() {
               {activeTab === 'transport' && (
                 <TransportManagementView roleLabel="Institution transport manager" />
               )}
+
+              {activeTab === 'leaves' && <LeaveApprovalView userRole="admin" reviewerName={fullName} />}
 
               {activeTab === 'settings' && <AdminSettingsView />}
 
