@@ -24,7 +24,7 @@ const PRIMARY = [
   { key: 'fees', label: 'Fee Summary', icon: 'cash', tab: 'fees' },
   { key: 'schedule', label: 'Schedule', icon: 'calendar-outline', tab: 'schedule' },
   { key: 'library', label: 'Library', icon: 'book-open-page-variant-outline', tab: 'library' },
-  { key: 'feedback-page', label: 'Feedback', icon: 'message-draw', route: '/(student)/feedback' },
+  { key: 'feedback', label: 'Feedback', icon: 'message-draw', tab: 'feedback' },
 ];
 
 const SECONDARY = [
@@ -60,10 +60,7 @@ export const StudentDrawer: React.FC<StudentDrawerProps> = ({
           key: item.key,
           label: item.label,
           icon: item.icon,
-          onPress: () => {
-            if (item.route) navigate(item.route);
-            else if (item.tab) switchTab(item.tab);
-          },
+          onPress: () => switchTab(item.tab),
         })),
         ...(institutionType === 'college'
           ? [{

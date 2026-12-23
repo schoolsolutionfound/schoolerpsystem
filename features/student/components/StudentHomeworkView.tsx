@@ -190,13 +190,13 @@ export const StudentHomeworkView: React.FC = () => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FAF8F5' },
   title: {
-    fontSize: 20,
+    fontSize: 22,
     fontFamily: FontFamily.bold,
     color: '#111827',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingTop: 8,
   },
-  filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 12 },
+  filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   filterBtn: {
     flex: 1,
     alignItems: 'center',
@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
   filterBtnActive: { backgroundColor: '#FDC836', borderColor: '#FDC836' },
   filterText: { fontSize: 12, fontFamily: FontFamily.semibold, color: '#6B7280' },
   filterTextActive: { color: '#111827', fontFamily: FontFamily.bold },
-  list: { paddingHorizontal: 20, paddingBottom: 24, gap: 12 },
+  list: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
   loadingText: {
     fontSize: 13,
     fontFamily: FontFamily.regular,
