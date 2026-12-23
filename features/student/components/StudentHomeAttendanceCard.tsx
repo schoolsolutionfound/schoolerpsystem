@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, Text, Image } from 'react-native';
+import { View, StyleSheet, Text, Image, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { ShimmerSkeleton } from './ShimmerSkeleton';
@@ -8,12 +8,16 @@ interface StudentHomeAttendanceCardProps {
   loading?: boolean;
   overall?: { present: number; total: number; percentage: number } | null;
   currentSlot?: any;
+  onAttendancePress?: () => void;
+  onPeriodPress?: () => void;
 }
 
 export const StudentHomeAttendanceCard: React.FC<StudentHomeAttendanceCardProps> = ({
   loading,
   overall,
   currentSlot,
+  onAttendancePress,
+  onPeriodPress,
 }) => {
   const pct = overall?.percentage;
   const periodStart = currentSlot?.period?.startTime || '';
@@ -22,7 +26,13 @@ export const StudentHomeAttendanceCard: React.FC<StudentHomeAttendanceCardProps>
   return (
     <View style={styles.gridRow}>
       {/* Attendance Card */}
-      <View style={styles.attendanceCard}>
+      <TouchableOpacity
+        style={styles.attendanceCard}
+        onPress={onAttendancePress}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="Open attendance"
+      >
         {/* Background image fully covering container with 5px radius */}
         <Image
           source={require('../../../assets/attendance-card-bg.png')}
@@ -59,10 +69,16 @@ export const StudentHomeAttendanceCard: React.FC<StudentHomeAttendanceCardProps>
             </View>
           </View>
         </View>
-      </View>
+      </TouchableOpacity>
 
       {/* Current Period Card */}
-      <View style={styles.periodCard}>
+      <TouchableOpacity
+        style={styles.periodCard}
+        onPress={onPeriodPress}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="Open schedule"
+      >
         {/* Background image fully covering container with 5px radius */}
         <Image
           source={require('../../../assets/current-period-card-bg.png')}
@@ -104,7 +120,7 @@ export const StudentHomeAttendanceCard: React.FC<StudentHomeAttendanceCardProps>
             </View>
           </View>
         </View>
-      </View>
+      </TouchableOpacity>
     </View>
   );
 };
