@@ -618,7 +618,7 @@ const styles = StyleSheet.create({
   reason: { fontSize: 12, fontFamily: FontFamily.regular, color: '#374151', marginTop: 6, fontStyle: 'italic' },
   faded: { opacity: 0.6 },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 },
-  sheet: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 18 },
+  sheet: { width: '100%', maxWidth: 640, alignSelf: 'center', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 18 },
   sheetTitle: { fontSize: 17, fontFamily: FontFamily.extrabold, color: '#111827', marginBottom: 4 },
   label: { fontSize: 12, fontFamily: FontFamily.bold, color: '#6B7280', marginTop: 12, marginBottom: 6 },
   input: {

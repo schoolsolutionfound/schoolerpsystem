@@ -8,12 +8,14 @@ interface TeacherWeeklyBarCardProps {
   loading?: boolean;
 }
 
-const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const TeacherWeeklyBarCard: React.FC<TeacherWeeklyBarCardProps> = ({
   weekData = [0, 0, 0, 0, 0],
   loading,
 }) => {
+  // Saturday only appears when there are Saturday periods.
+  const days = weekData[5] ? DAY_LABELS : DAY_LABELS.slice(0, 5);
   const maxVal = Math.max(...weekData, 1);
   const totalPeriods = weekData.reduce((a, b) => a + b, 0);
   const activeDays = weekData.filter((v) => v > 0).length;
@@ -45,7 +47,7 @@ export const TeacherWeeklyBarCard: React.FC<TeacherWeeklyBarCardProps> = ({
       ) : (
         <View style={styles.contentWrap}>
           <View style={styles.chartContainer}>
-            {DAY_LABELS.map((day, i) => {
+            {days.map((day, i) => {
               const val = weekData[i] || 0;
               const isPeak = val === maxVal && val > 0;
               const heightPct = val > 0 ? Math.max(12, Math.round((val / maxVal) * 100)) : 0;

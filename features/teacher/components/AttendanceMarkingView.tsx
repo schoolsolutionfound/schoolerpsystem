@@ -26,6 +26,7 @@ import { TeacherAttendanceSkeleton } from './skeletons';
 
 import { useAttendanceStore } from '../services/attendanceStore';
 import { toLocalYMD } from '../../../utils/localDate';
+import { loadMyClasses, splitClassSectionName, type MyClass } from '../utils/teacherClasses';
 
 export interface TeacherClassCard {
   id: string;
@@ -37,22 +38,6 @@ export interface TeacherClassCard {
 
 
 type Status = 'present' | 'absent';
-
-/**
- * Class and section from a timetable period's class name. Prefers the section
- * the server sends: names like "Class 6 A" have no hyphen, so splitting on
- * '-' alone left the section blank ("Class 6 A · Section ").
- */
-export function splitClassSectionName(rawName: string, section?: string | null): { className: string; sectionName: string } {
-  const sec = String(section || '').trim();
-  if (sec) {
-    const escaped = sec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const cls = rawName.replace(new RegExp(`[\\s-]*${escaped}$`, 'i'), '').trim();
-    return { className: cls || rawName, sectionName: sec };
-  }
-  const parts = rawName.split('-');
-  return { className: parts[0]?.trim() || rawName, sectionName: parts[1]?.trim() || '' };
-}
 
 export function normalizeClassAndSection(rawClassStr?: string): { className: string; sectionName: string } {
   if (!rawClassStr) return { className: '', sectionName: '' };
@@ -129,6 +114,8 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
 
   // Teacher Assigned Classes & Search
   const [teacherClasses, setTeacherClasses] = useState<TeacherClassCard[]>([]);
+  // Classes the admin assigned, whether or not they have a period today.
+  const [assignedClasses, setAssignedClasses] = useState<MyClass[]>([]);
   const [classSearchQuery, setClassSearchQuery] = useState('');
   const [selectedSubject, setSelectedSubject] = useState(subjectName || '');
 
@@ -169,6 +156,9 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
   const [roster, setRoster] = useState<any[]>([]);
 
   const [locked, setLocked] = useState(false);
+  // Whether this register is already saved, and whether marks changed since then.
+  const [isSaved, setIsSaved] = useState(false);
+  const [hasUnsavedMarks, setHasUnsavedMarks] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -193,6 +183,9 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
 
   // Load teacher's dynamic classes from timetable API
   const loadTimetableClasses = useCallback(async () => {
+    loadMyClasses()
+      .then(setAssignedClasses)
+      .catch((err: any) => console.warn('[Attendance] Could not load assigned classes:', err?.message));
     try {
       const ttRes: any = await fetchTeacherTimetableApi();
       if (ttRes?.periods && Array.isArray(ttRes.periods) && ttRes.periods.length > 0) {
@@ -215,9 +208,9 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
             }
           }
         });
-        if (cardMap.size > 0) {
-          setTeacherClasses(Array.from(cardMap.values()));
-        }
+        setTeacherClasses(Array.from(cardMap.values()));
+      } else {
+        setTeacherClasses([]);
       }
     } catch {
       // Keep defaults
@@ -245,6 +238,23 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
         (c.subjectName && c.subjectName.toLowerCase().includes(q))
     );
   }, [teacherClasses, classSearchQuery]);
+
+  // Assigned classes and subjects with nothing on today's timetable.
+  const classesWithoutPeriodToday = useMemo(() => {
+    const today = new Set(teacherClasses.map((c) => `${c.className}_${c.sectionName}_${c.subjectName || ''}`.toLowerCase()));
+    const q = classSearchQuery.toLowerCase().trim();
+    return assignedClasses
+      .flatMap((c) =>
+        c.subjects.map((subject) => ({
+          key: `${c.id}_${subject}`,
+          className: c.className,
+          sectionName: c.sectionName,
+          subject,
+        }))
+      )
+      .filter((c) => !today.has(`${c.className}_${c.sectionName}_${c.subject}`.toLowerCase()))
+      .filter((c) => !q || `${c.className} ${c.sectionName} ${c.subject}`.toLowerCase().includes(q));
+  }, [assignedClasses, teacherClasses, classSearchQuery]);
 
   // Check if attendance is already marked today for this class card
   const isCardMarked = useCallback(
@@ -346,6 +356,8 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
   useEffect(() => {
     setIsAllEditable(false);
     setEditingStudentIds(new Set());
+    setIsSaved(false);
+    setHasUnsavedMarks(false);
     setRoster([]);
   }, [selectedClass, selectedSection, selectedDate]);
 
@@ -414,6 +426,8 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
       setLocked(existingRes?.record?.status === 'locked');
       // A register that has never been saved starts editable; saved attendance
       // stays protected until the teacher taps Edit / the row pencil.
+      setIsSaved(!!existingRes?.record);
+      setHasUnsavedMarks(false);
       setIsAllEditable(!existingRes?.record);
       setEditingStudentIds(new Set());
       const initial: Record<string, Status> = {};
@@ -478,16 +492,21 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
     }
   };
 
+  // A saved register nobody is changing offers Edit instead of Save.
+  const showEditButton =
+    isSaved && !locked && !isAllEditable && editingStudentIds.size === 0 && !hasUnsavedMarks;
+
   // Status toggle (only permitted when row is editable)
   const toggleStudentStatus = (studentId: string, status: Status) => {
     if (locked) return;
     if (!isRowEditable(studentId)) {
       Alert.alert(
         'Attendance Locked',
-        'Click the edit pencil icon next to this student or "Edit" in the table header to modify attendance.'
+        'Tap Edit Attendance below, or the pencil next to this student, to change it.'
       );
       return;
     }
+    setHasUnsavedMarks(true);
     setAttendanceRecords((prev) => ({
       ...prev,
       [currentKey]: {
@@ -503,7 +522,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
     if (!isAllEditable) {
       Alert.alert(
         'Attendance Locked',
-        'Click the "Edit" button in the table header to enable editing before making bulk changes.'
+        'Tap Edit Attendance below before changing the whole class.'
       );
       return;
     }
@@ -511,6 +530,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
     roster.forEach((s) => {
       all[s.id] = 'present';
     });
+    setHasUnsavedMarks(true);
     setAttendanceRecords((prev) => ({
       ...prev,
       [currentKey]: all,
@@ -523,7 +543,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
     if (!isAllEditable) {
       Alert.alert(
         'Attendance Locked',
-        'Click the "Edit" button in the table header to enable editing before making bulk changes.'
+        'Tap Edit Attendance below before changing the whole class.'
       );
       return;
     }
@@ -531,6 +551,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
     roster.forEach((s) => {
       all[s.id] = 'absent';
     });
+    setHasUnsavedMarks(true);
     setAttendanceRecords((prev) => ({
       ...prev,
       [currentKey]: all,
@@ -606,6 +627,8 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
         marks: { ...marks },
       });
 
+      setIsSaved(true);
+      setHasUnsavedMarks(false);
       setIsAllEditable(false);
       setEditingStudentIds(new Set());
       Alert.alert(
@@ -746,7 +769,9 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
           <View style={styles.classListWrap}>
             {filteredTeacherClasses.length === 0 ? (
               <View style={styles.emptyClassesCard}>
-                <Text style={styles.emptyClassesText}>No matching classes found</Text>
+                <Text style={styles.emptyClassesText}>
+                  {classSearchQuery.trim() ? 'No matching classes found' : 'You have no periods on the timetable today'}
+                </Text>
               </View>
             ) : (
               filteredTeacherClasses.map((item) => {
@@ -788,6 +813,41 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
               })
             )}
           </View>
+
+          {classesWithoutPeriodToday.length > 0 && (
+            <>
+              <View style={[styles.sectionTitleRow, styles.otherClassesTitle]}>
+                <Text style={styles.sectionTitleText}>NO PERIOD TODAY</Text>
+              </View>
+              <View style={styles.classListWrap}>
+                {classesWithoutPeriodToday.map((item) => (
+                  <TouchableOpacity
+                    key={item.key}
+                    style={styles.rectangularClassCard}
+                    activeOpacity={0.8}
+                    onPress={() =>
+                      Alert.alert(
+                        'No Period Today',
+                        `Attendance is marked for a timetable period, and ${item.className} ${item.sectionName} has no ${item.subject} period with you today. If it should, ask your admin to add it to the timetable.`
+                      )
+                    }
+                  >
+                    <View style={styles.classCardLeft}>
+                      <View style={styles.classCardTextWrap}>
+                        <View style={styles.classNameSectionRow}>
+                          <Text style={styles.cardClassName}>{item.className}</Text>
+                          {item.sectionName ? <Text style={styles.cardSectionText}>Section {item.sectionName}</Text> : null}
+                        </View>
+                        <View style={styles.cardSubjectRow}>
+                          <Text style={styles.cardSubjectText}>{item.subject}</Text>
+                        </View>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     );
@@ -1167,17 +1227,20 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
           </TouchableOpacity>
         </View>
 
-        {/* 7. Save Attendance Button */}
+        {/* 7. Save / Edit Attendance Button */}
         <TouchableOpacity
-          style={styles.saveBtn}
-          onPress={handleSave}
-          disabled={saving || locked}
+          style={[styles.saveBtn, showEditButton && styles.editBtn, locked && styles.bulkBtnLocked]}
+          onPress={showEditButton ? toggleGlobalEdit : handleSave}
+          disabled={saving || locked || loading}
+          accessibilityRole="button"
           activeOpacity={0.85}
         >
           {saving ? (
             <ActivityIndicator size="small" color="#111827" />
           ) : (
-            <Text style={styles.saveBtnText}>Save Attendance</Text>
+            <Text style={styles.saveBtnText}>
+              {locked ? 'Attendance Locked' : showEditButton ? 'Edit Attendance' : 'Save Attendance'}
+            </Text>
           )}
         </TouchableOpacity>
       </ScrollView>
@@ -1206,6 +1269,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontFamily: FontFamily.extrabold,
     color: '#111827',
+  },
+  otherClassesTitle: {
+    marginTop: 20,
   },
   classesBackBtn: {
     padding: 4,
@@ -1270,6 +1336,7 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   classCardLeft: {
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -1280,9 +1347,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   classNameSectionRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    columnGap: 8,
   },
   cardClassName: {
     fontSize: 15,
@@ -1313,7 +1381,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
     backgroundColor: '#F4C430',
-    width: 126,
+    paddingHorizontal: 12,
     height: 32,
     borderRadius: 5,
   },
@@ -1340,6 +1408,7 @@ const styles = StyleSheet.create({
     color: '#047857',
   },
   emptyClassesCard: {
+    paddingHorizontal: 16,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E8E5DC',
@@ -1349,6 +1418,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyClassesText: {
+    textAlign: 'center',
     fontSize: 13,
     color: '#9CA3AF',
     fontFamily: FontFamily.medium,
@@ -1785,6 +1855,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 2,
     elevation: 2,
+  },
+  editBtn: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#F4C430',
   },
   saveBtnText: {
     color: '#111827',

@@ -196,6 +196,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   panel: {
+    width: '100%', maxWidth: 640, alignSelf: 'center',
     backgroundColor: '#FFFDF7',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,

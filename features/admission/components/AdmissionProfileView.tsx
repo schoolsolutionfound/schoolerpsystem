@@ -497,6 +497,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   modalContent: {
+    width: '100%', maxWidth: 480, alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 8,
     padding: 18,

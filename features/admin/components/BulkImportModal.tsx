@@ -589,6 +589,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(26, 27, 28, 0.55)',
   },
   sheet: {
+    width: '100%', maxWidth: 720, alignSelf: 'center',
     backgroundColor: '#F9FAFB',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,

@@ -355,7 +355,7 @@ export const AdminInstitutionView: React.FC<AdminInstitutionViewProps> = ({ conf
           </View>
         )}
         <TextInput
-          style={styles.input}
+          style={[styles.input, styles.inputStacked]}
           placeholder={config.hasDefaultPassword && !clearDefaultPassword ? 'Enter new password to replace' : 'e.g. SchoolF1234'}
           placeholderTextColor="#9CA3AF"
           value={defaultTempPassword}
@@ -783,6 +783,7 @@ const styles = StyleSheet.create({
   pwRules: { fontSize: 11, fontFamily: FontFamily.regular, color: '#9CA3AF' },
   inputRow: { flexDirection: 'row', gap: 8 },
   input: {
+    minWidth: 0,
     flex: 1,
     height: 42,
     borderWidth: 1,
@@ -794,6 +795,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     color: '#111827',
   },
+  // On its own line `flex: 1` would squash the height instead of filling the width.
+  inputStacked: { flexGrow: 0, flexShrink: 0, flexBasis: 42 },
   addBtn: {
     backgroundColor: '#F4C430',
     height: 42,
@@ -832,7 +835,7 @@ const styles = StyleSheet.create({
   subjectTag: { backgroundColor: '#F4C430', paddingHorizontal: 8, paddingVertical: 3, borderRadius: BorderRadius.chip},
   subjectTagText: { fontSize: 11, fontFamily: FontFamily.bold, color: '#1A1B1C' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
-  modalCard: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 20, gap: 12, borderWidth: 1, borderColor: '#E8E5DC', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 8 },
+  modalCard: { width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 20, gap: 12, borderWidth: 1, borderColor: '#E8E5DC', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 8 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   modalTitle: { fontSize: 17, fontFamily: FontFamily.extrabold, color: '#1A1B1C' },
   modalLabel: { fontSize: 12, fontFamily: FontFamily.bold, color: '#1A1B1C' },

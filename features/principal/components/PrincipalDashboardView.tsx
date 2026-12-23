@@ -644,7 +644,8 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     borderWidth: 1,
     borderColor: '#E8E5DC',
-    padding: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
   },
   overallCardMain: {
     flexDirection: 'row',
@@ -683,7 +684,7 @@ const styles = StyleSheet.create({
     width: 1,
     height: 56,
     backgroundColor: '#E8E5DC',
-    marginHorizontal: 10,
+    marginHorizontal: 6,
   },
   overallStatsRow: {
     flex: 1,
@@ -692,6 +693,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   overallStatCol: {
+    flex: 1, minWidth: 0,
     alignItems: 'center',
   },
   overallStatVal: {
@@ -702,10 +704,10 @@ const styles = StyleSheet.create({
   },
   overallStatLabel: {
     fontFamily: FontFamily.bold,
-    fontSize: 9.5,
+    fontSize: 9,
     color: '#171717',
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    letterSpacing: 0,
     marginTop: 3,
   },
   overallStatDivider: {

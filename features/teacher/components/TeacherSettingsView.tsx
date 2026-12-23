@@ -1042,12 +1042,14 @@ const styles = StyleSheet.create({
 
   /* Calculation Passing Threshold Styles */
   thresholdRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     marginTop: 6,
   },
   thresholdSegmentedContainer: {
+    minWidth: 170,
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1081,6 +1083,7 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bold,
   },
   inputWithUnitWrap: {
+    minWidth: 110,
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1092,6 +1095,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   inputWithUnit: {
+    minWidth: 0,
     flex: 1,
     height: '100%',
     paddingHorizontal: 10,

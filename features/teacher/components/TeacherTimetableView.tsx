@@ -797,7 +797,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   periodCol: {
-    width: 32,
+    width: 40,
     justifyContent: 'center',
   },
   periodNum: {

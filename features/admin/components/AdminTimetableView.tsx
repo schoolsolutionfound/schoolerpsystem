@@ -104,7 +104,7 @@ export const PrincipalTimetableView: React.FC<{ classSections: any[] }> = ({ cla
         </View>
       ) : (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={principalStyles.chipRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={principalStyles.chipScroll} contentContainerStyle={principalStyles.chipRow}>
             {classSections.map((c: any) => {
               const selected = c.id === selectedId;
               return (
@@ -138,6 +138,7 @@ export const PrincipalTimetableView: React.FC<{ classSections: any[] }> = ({ cla
 const principalStyles = StyleSheet.create({
   container: { flex: 1, padding: 16, paddingBottom: 40, backgroundColor: '#F9FAFB' },
   sectionTitle: { fontSize: 18, fontWeight: '800', fontFamily: FontFamily.extrabold, color: '#111827', marginBottom: 12 },
+  chipScroll: { flexGrow: 0, flexShrink: 0 },
   chipRow: { gap: 8, paddingBottom: 4 },
   chip: {
     backgroundColor: '#FFFFFF',

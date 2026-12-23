@@ -479,6 +479,7 @@ const styles = StyleSheet.create({
   fieldSkeleton: { gap: 8 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', alignItems: 'center', padding: 24 },
   modalCard: {
+    maxWidth: 420, alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 28,

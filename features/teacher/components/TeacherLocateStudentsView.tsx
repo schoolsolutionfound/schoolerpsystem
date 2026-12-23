@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     color: '#111827',
   },
-  classRow: { paddingHorizontal: 20, marginBottom: 10 },
+  classRow: { flexGrow: 0, paddingHorizontal: 20, marginBottom: 10 },
   classRowContent: { gap: 8 },
   classChip: {
     paddingHorizontal: 14,

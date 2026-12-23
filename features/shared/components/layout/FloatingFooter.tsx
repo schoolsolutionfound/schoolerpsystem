@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../../constants/fonts';
 
@@ -28,6 +28,9 @@ export function FloatingFooter<T extends string>({
   centerKey,
   centerIcon,
 }: FloatingFooterProps<T>) {
+  const { width } = useWindowDimensions();
+  const isNarrow = width < 360;
+
   return (
     <View style={styles.tabBarBg}>
       <View style={styles.tabBar}>
@@ -50,7 +53,7 @@ export function FloatingFooter<T extends string>({
                     color="#111827"
                   />
                 </View>
-                <Text style={[styles.centerLabel, isActive && styles.centerLabelActive]}>
+                <Text style={[styles.centerLabel, isActive && styles.centerLabelActive, isNarrow && styles.labelNarrow]} numberOfLines={1}>
                   {tab.label}
                 </Text>
               </TouchableOpacity>
@@ -71,7 +74,7 @@ export function FloatingFooter<T extends string>({
                   color={isActive ? '#111827' : '#9CA3AF'}
                 />
               </View>
-              <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
+              <Text style={[styles.tabLabel, isActive && styles.tabLabelActive, isNarrow && styles.labelNarrow]} numberOfLines={1}>
                 {tab.label}
               </Text>
               {isActive && <View style={styles.activeIndicator} />}
@@ -87,7 +90,7 @@ const styles = StyleSheet.create({
   tabBarBg: {
     backgroundColor: '#FFFFFF',
     borderRadius: 36,
-    marginHorizontal: 16,
+    marginHorizontal: 12,
     marginBottom: Platform.OS === 'ios' ? 16 : 8,
     paddingTop: 8,
     paddingBottom: Platform.OS === 'ios' ? 14 : 8,
@@ -130,6 +133,7 @@ const styles = StyleSheet.create({
     color: '#111827',
     fontFamily: FontFamily.bold,
   },
+  labelNarrow: { fontSize: 8.5 },
   activeIndicator: {
     width: 22,
     height: 3,

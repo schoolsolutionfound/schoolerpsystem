@@ -275,6 +275,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   modalCard: {
+    width: '100%', maxWidth: 560, alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     maxHeight: '88%',

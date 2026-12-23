@@ -6,7 +6,7 @@ import { DropdownSelect } from './DropdownSelect';
 import { confirmResetPassword } from './confirmResetPassword';
 import { BulkImportModal } from './BulkImportModal';
 import { AdminMemberDetailSheet } from './AdminMemberDetailSheet';
-import { createSubjectTeacherApi, updateClassSectionApi } from '../../../api/academics';
+import { createSubjectTeacherApi, fetchSubjectTeachersApi, updateClassSectionApi } from '../../../api/academics';
 import { createPayrollSchedulesApi } from '../../../api/payroll';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -31,18 +31,6 @@ const parseTripleKey = (key: string) => {
   const [department = '', academicYear = '', section = ''] = key.split(CLASS_KEY_SEP);
   return { department, academicYear, section };
 };
-const joinClassLabel = (department: string, section: string) => {
-  const d = department.trim();
-  const s = section.trim();
-  if (!s) return d;
-  return /\d$/.test(d) ? `${d}${s}` : `${d} ${s}`;
-};
-const optionsWithCurrent = (
-  options: { key: string; label: string }[],
-  currentKey: string,
-  currentLabel: string
-) => (currentKey && !options.some((o) => o.key === currentKey) ? [{ key: currentKey, label: currentLabel }, ...options] : options);
-
 const SCHOOL_DESIGNATIONS = ['Principal', 'Vice Principal', 'Head of Department', 'Senior Teacher', 'Teacher', 'Coordinator'];
 const COLLEGE_DESIGNATIONS = ['Dean', 'Head of Department', 'Professor', 'Associate Professor', 'Assistant Professor', 'Lecturer'];
 const EMPLOYMENT_TYPES = ['Full-time', 'Part-time', 'Contract', 'Visiting'];
@@ -200,7 +188,7 @@ interface AdminTeachersViewProps {
   teachers: TeacherItem[];
   departments: string[];
   institutionType: 'school' | 'college';
-  classSections?: { id: string; name: string; department?: string; academicYear?: string; section?: string }[];
+  classSections?: { id: string; name: string; department?: string; academicYear?: string; section?: string; classTeacherId?: string; classTeacherName?: string }[];
   courses?: string[];
   academicYears?: string[];
   subjects?: { id: string; name: string }[];
@@ -298,7 +286,8 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
   const [editEmploymentType, setEditEmploymentType] = useState('');
   const [editJoiningDate, setEditJoiningDate] = useState('');
   const [editClassKey, setEditClassKey] = useState('');
-  const [editClassLabel, setEditClassLabel] = useState('');
+  const [editAssignments, setEditAssignments] = useState<any[]>([]);
+  const [editClassTeacherOf, setEditClassTeacherOf] = useState<string[]>([]);
   const [editProgram, setEditProgram] = useState('');
   const [editSemester, setEditSemester] = useState('');
 
@@ -328,11 +317,16 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
     const cs = scope.classSection;
     if (cs && ((cs.department || '') || (cs.academicYear || '') || (cs.section || ''))) {
       setEditClassKey(tripleKey(cs.department || '', cs.academicYear || '', cs.section || ''));
-      setEditClassLabel(scope.classSectionName || joinClassLabel(cs.department || '', cs.section || ''));
     } else {
       setEditClassKey('');
-      setEditClassLabel(scope.classSectionName || '');
     }
+    setSelSubjects([]);
+    setSelClasses([]);
+    setEditClassTeacherOf(classSections.filter((c: any) => c.classTeacherId === t.id).map((c: any) => c.id));
+    setEditAssignments([]);
+    fetchSubjectTeachersApi({ teacherId: t.id })
+      .then((rows: any) => setEditAssignments(Array.isArray(rows) ? rows : []))
+      .catch((err: any) => Alert.alert('Classes Not Loaded', err?.message || 'Could not load this teacher’s classes.'));
     setEditModal(t);
   };
 
@@ -341,7 +335,41 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
     setPhone(''); setSalary(''); setPassword('');
     setDept(departments[0] || '');
     setSelSubjects([]); setSelClasses([]); setSelClassTeacher('');
+    setEditAssignments([]);
   };
+
+  /** Saves every picked subject for every picked class. */
+  const assignSubjects = async (forTeacherId: string) => {
+    const warns: string[] = [];
+    let created = 0;
+    let already = 0;
+    const csName = (id: string) => classSections.find((c: any) => c.id === id)?.name || '';
+    for (const csId of selClasses) {
+      for (const subName of selSubjects) {
+        const sub = subjects.find((s) => s.name === subName);
+        if (!sub) {
+          warns.push(`${subName}: no matching subject row in Academics → Subjects`);
+          continue;
+        }
+        if (editAssignments.some((a) => a.classSectionId === csId && a.subjectId === sub.id)) continue;
+        try {
+          await createSubjectTeacherApi({ classSectionId: csId, subjectId: sub.id, teacherId: forTeacherId });
+          created++;
+        } catch (e: any) {
+          if (e?.code === 'SUBJECT_TEACHER_EXISTS' || /already assigned/i.test(String(e?.message || ''))) {
+            already++;
+            warns.push(`${subName} in ${csName(csId)} already has another teacher. Change it in Academics → Assign.`);
+          } else warns.push(`${subName} × ${csName(csId)}: ${e?.message || 'failed'}`);
+        }
+      }
+    }
+    return { created, already, warns };
+  };
+
+  /** A class needs a subject to be saved, unless the teacher is only its class teacher. */
+  const classesMissingSubject = (classTeacherIds: string[]) =>
+    (selClasses.some((id) => !classTeacherIds.includes(id)) && selSubjects.length === 0) ||
+    (selSubjects.length > 0 && selClasses.length === 0);
 
   const handleCreate = async () => {
     if (!firstName || !lastName || !email) {
@@ -350,6 +378,10 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
     }
     if (!phone.trim()) {
       Alert.alert('Missing Fields', 'Phone number is required.');
+      return;
+    }
+    if (classesMissingSubject(selClassTeacher ? [selClassTeacher] : [])) {
+      Alert.alert('Assignment Incomplete', 'Pick at least one subject and one class, so the teacher is assigned to them.');
       return;
     }
     setSubmitting(true);
@@ -371,26 +403,8 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
       // Write subject_teachers rows + class-teacher assignment (create-only)
       let assignNote = '';
       if (res?.id && (selClasses.length > 0 || selClassTeacher)) {
-        const warns: string[] = [];
-        let created = 0;
-        let already = 0;
+        const { created, already, warns } = await assignSubjects(res.id);
         const csName = (id: string) => classSections.find((c: any) => c.id === id)?.name || '';
-        for (const csId of selClasses) {
-          for (const subName of selSubjects) {
-            const sub = subjects.find((s) => s.name === subName);
-            if (!sub) {
-              warns.push(`${subName}: no matching subject row in Academics → Subjects`);
-              continue;
-            }
-            try {
-              await createSubjectTeacherApi({ classSectionId: csId, subjectId: sub.id, teacherId: res.id });
-              created++;
-            } catch (e: any) {
-              if (e?.code === 'SUBJECT_TEACHER_EXISTS' || /already assigned/i.test(String(e?.message || ''))) already++;
-              else warns.push(`${subName} × ${csName(csId)}: ${e?.message || 'failed'}`);
-            }
-          }
-        }
         if (selClassTeacher) {
           try {
             await updateClassSectionApi(selClassTeacher, { classTeacherId: res.id });
@@ -441,10 +455,20 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
       Alert.alert('Missing Fields', 'First Name, Last Name, and Email are required.');
       return;
     }
+    if (classesMissingSubject(editClassTeacherOf)) {
+      Alert.alert('Assignment Incomplete', 'Pick at least one subject and one class, so the teacher is assigned to them.');
+      return;
+    }
     setSubmitting(true);
     try {
+      const teacherId = editModal.id;
+      const mainClass = classSections.find(
+        (c: any) => c.id === (editClassTeacherOf[0] || (editClassKey ? '' : selClasses[0]))
+      );
       const academic: any = institutionType === 'school'
-        ? (editClassKey ? { classSection: parseTripleKey(editClassKey) } : {})
+        ? mainClass
+          ? { classSection: { department: mainClass.department || '', academicYear: mainClass.academicYear || '', section: mainClass.section || '' } }
+          : editClassKey ? { classSection: parseTripleKey(editClassKey) } : {}
         : { program: editProgram || '', semester: editSemester || '' };
       await onUpdateTeacher(editModal.id, {
         firstName: editFirstName,
@@ -460,7 +484,30 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
         joiningDate: editJoiningDate,
         ...academic,
       });
+
+      const { created, warns } = await assignSubjects(teacherId);
+      let classTeacherChanges = 0;
+      for (const c of classSections as any[]) {
+        const wants = editClassTeacherOf.includes(c.id);
+        if (wants === (c.classTeacherId === teacherId)) continue;
+        try {
+          await updateClassSectionApi(c.id, { classTeacherId: wants ? teacherId : '' });
+          classTeacherChanges++;
+        } catch (e: any) {
+          warns.push(`Class teacher · ${c.name}: ${e?.message || 'failed'}`);
+        }
+      }
+      if (created || classTeacherChanges) onDataChange?.();
       setEditModal(null);
+      if (created || warns.length) {
+        Alert.alert(
+          warns.length ? 'Saved, but some classes were skipped' : 'Classes Assigned',
+          [
+            created ? `${created} new class assignment${created === 1 ? '' : 's'} saved. Add periods in the timetable so attendance can be marked.` : '',
+            ...warns.map((w) => `• ${w}`),
+          ].filter(Boolean).join('\n')
+        );
+      }
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to update teacher');
     } finally {
@@ -478,7 +525,8 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
     }
   };
 
-  const renderCreateFields = () => {
+  /** Subject and class chips, used when adding and when editing a teacher. */
+  const renderAssignmentPickers = () => {
     const subjectChipNames = (() => {
       const names: string[] = subjects.map((s) => s.name);
       if (institutionType !== 'college') {
@@ -494,7 +542,7 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
       </TouchableOpacity>
     );
 
-    const assignmentBlocks = (
+    const subjectAndClassPickers = (
       <>
         <View style={styles.formGroup}>
           <Text style={styles.label}>Subjects {selSubjects.length > 0 ? `· ${selSubjects.length} selected` : ''}</Text>
@@ -529,6 +577,16 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
             </View>
           )}
         </View>
+      </>
+    );
+    return { chip, subjectAndClassPickers };
+  };
+
+  const renderCreateFields = () => {
+    const { chip, subjectAndClassPickers } = renderAssignmentPickers();
+    const assignmentBlocks = (
+      <>
+        {subjectAndClassPickers}
         <View style={styles.formGroup}>
           <Text style={styles.label}>Class teacher of</Text>
           {selClasses.length === 0 ? (
@@ -621,6 +679,7 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
   };
 
   const renderEditFields = () => {
+    const { chip, subjectAndClassPickers } = renderAssignmentPickers();
     const fn = editFirstName;
     const ln = editLastName;
     const em = editEmail;
@@ -632,7 +691,6 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
     const dsg = editDesignation;
     const emp = editEmploymentType;
     const doj = editJoiningDate;
-    const ck = editClassKey;
     const pg = editProgram;
     const sm = editSemester;
     const setFn = setEditFirstName;
@@ -646,17 +704,10 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
     const setDsg = setEditDesignation;
     const setEmp = setEditEmploymentType;
     const setDoj = setEditJoiningDate;
-    const setCk = setEditClassKey;
     const setPg = setEditProgram;
     const setSm = setEditSemester;
 
     const designationOptions = (institutionType === 'school' ? SCHOOL_DESIGNATIONS : COLLEGE_DESIGNATIONS).map((x) => ({ key: x, label: x }));
-    const classOptions = classSections.map((cs) => ({
-      key: tripleKey(cs.department || '', cs.academicYear || '', cs.section || ''),
-      label: joinClassLabel(cs.department || '', cs.section || '') || cs.name,
-    }));
-    const currentClassLabel = editClassLabel || 'Selected class';
-
     return (
       <>
         <Text style={styles.sectionHeader}>A. Personal Details</Text>
@@ -750,20 +801,6 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
                 <TextInput style={styles.input} placeholder="e.g. Science" placeholderTextColor="#9CA3AF" value={d} onChangeText={setD} />
               </View>
             )}
-            {classSections.length > 0 ? (
-              <DropdownSelect
-                variant="inline"
-                style={styles.formGroup}
-                label="Class / Section"
-                value={ck}
-                onChange={setCk}
-                placeholder="Select class (optional)"
-                options={optionsWithCurrent(classOptions, ck, currentClassLabel)}
-                menuTitle="Class / Section"
-              />
-            ) : (
-              <Text style={styles.hintText}>No classes configured yet — add classes under Institution → Classes.</Text>
-            )}
           </>
         ) : (
           <>
@@ -807,6 +844,38 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
             </View>
           </>
         )}
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Classes taught now</Text>
+          {editAssignments.length === 0 ? (
+            <Text style={styles.hintText}>None yet. Pick subjects and classes below to assign them.</Text>
+          ) : (
+            <>
+              {editAssignments.map((a) => (
+                <Text key={a.id} style={styles.assignedText}>
+                  {classSections.find((c: any) => c.id === a.classSectionId)?.name || 'Class'} · {subjects.find((s) => s.id === a.subjectId)?.name || 'Subject'}
+                </Text>
+              ))}
+              <Text style={styles.hintText}>To remove one or give it to another teacher, use Academics → Assign.</Text>
+            </>
+          )}
+        </View>
+        <Text style={styles.sectionHeader}>Add classes</Text>
+        {subjectAndClassPickers}
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Class teacher of</Text>
+          <View style={styles.chipGrid}>
+            {classSections.map((c: any) => {
+              const other = c.classTeacherId && c.classTeacherId !== editModal?.id;
+              return chip(
+                other ? `${c.name} (now ${c.classTeacherName || 'another teacher'})` : c.name,
+                editClassTeacherOf.includes(c.id),
+                () => setEditClassTeacherOf((prev) => (prev.includes(c.id) ? prev.filter((x) => x !== c.id) : [...prev, c.id])),
+                c.id
+              );
+            })}
+          </View>
+        </View>
       </>
     );
   };
@@ -1109,7 +1178,7 @@ const styles = StyleSheet.create({
   teacherMeta: { fontSize: 11, fontFamily: FontFamily.regular, color: '#9CA3AF', marginTop: 3 },
   // Modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
-  modalContent: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 20, gap: 14, borderWidth: 1, borderColor: '#E8E5DC', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 8 },
+  modalContent: { maxHeight: '100%', width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 20, gap: 14, borderWidth: 1, borderColor: '#E8E5DC', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 8 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   modalTitle: { fontSize: 17, fontFamily: FontFamily.extrabold, color: '#1A1B1C' },
   sectionHeader: { fontSize: 11, fontFamily: FontFamily.extrabold, color: '#6B6B6B', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 2 },
@@ -1124,6 +1193,7 @@ const styles = StyleSheet.create({
   formGroup: { gap: 4, marginBottom: 10 },
   label: { fontSize: 12, fontFamily: FontFamily.bold, color: '#1A1B1C' },
   input: { height: 44, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 5, paddingHorizontal: 12, fontSize: 13, fontFamily: FontFamily.regular, backgroundColor: '#FFFFFF', color: '#111827' },
+  assignedText: { fontSize: 13, fontFamily: FontFamily.medium, color: '#1A1B1C', paddingVertical: 3 },
   hintText: { fontSize: 11, fontFamily: FontFamily.regular, color: '#6B6B6B', marginTop: 2 },
   chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
   chipOption: {

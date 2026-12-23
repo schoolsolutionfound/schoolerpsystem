@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, Text, Platform, RefreshControl } from 'react-native';
+import { AppState, View, StyleSheet, ScrollView, Text, Platform, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useUserStore } from '../../store/useUserStore';
@@ -10,6 +10,8 @@ import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
 import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { TeacherDonutCard } from '../../features/teacher/components/TeacherDonutCard';
 import { TeacherWeeklyBarCard } from '../../features/teacher/components/TeacherWeeklyBarCard';
+import { TeacherMyClassesCard } from '../../features/teacher/components/TeacherMyClassesCard';
+import { loadMyClasses, type MyClass } from '../../features/teacher/utils/teacherClasses';
 import { TeacherHomePeriodsList } from '../../features/teacher/components/TeacherHomePeriodsList';
 import { TeacherTimetableView } from '../../features/teacher/components/TeacherTimetableView';
 import { AttendanceMarkingView } from '../../features/teacher/components/AttendanceMarkingView';
@@ -62,7 +64,7 @@ function getWeekDates(): string[] {
   const day = now.getDay();
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (day === 0 ? -6 : 1 - day));
   const pad = (n: number) => String(n).padStart(2, '0');
-  return [0, 1, 2, 3, 4].map((i) => {
+  return [0, 1, 2, 3, 4, 5].map((i) => {
     const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   });
@@ -102,6 +104,7 @@ export default function TeacherHomeScreen() {
   const [todaySlots, setTodaySlots] = useState<any[]>([]);
   const [completedCount, setCompletedCount] = useState(0);
   const [weekData, setWeekData] = useState<number[]>([0, 0, 0, 0, 0]);
+  const [myClasses, setMyClasses] = useState<MyClass[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchAll = useCallback(async () => {
@@ -110,6 +113,10 @@ export default function TeacherHomeScreen() {
     const mm = String(now.getMonth() + 1).padStart(2, '0');
     const dd = String(now.getDate()).padStart(2, '0');
     const today = `${yyyy}-${mm}-${dd}`;
+
+    loadMyClasses()
+      .then(setMyClasses)
+      .catch((err: any) => console.warn('[Teacher Home] Could not load assigned classes:', err?.message));
 
     try {
       const weekDates = getWeekDates();
@@ -121,8 +128,6 @@ export default function TeacherHomeScreen() {
       const todayRes =
         todayIndex >= 0 && results[todayIndex]?.status === 'fulfilled'
           ? (results[todayIndex] as PromiseFulfilledResult<any>).value
-          : results[0]?.status === 'fulfilled'
-          ? results[0].value
           : null;
 
       const rawPeriods = todayRes?.periods || [];
@@ -169,7 +174,7 @@ export default function TeacherHomeScreen() {
       if (rawPeriods.length > 0 || wData.some((v) => v > 0)) {
         setTodaySlots(rawPeriods);
         setTodayCount(rawPeriods.length);
-        setCompletedCount((prev) => Math.max(prev, markedCount));
+        setCompletedCount(markedCount);
         setWeekData(wData);
       } else {
         setTodaySlots([]);
@@ -194,10 +199,16 @@ export default function TeacherHomeScreen() {
     }
   }, [fetchAll]);
 
+  // Load on open, each time the teacher returns to Home, and when the app or browser
+  // tab comes back into view, so newly assigned classes show up.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchAll();
-  }, [fetchAll]);
+    if (activeTab !== 'home') return;
+    void fetchAll();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void fetchAll();
+    });
+    return () => sub.remove();
+  }, [activeTab, fetchAll]);
 
   const currentSlot = findCurrentSlot(todaySlots);
 
@@ -261,6 +272,17 @@ export default function TeacherHomeScreen() {
                   onMarkAttendance={openSlot}
                   onViewFull={() => setActiveTab('schedule')}
                 />
+
+                {/* 3. Classes assigned by the admin */}
+                {myClasses && (
+                  <TeacherMyClassesCard
+                    classes={myClasses}
+                    onOpenClass={() => {
+                      setActiveSlot(null);
+                      setActiveTab('attendance');
+                    }}
+                  />
+                )}
 
                 {/* 4. Today's Progress */}
                 <TeacherDonutCard
@@ -378,7 +400,7 @@ export default function TeacherHomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F9FAFB' },
-  safe: { flex: 1 },
+  safe: { width: '100%', maxWidth: 1200, alignSelf: 'center', flex: 1 },
   content: { flex: 1 },
   scroll: {
     paddingHorizontal: 20,

@@ -26,7 +26,7 @@ interface PeriodItem {
 }
 
 /** Width of one day column in the week grid. */
-const WEEK_DAY_WIDTH = 80;
+const WEEK_DAY_WIDTH = 96;
 
 function getWeekDays(baseDate: Date) {
   const current = new Date(baseDate);
@@ -61,7 +61,17 @@ function formatFullDate(d: Date): string {
   return `${weekday}, ${dayNum} ${month} ${year}`;
 }
 
-export const StudentTimetableView: React.FC = () => {
+interface StudentTimetableViewProps {
+  /** Where the timetable comes from; a parent loads their child's. */
+  fetchTimetable?: (date?: string) => Promise<any>;
+  /** Shown before the class name when someone else is looking. */
+  studentName?: string;
+}
+
+export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
+  fetchTimetable = fetchMyTimetableApi,
+  studentName,
+}) => {
   // Dynamically default to current system date
   const [baseDate, setBaseDate] = useState<Date>(() => new Date());
 
@@ -99,7 +109,7 @@ export const StudentTimetableView: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetchMyTimetableApi(requestDate);
+      const res = await fetchTimetable(requestDate);
       setData(res);
       setErrorMessage('');
     } catch (err: any) {
@@ -110,7 +120,7 @@ export const StudentTimetableView: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [requestDate]);
+  }, [requestDate, fetchTimetable]);
 
   useEffect(() => {
     load();
@@ -204,7 +214,7 @@ export const StudentTimetableView: React.FC = () => {
         <View style={styles.titleSection}>
           <View style={styles.titleLeft}>
             <Text style={styles.pageTitle}>Class Timetable</Text>
-            <Text style={styles.pageSubtitle}>{className}</Text>
+            <Text style={styles.pageSubtitle}>{[studentName, className].filter(Boolean).join(' • ')}</Text>
           </View>
 
           {/* This Week Dropdown Pill */}
@@ -481,12 +491,14 @@ const styles = StyleSheet.create({
 
   /* ─── Title Section ──────────────────────────────────────────────── */
   titleSection: {
+    gap: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 4,
   },
   titleLeft: {
+    flex: 1, minWidth: 0,
     gap: 2,
   },
   pageTitle: {
@@ -530,7 +542,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#EFE7D8',
     borderRadius: 5,
-    padding: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
@@ -538,8 +551,8 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   arrowCircleBtn: {
-    width: 38,
-    height: 38,
+    width: 32,
+    height: 32,
     borderRadius: 19,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -557,15 +570,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-evenly',
     flex: 1,
-    paddingHorizontal: 4,
+    minWidth: 0,
+    paddingHorizontal: 2,
   },
   dayItem: {
     alignItems: 'center',
     paddingVertical: 8,
-    paddingHorizontal: 10,
+    paddingHorizontal: 2,
     borderRadius: 5,
     gap: 4,
-    minWidth: 46,
+    flex: 1,
+    minWidth: 0,
+    maxWidth: 64,
   },
   dayItemActive: {
     backgroundColor: '#FDC836',
@@ -848,6 +864,7 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   modalContent: {
+    maxWidth: 480, alignSelf: 'center',
     width: '100%',
     backgroundColor: '#FFFFFF',
     borderRadius: 5,

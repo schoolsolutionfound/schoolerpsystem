@@ -1220,6 +1220,7 @@ const styles = StyleSheet.create({
     color: '#171717',
   },
   emptyClassesCard: {
+    paddingHorizontal: 16,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E8E5DC',
@@ -1229,6 +1230,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyClassesText: {
+    textAlign: 'center',
     fontSize: 13,
     color: '#9CA3AF',
     fontFamily: FontFamily.medium,

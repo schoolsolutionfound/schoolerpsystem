@@ -808,9 +808,13 @@ function SubjectsTab({ subjects, onDataChange }: any) {
 }
 
 function AssignTab({ classSections, subjects, teachers, subjectTeachers, onDataChange }: any) {
-  const [classSectionId, setClassSectionId] = useState(classSections[0]?.id || '');
-  const [subjectId, setSubjectId] = useState(subjects[0]?.id || '');
-  const [teacherId, setTeacherId] = useState(teachers[0]?.id || '');
+  // Until something is picked, use the first row. The lists can load after this tab opens.
+  const [pickedClassId, setClassSectionId] = useState('');
+  const [pickedSubjectId, setSubjectId] = useState('');
+  const [pickedTeacherId, setTeacherId] = useState('');
+  const classSectionId = pickedClassId || classSections[0]?.id || '';
+  const subjectId = pickedSubjectId || subjects[0]?.id || '';
+  const teacherId = pickedTeacherId || teachers[0]?.id || '';
   const [submitting, setSubmitting] = useState(false);
   const [reassignId, setReassignId] = useState<string | null>(null);
   const [reassignTeacherId, setReassignTeacherId] = useState<string>('');
@@ -825,6 +829,10 @@ function AssignTab({ classSections, subjects, teachers, subjectTeachers, onDataC
     try {
       await createSubjectTeacherApi({ classSectionId, subjectId, teacherId });
       onDataChange();
+      Alert.alert(
+        'Teacher Assigned',
+        `${label(teachers, teacherId, 'fullName')} now teaches ${label(subjects, subjectId, 'name')} in ${label(classSections, classSectionId, 'name')}. Add periods in the timetable so attendance can be marked.`
+      );
     } catch (err: any) {
       Alert.alert('Error', err.message);
     } finally {
@@ -866,8 +874,10 @@ function AssignTab({ classSections, subjects, teachers, subjectTeachers, onDataC
   const label = (rows: any[], id: string, key: string) => rows.find((x: any) => x.id === id)?.[key] || '';
 
   // ---- Bulk assign (one teacher + one subject, many class/sections) ----
-  const [bulkTeacherId, setBulkTeacherId] = useState(teachers[0]?.id || '');
-  const [bulkSubjectId, setBulkSubjectId] = useState(subjects[0]?.id || '');
+  const [pickedBulkTeacherId, setBulkTeacherId] = useState('');
+  const [pickedBulkSubjectId, setBulkSubjectId] = useState('');
+  const bulkTeacherId = pickedBulkTeacherId || teachers[0]?.id || '';
+  const bulkSubjectId = pickedBulkSubjectId || subjects[0]?.id || '';
   const [bulkSelected, setBulkSelected] = useState<Set<string>>(new Set());
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
   const [bulkProgress, setBulkProgress] = useState<{ done: number; skipped: number; failed: number } | null>(null);
@@ -911,6 +921,7 @@ function AssignTab({ classSections, subjects, teachers, subjectTeachers, onDataC
     setBulkSubmitting(true);
     setBulkProgress({ done: 0, skipped: 0, failed: 0 });
     let done = 0, skipped = 0, failed = 0;
+    const reasons = new Set<string>();
     for (const csId of bulkSelected) {
       if (bulkExistingSet.has(csId)) { skipped++; setBulkProgress({ done, skipped, failed }); continue; }
       try {
@@ -921,6 +932,7 @@ function AssignTab({ classSections, subjects, teachers, subjectTeachers, onDataC
           skipped++;
         } else {
           failed++;
+          reasons.add(err?.message || 'Could not be saved.');
         }
       }
       setBulkProgress({ done, skipped, failed });
@@ -929,9 +941,11 @@ function AssignTab({ classSections, subjects, teachers, subjectTeachers, onDataC
     clearBulkSelection();
     onDataChange();
     if (failed > 0) {
-      Alert.alert('Bulk assign finished', `${done} created, ${skipped} already assigned, ${failed} failed.`);
+      Alert.alert('Bulk assign finished', `${done} created, ${skipped} already assigned, ${failed} failed.\n\n${[...reasons].join('\n')}`);
     } else if (skipped > 0) {
       Alert.alert('Bulk assign finished', `${done} created, ${skipped} already assigned.`);
+    } else {
+      Alert.alert('Bulk assign finished', `${done} class${done === 1 ? '' : 'es'} assigned.`);
     }
   };
 
@@ -1941,6 +1955,8 @@ const styles = StyleSheet.create({
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
   modalContent: {
+    maxHeight: '100%',
+    width: '100%', maxWidth: 560, alignSelf: 'center',
     backgroundColor: '#FFFFFF', borderRadius: 14, padding: 20, borderWidth: 1, borderColor: '#E8E5DC',
     shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 10,
   },

@@ -99,6 +99,7 @@ export const AdminMemberDetailSheet: React.FC<AdminMemberDetailSheetProps> = ({
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
   sheet: {
+    width: '100%', maxWidth: 560, alignSelf: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 20,

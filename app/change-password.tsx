@@ -421,7 +421,7 @@ footerHint: {
   formSkeleton: { gap: 16 },
   fieldSkeleton: { gap: 6 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  modalCard: { 
+  modalCard: { maxWidth: 420, alignSelf: 'center', 
     backgroundColor: '#FFFFFF', 
     borderRadius: 14, 
     padding: 28, 

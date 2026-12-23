@@ -297,11 +297,13 @@ export default function LibrarianHomeScreen() {
         <View style={styles.appBody}>
           {/* Permanent Left Sidebar on Desktop */}
           {isDesktop && (
-            <SidebarContent
-              activeTab={activeTab}
-              onNavigate={(tab) => handleSwitchTab(tab)}
-              onLogout={handleLogout}
-            />
+            <View style={styles.desktopSidebar}>
+              <SidebarContent
+                activeTab={activeTab}
+                onNavigate={(tab) => handleSwitchTab(tab)}
+                onLogout={handleLogout}
+              />
+            </View>
           )}
 
           {/* Main Dashboard Content Area */}
@@ -1106,6 +1108,7 @@ const styles = StyleSheet.create({
   rootContainer: { flex: 1, backgroundColor: '#F9FAFB' },
   safeArea: { flex: 1 },
   appBody: { flex: 1, flexDirection: 'row' },
+  desktopSidebar: { width: 264 },
   mainWorkspace: { flex: 1, backgroundColor: '#F9FAFB' },
   tabContentArea: { flex: 1 },
   viewBody: { flex: 1, padding: 20 },

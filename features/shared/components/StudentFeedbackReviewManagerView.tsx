@@ -3881,12 +3881,14 @@ const styles = StyleSheet.create({
   },
   // UNIFIED FULL-WIDTH SEGMENTED CONTROL
   unifiedSegmentRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     gap: 8,
     marginBottom: 14,
   },
   unifiedSegmentBtn: {
-    flex: 1,
+    flexGrow: 1,
+    paddingHorizontal: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -4460,6 +4462,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   modalCard: {
+    maxWidth: 560, alignSelf: 'center',
     width: '100%',
     backgroundColor: '#FFFFFF',
     borderRadius: 5,

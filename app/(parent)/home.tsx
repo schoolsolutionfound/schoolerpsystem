@@ -75,6 +75,12 @@ export default function HomeScreen() {
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [todaySlots, setTodaySlots] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  // Re-render every 30s so the current period moves on by itself.
+  const [, setClockTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setClockTick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const fetchAll = useCallback(async () => {
     const today = toLocalYMD();
@@ -159,11 +165,14 @@ export default function HomeScreen() {
                 overall={overall}
                 currentSlot={currentSlot}
                 childName={childName}
+                onAttendancePress={() => setActiveTab('attendance')}
+                onPeriodPress={() => setActiveTab('schedule')}
               />
               <ParentHomeAnnouncements onPress={() => setActiveTab('announcements')} />
               <ParentHomePeriodsList
                 loading={slotsLoading}
                 slots={todaySlots}
+                currentSlotId={currentSlot?.id}
                 onSchedulePress={() => setActiveTab('schedule')}
               />
             </ScrollView>
@@ -182,7 +191,7 @@ export default function HomeScreen() {
       case 'bus':
         return <ParentBusTrackingView />;
       case 'fees':
-        return <ParentHomeFeeSummary onBack={() => setActiveTab('home')} />;
+        return <ParentHomeFeeSummary />;
       default:
         return null;
     }
@@ -191,16 +200,14 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safe}>
-        {activeTab !== 'fees' && (
-          <UnifiedHeader
-            userName={fullName}
-            profilePic={profilePic}
-            onMenuPress={() => setDrawerOpen(true)}
-            onNotificationsPress={() => router.push('/notifications')}
-            onProfilePress={() => router.push('/(parent)/profile')}
-            showProfile={activeTab === 'home'}
-          />
-        )}
+        <UnifiedHeader
+          userName={fullName}
+          profilePic={profilePic}
+          onMenuPress={() => setDrawerOpen(true)}
+          onNotificationsPress={() => router.push('/notifications')}
+          onProfilePress={() => router.push('/(parent)/profile')}
+          showProfile={activeTab === 'home'}
+        />
 
         <View style={styles.content}>
           {renderTabContent()}
@@ -231,7 +238,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FAF8F5' },
-  safe: { flex: 1 },
+  safe: { width: '100%', maxWidth: 1200, alignSelf: 'center', flex: 1 },
   content: { flex: 1 },
   scroll: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 20, gap: 16 },
 

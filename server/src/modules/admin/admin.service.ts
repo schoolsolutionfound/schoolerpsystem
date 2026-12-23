@@ -1090,6 +1090,8 @@ export class AdminService {
     };
     if (hasClassTriple) {
       Object.assign(scopeObj, resolvedClassScope);
+      // The class carries its own department; keep the teacher's subject.
+      if (payload.department) scopeObj.department = payload.department;
       scopeObj.classSection = {
         department: (cs!.department || '').toString(),
         academicYear: (cs!.academicYear || '').toString(),
@@ -1178,6 +1180,9 @@ export class AdminService {
           (payload.classSection.section || '').toString()
         );
         Object.assign(newScope, built);
+        // The class carries its own department; keep the teacher's subject.
+        const ownDepartment = payload.department ?? scope.department;
+        if (ownDepartment) newScope.department = ownDepartment;
         newScope.classSection = {
           department: (payload.classSection.department || '').toString(),
           academicYear: (payload.classSection.academicYear || '').toString(),
