@@ -603,14 +603,14 @@ export const PrincipalStaffDirectoryView: React.FC<PrincipalStaffDirectoryViewPr
                     <View style={[(isDesktop || isTablet) ? styles.dossierItemHalf : styles.dossierRow]}>
                       <Text style={styles.dossierLabel}>Highest Qualification</Text>
                       <Text style={styles.dossierVal}>
-                        {selectedStaff.qualification || 'M.Tech / Ph.D.'}
+                        {selectedStaff.qualification || '—'}
                       </Text>
                     </View>
 
                     <View style={[(isDesktop || isTablet) ? styles.dossierItemHalf : styles.dossierRow]}>
                       <Text style={styles.dossierLabel}>Teaching Experience</Text>
                       <Text style={styles.dossierVal}>
-                        {selectedStaff.experienceYears || 8} Years
+                        {selectedStaff.experienceYears ? `${selectedStaff.experienceYears} Years` : '—'}
                       </Text>
                     </View>
 
@@ -1312,7 +1312,12 @@ export const PrincipalStaffDirectoryView: React.FC<PrincipalStaffDirectoryViewPr
                           </Text>
                         ) : (
                           <Text style={styles.cardExpText} numberOfLines={1}>
-                            {staff.experienceYears || 8} yrs exp · {staff.qualification?.split(' ')[0] || 'Ph.D.'}
+                            {[
+                              staff.experienceYears ? `${staff.experienceYears} yrs exp` : '',
+                              staff.qualification?.split(' ')[0] || '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </Text>
                         )}
                       </View>

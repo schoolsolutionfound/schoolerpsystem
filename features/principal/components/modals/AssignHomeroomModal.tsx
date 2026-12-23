@@ -186,7 +186,8 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
                   <View style={styles.teacherInfo}>
                     <Text style={styles.teacherName}>{teacher.fullName}</Text>
                     <Text style={styles.teacherMeta}>
-                      {teacher.department || 'General'} • {teacher.experienceYears || 5} yrs exp
+                      {teacher.department || 'General'}
+                      {teacher.experienceYears ? ` • ${teacher.experienceYears} yrs exp` : ''}
                     </Text>
                     {isAssignedElsewhere ? (
                       <Text style={[styles.alreadyAssignedText, { color: '#DC2626' }]}>

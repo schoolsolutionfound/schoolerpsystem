@@ -968,6 +968,7 @@ const styles = StyleSheet.create({
   },
   smallContainer: {
     flex: 1,
+    minWidth: 0,
     backgroundColor: '#F8FAFC',
     borderRadius: 5,
     borderWidth: 1,
@@ -1002,6 +1003,8 @@ const styles = StyleSheet.create({
   },
   flexInput: {
     flex: 1,
+    // Web inputs have an intrinsic width that otherwise pushes out the switch.
+    minWidth: 0,
     marginTop: 0,
   },
   bottomSwitch: {

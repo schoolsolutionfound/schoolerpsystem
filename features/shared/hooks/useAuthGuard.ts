@@ -108,8 +108,9 @@ export function useAuthGuard({
         return;
       }
 
-      // Already fully onboarded but still on an onboarding screen
-      if (ONBOARDING_ROUTES.includes(pathname)) {
+      // Already fully onboarded but still on an onboarding screen.
+      // /change-password doubles as a regular account screen, so it may stay.
+      if (pathname !== '/change-password' && ONBOARDING_ROUTES.includes(pathname)) {
         if (__DEV__) console.log('[BOOT] auth guard redirect onboarded ->', getHomeRouteForRole(state.userRole));
         router.replace(getHomeRouteForRole(state.userRole) as any);
         return;

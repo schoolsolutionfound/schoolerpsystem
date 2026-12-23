@@ -22,14 +22,11 @@ import { FontFamily } from '../../../constants/fonts';
 import {
   fetchExamsApi,
   fetchExamApi,
-  fetchClassSectionsApi,
-  fetchSubjectsApi,
   fetchMarksForClassApi,
   saveMarksApi,
-  fetchTeacherTimetableApi,
 } from '../../../api/academics';
 import { TeacherMarksSkeleton } from './skeletons';
-import { splitClassSectionName } from './AttendanceMarkingView';
+import { loadTeacherClassSubjects } from '../utils/teacherClasses';
 
 interface ParsedCsvStudent {
   rollNo: string;
@@ -128,15 +125,13 @@ export const TeacherMarksView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [rosterLoading, setRosterLoading] = useState(false);
 
-  // Load API options and teacher's timetable classes if available
+  // Load API options and the teacher's classes
   const loadInitialData = useCallback(async () => {
     setLoading(true);
     try {
-      const [csRes, subRes, exRes, ttRes] = await Promise.all([
-        fetchClassSectionsApi(),
-        fetchSubjectsApi(),
+      const [exRes, classSubjects] = await Promise.all([
         fetchExamsApi(),
-        fetchTeacherTimetableApi(),
+        loadTeacherClassSubjects(),
       ]);
       if (Array.isArray(exRes) && exRes.length > 0) {
         const exNames = exRes.map((e: any) => e.name).filter(Boolean);
@@ -151,59 +146,7 @@ export const TeacherMarksView: React.FC = () => {
         setExamsList([]);
         setSelectedExam('');
       }
-      // Populate teacher's dynamic classes from timetable
-      if (ttRes?.periods && Array.isArray(ttRes.periods) && ttRes.periods.length > 0) {
-        const cardMap = new Map<string, TeacherClassCard>();
-        const sectionByName = new Map(
-          (Array.isArray(csRes) ? csRes : [])
-            .filter((section: any) => section?.id && section?.name)
-            .map((section: any) => [String(section.name).toLowerCase(), String(section.id)])
-        );
-        const subjectByName = new Map(
-          (Array.isArray(subRes) ? subRes : [])
-            .filter((subject: any) => subject?.id && (subject?.name || subject?.subjectName))
-            .map((subject: any) => [
-              String(subject.name || subject.subjectName).toLowerCase(),
-              String(subject.id),
-            ])
-        );
-        ttRes.periods.forEach((p: any) => {
-          const rawName = p.classSectionName || p.classSection?.name || '';
-          const sub = p.subject?.name || p.subjectName || '';
-          const classSectionId = String(
-            p.classSection?.id ||
-              p.classSectionId ||
-              sectionByName.get(String(rawName).toLowerCase()) ||
-              ''
-          );
-          const subjectId = String(
-            p.subject?.id || p.subjectId || subjectByName.get(String(sub).toLowerCase()) || ''
-          );
-          if (rawName && classSectionId && subjectId) {
-            const { className: cName, sectionName: sName } = splitClassSectionName(rawName, p.classSection?.section);
-            const fullCls = cName.toLowerCase().startsWith('class') ? cName : `Class ${cName}`;
-            const key = `${classSectionId}_${subjectId}`;
-            if (!cardMap.has(key)) {
-              cardMap.set(key, {
-                id: String(p.id || key),
-                classSectionId,
-                subjectId,
-                className: fullCls,
-                sectionName: sName,
-                subjectName: sub,
-                studentCount: p.studentCount || 0,
-              });
-            }
-          }
-        });
-        if (cardMap.size > 0) {
-          setTeacherClasses(Array.from(cardMap.values()));
-        } else {
-          setTeacherClasses([]);
-        }
-      } else {
-        setTeacherClasses([]);
-      }
+      setTeacherClasses(classSubjects);
       setDataError('');
     } catch (error: any) {
       setTeacherClasses([]);

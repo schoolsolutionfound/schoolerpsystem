@@ -457,7 +457,7 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({ onBack }
 
                 <View style={styles.modalAmountRow}>
                   <Text style={styles.modalAmountTotalLabel}>Total Amount Due</Text>
-                  <Text style={styles.modalAmountTotalVal}>â‚¹{payingFine.amount}</Text>
+                  <Text style={styles.modalAmountTotalVal}>₹{payingFine.amount}</Text>
                 </View>
               </View>
 
@@ -475,7 +475,7 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({ onBack }
                   onPress={() => handleConfirmPayFine(payingFine)}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.modalPayText}>Confirm Payment (â‚¹{payingFine.amount})</Text>
+                  <Text style={styles.modalPayText}>Confirm Payment (₹{payingFine.amount})</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -538,7 +538,7 @@ export const TeacherLibraryView: React.FC<TeacherLibraryViewProps> = ({ onBack }
                 <View style={styles.modalAmountRow}>
                   <Text style={styles.modalAmountTotalLabel}>Amount Paid</Text>
                   <Text style={[styles.modalAmountTotalVal, { color: '#15803D' }]}>
-                    â‚¹{selectedReceipt.amount}
+                    ₹{selectedReceipt.amount}
                   </Text>
                 </View>
               </View>

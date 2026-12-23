@@ -25,6 +25,8 @@ const RANGE_OPTIONS: { key: TimeRange; label: string }[] = [
 export const AccountsTallyView: React.FC = () => {
   const incomeRecords = useFinanceStore((s) => s.incomeRecords);
   const expenseRecords = useFinanceStore((s) => s.expenseRecords);
+  // Dues are a balance as of today, so they ignore the time-range filter.
+  const feeTotals = useFinanceStore((s) => s.feeTotals);
 
   const [timeRange, setTimeRange] = useState<TimeRange>('month');
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
@@ -52,10 +54,6 @@ export const AccountsTallyView: React.FC = () => {
     .filter((r) => r.status === 'paid')
     .reduce((sum, r) => sum + r.amount, 0);
 
-  const pendingReceivables = scopedIncome
-    .filter((r) => r.status !== 'paid')
-    .reduce((sum, r) => sum + r.amount, 0);
-
   const netBalance = totalIncome - totalExpenses;
   const isSurplus = netBalance >= 0;
 
@@ -79,7 +77,6 @@ export const AccountsTallyView: React.FC = () => {
   const otherExpense = totalExpenses - salaryExpense - fleetExpense - hostelExpense - utilityExpense;
 
   // Health metrics
-  const collectionRatio = totalIncome + pendingReceivables > 0 ? Math.round((totalIncome / (totalIncome + pendingReceivables)) * 100) : 0;
   const expenseRatio = totalIncome > 0 ? Math.round((totalExpenses / totalIncome) * 100) : 0;
   const netMargin = totalIncome > 0 ? Math.round((netBalance / totalIncome) * 100) : 0;
 
@@ -195,14 +192,14 @@ export const AccountsTallyView: React.FC = () => {
       <View style={styles.kpiGrid}>
         <View style={styles.kpiBox}>
           <Text style={styles.kpiTitle}>Pending Receivables</Text>
-          <Text numberOfLines={1} style={[styles.kpiNumber, { color: '#171717' }]}>{formatINR(pendingReceivables)}</Text>
-          <Text style={styles.kpiSub}>Unpaid student dues</Text>
+          <Text numberOfLines={1} style={[styles.kpiNumber, { color: '#171717' }]}>{feeTotals ? formatINR(feeTotals.pending) : '—'}</Text>
+          <Text style={styles.kpiSub}>Unpaid student dues today</Text>
         </View>
 
         <View style={styles.kpiBox}>
           <Text style={styles.kpiTitle}>Collection Rate</Text>
-          <Text numberOfLines={1} style={[styles.kpiNumber, { color: '#171717' }]}>{collectionRatio}%</Text>
-          <Text style={styles.kpiSub}>Collected vs billed</Text>
+          <Text numberOfLines={1} style={[styles.kpiNumber, { color: '#171717' }]}>{feeTotals ? `${feeTotals.collectionRate}%` : '—'}</Text>
+          <Text style={styles.kpiSub}>Collected vs billed, overall</Text>
         </View>
 
         <View style={styles.kpiBox}>

@@ -621,6 +621,16 @@ export class FeeService {
           inArray(feePaymentAllocations.paymentId, payments.map((p) => p.id))
         )
       );
+    const people = await d
+      .select({ id: users.id, fullName: users.fullName, rollNo: users.rollNoOrUSN })
+      .from(users)
+      .where(
+        and(
+          eq(users.institutionCode, institutionCode),
+          inArray(users.id, Array.from(new Set(payments.map((p) => p.studentId))))
+        )
+      );
+    const personById = new Map(people.map((u) => [u.id, u]));
     const byPayment = new Map<string, any[]>();
     for (const a of allocations) {
       const list = byPayment.get(a.paymentId) || [];
@@ -631,6 +641,8 @@ export class FeeService {
       const allocs = byPayment.get(p.id) || [];
       return {
         ...p,
+        studentName: personById.get(p.studentId)?.fullName || '',
+        rollNo: personById.get(p.studentId)?.rollNo || '',
         // Older app builds read one fee per receipt; give them the first.
         feeStructureId: p.feeStructureId || allocs[0]?.feeStructureId || null,
         allocations: allocs,

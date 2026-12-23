@@ -12,11 +12,10 @@ import {
 } from 'react-native';
 import { Feather } from './common/Icons';
 import { FontFamily } from '../../../constants/fonts';
-import { fetchTeacherTimetableApi } from '../../../api/academics';
 import { StudentMarksCardReport } from './reports/StudentMarksCardReport';
 import { AttendanceStudentReport } from './reports/AttendanceStudentReport';
 import { TeacherReportsSkeleton } from './skeletons';
-import { splitClassSectionName } from './AttendanceMarkingView';
+import { loadTeacherClassSubjects } from '../utils/teacherClasses';
 
 export type ReportTabType = 'marks-card' | 'attendance';
 
@@ -45,36 +44,17 @@ export const TeacherReportsView: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // Load teacher's dynamic timetable classes if available
+  // Load teacher's classes
   const loadClasses = useCallback(async () => {
     try {
-      const ttRes: any = await fetchTeacherTimetableApi();
-      if (ttRes?.periods && Array.isArray(ttRes.periods) && ttRes.periods.length > 0) {
-        const cardMap = new Map<string, TeacherClassCard>();
-        ttRes.periods.forEach((p: any, idx: number) => {
-          const rawName = p.classSectionName || p.classSection?.name || '';
-          const sub = p.subject?.name || p.subjectName || '';
-          if (rawName) {
-            const { className: cName, sectionName: sName } = splitClassSectionName(rawName, p.classSection?.section);
-            const fullCls = cName.toLowerCase().startsWith('class') ? cName : `Class ${cName}`;
-            const key = `${fullCls}_${sName}`;
-            if (!cardMap.has(key)) {
-              cardMap.set(key, {
-                id: p.id || `tc-dyn-${idx}`,
-                className: fullCls,
-                sectionName: sName,
-                subjectName: sub,
-                studentCount: p.studentCount || 0,
-              });
-            }
-          }
-        });
-        if (cardMap.size > 0) {
-          setTeacherClasses(Array.from(cardMap.values()));
-        }
-      }
+      // Reports are per class, so list each class once.
+      const byClass = new Map<string, TeacherClassCard>();
+      (await loadTeacherClassSubjects()).forEach((c) => {
+        if (!byClass.has(c.classSectionId)) byClass.set(c.classSectionId, c);
+      });
+      setTeacherClasses(Array.from(byClass.values()));
     } catch {
-      // Fallback to default teacher classes
+      // Keep whatever was already listed
     } finally {
       setLoading(false);
     }

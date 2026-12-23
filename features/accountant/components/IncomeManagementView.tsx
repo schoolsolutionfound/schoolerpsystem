@@ -107,18 +107,16 @@ export const IncomeManagementView: React.FC = () => {
     const matchesSearch =
       item.title.toLowerCase().includes(q) ||
       item.payerName.toLowerCase().includes(q) ||
-      (item.studentId && item.studentId.toLowerCase().includes(q)) ||
+      (item.rollNo && item.rollNo.toLowerCase().includes(q)) ||
       (item.classSection && item.classSection.toLowerCase().includes(q));
     return matchesCategory && matchesSearch;
   });
 
   // Summary strip values
-  const totalCollected = incomeRecords.reduce((sum, r) => sum + r.amount, 0);
   const collectedTotal = incomeRecords
     .filter((r) => r.status === 'paid')
     .reduce((sum, r) => sum + r.amount, 0);
-  const pendingRecords = incomeRecords.filter((r) => r.status !== 'paid');
-  const pendingTotal = pendingRecords.reduce((sum, r) => sum + r.amount, 0);
+  const pendingTotal = useFinanceStore((s) => s.feeTotals?.pending);
 
   const handleOpenEdit = (item: IncomeRecord) => {
     setEditingItem(item);
@@ -170,7 +168,7 @@ export const IncomeManagementView: React.FC = () => {
       {/* Summary Strip */}
       <View style={styles.summaryCard}>
         <View style={styles.summaryCell}>
-          <Text style={styles.summaryNum}>{formatINR(totalCollected)}</Text>
+          <Text style={styles.summaryNum}>{pendingTotal === undefined ? '—' : formatINR(collectedTotal + pendingTotal)}</Text>
           <Text style={styles.summaryLabel}>TOTAL</Text>
         </View>
         <View style={styles.summaryDivider} />
@@ -180,10 +178,8 @@ export const IncomeManagementView: React.FC = () => {
         </View>
         <View style={styles.summaryDivider} />
         <View style={styles.summaryCell}>
-          <Text style={[styles.summaryNum, { color: '#D97706' }]}>{formatINR(pendingTotal)}</Text>
-          <Text style={styles.summaryLabel}>
-            PENDING{pendingRecords.length ? ` · ${pendingRecords.length}` : ''}
-          </Text>
+          <Text style={[styles.summaryNum, { color: '#D97706' }]}>{pendingTotal === undefined ? '—' : formatINR(pendingTotal)}</Text>
+          <Text style={styles.summaryLabel}>PENDING</Text>
         </View>
       </View>
 
@@ -303,7 +299,7 @@ export const IncomeManagementView: React.FC = () => {
                     </View>
                     <Text style={styles.incSub} numberOfLines={1}>
                       Payer: <Text style={styles.incSubBold}>{item.payerName}</Text>
-                      {item.studentId ? ` • ${item.studentId}` : ''}
+                      {item.rollNo ? ` • ${item.rollNo}` : ''}
                       {item.classSection ? ` • ${item.classSection}` : ''}
                     </Text>
                   </View>

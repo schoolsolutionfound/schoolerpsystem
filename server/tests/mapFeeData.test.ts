@@ -51,6 +51,17 @@ const payments = [
 ];
 
 describe('mapFeeData', () => {
+  it('uses the student name and roll number carried by the receipt', () => {
+    const [record] = mapFeeData(fees as any, [{ ...payments[0], studentName: 'Asha Rao', rollNo: 'USN01' }] as any);
+    expect(record.payerName).toBe('Asha Rao');
+    expect(record.rollNo).toBe('USN01');
+  });
+
+  it('leaves out cancelled and refunded receipts', () => {
+    const rows = ['cancelled', 'refunded'].map((status, i) => ({ ...payments[0], id: `x${i}`, status }));
+    expect(mapFeeData(fees as any, rows as any, students as any)).toEqual([]);
+  });
+
   it('maps payments to paid IncomeRecords with joined student/fee data', () => {
     const records = mapFeeData(fees as any, payments as any, students as any);
     const paid = records.find((r) => r.id === 'fp_1');
