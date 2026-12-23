@@ -47,6 +47,7 @@ import { LibrarianDrawer } from '../../features/librarian/components/layout/Libr
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { LibrarianDashboardView } from '../../features/librarian/components/dashboard/LibrarianDashboardView';
 import { CategoriesView } from '../../features/librarian/components/categories/CategoriesView';
 import { BooksView } from '../../features/librarian/components/books/BooksView';
@@ -89,6 +90,7 @@ export default function LibrarianHomeScreen() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   useDebugTab('librarian', activeTab);
+  useTabInUrl(activeTab, setActiveTab);
   const [circulationSubMode, setCirculationSubMode] = useState<'ISSUE' | 'RETURN' | 'ALL_LOANS' | 'OVERDUE'>('ISSUE');
   const [finesSubMode, setFinesSubMode] = useState<'OVERDUE' | 'FINES'>('OVERDUE');
 

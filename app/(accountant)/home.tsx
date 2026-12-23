@@ -7,6 +7,7 @@ import { useUserStore } from '../../store/useUserStore';
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { AccountantDrawer } from '../../features/accountant/components/AccountantDrawer';
 import { AccountantHomeOverview } from '../../features/accountant/components/AccountantHomeOverview';
 import { StudentFeesView } from '../../features/accountant/components/StudentFeesView';
@@ -67,6 +68,7 @@ export default function AccountantHomeScreen() {
     TAB_VALUES.includes(paramTab) ? paramTab : 'overview',
   );
   useDebugTab('accountant', activeTab);
+  useTabInUrl(activeTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const loadFees = useFinanceStore((s) => s.loadFees);

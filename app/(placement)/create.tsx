@@ -88,14 +88,9 @@ export default function CreatePlacementDriveScreen() {
         rounds,
       });
 
-      if (Platform.OS === 'web') {
-        window.alert('Placement drive has been successfully created and published.');
-        router.replace('/(placement)/drives');
-      } else {
-        Alert.alert('Drive Published', 'Placement drive has been successfully created and published.', [
-          { text: 'View Drives', onPress: () => router.replace('/(placement)/drives') },
-        ]);
-      }
+      Alert.alert('Drive Published', 'Placement drive has been successfully created and published.', [
+        { text: 'View Drives', onPress: () => router.replace('/(placement)/drives') },
+      ]);
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to create drive.');
     } finally {

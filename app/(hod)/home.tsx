@@ -42,6 +42,7 @@ import type {
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { HODDrawer } from '../../features/hod/components/HODDrawer';
 import { HODDashboardView } from '../../features/hod/components/HODDashboardView';
 import { HODPageSkeleton } from '../../features/hod/components/skeletons/HODSkeletons';
@@ -139,6 +140,7 @@ export default function HODHomeScreen() {
   // Tab & drawer navigation
   const [activeTab, setActiveTab] = useState<HODTab>('dashboard');
   useDebugTab('hod', activeTab);
+  useTabInUrl(activeTab, setActiveTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [tabLoading, setTabLoading] = useState(false);

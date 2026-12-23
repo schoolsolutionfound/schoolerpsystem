@@ -7,6 +7,7 @@ import { fetchTeacherTimetableApi, fetchAttendanceForSlotApi } from '../../api/a
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { TeacherDonutCard } from '../../features/teacher/components/TeacherDonutCard';
 import { TeacherWeeklyBarCard } from '../../features/teacher/components/TeacherWeeklyBarCard';
 import { TeacherHomePeriodsList } from '../../features/teacher/components/TeacherHomePeriodsList';
@@ -87,6 +88,7 @@ export default function TeacherHomeScreen() {
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const [activeTab, setActiveTab] = useState<Tab>((tab as Tab) || 'home');
   useDebugTab('teacher', activeTab);
+  useTabInUrl(activeTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeSlot, setActiveSlot] = useState<{
     slotId: string;

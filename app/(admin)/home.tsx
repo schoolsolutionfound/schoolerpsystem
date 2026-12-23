@@ -47,6 +47,7 @@ import { AdminAcademicsView } from '../../features/admin/components/AdminAcademi
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { AdminDrawer } from '../../features/admin/components/AdminDrawer';
 import { AdminPaymentSettingsView } from '../../features/admin/components/AdminPaymentSettingsView';
 import { AdminFeesView } from '../../features/admin/components/AdminFeesView';
@@ -91,6 +92,7 @@ export default function AdminHomeScreen() {
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'institution' | 'students' | 'teachers' | 'users' | 'parents' | 'academics' | 'timetable' | 'attendance' | 'announcements' | 'payments' | 'fees' | 'transport' | 'settings' | 'profile'>('dashboard');
   useDebugTab('admin', activeTab);
+  useTabInUrl(activeTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);

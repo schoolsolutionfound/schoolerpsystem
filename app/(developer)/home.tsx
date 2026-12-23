@@ -13,6 +13,7 @@ import { DeveloperMenuDrawer } from '../../features/developer/components/Develop
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { updateMyProfileApi } from '../../api/users';
 import { ConfirmDialog } from '../../features/shared/components/layout/ConfirmDialog';
 
@@ -34,6 +35,7 @@ export default function DeveloperHomeScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<DevTab>('home');
   useDebugTab('developer', activeTab);
+  useTabInUrl(activeTab, setActiveTab);
   const [menuOpen, setMenuOpen] = useState(false);
   const fullName = useUserStore((state) => state.fullName) || 'Super Admin';
   const email = useUserStore((state) => state.email) || '';

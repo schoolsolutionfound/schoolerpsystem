@@ -7,6 +7,7 @@ import { fetchParentAttendanceApi, fetchParentTimetableApi } from '../../api/aca
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
+import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { ParentHomeAttendanceCard } from '../../features/parent/components/ParentHomeAttendanceCard';
 import { ParentHomeAnnouncements } from '../../features/parent/components/ParentHomeAnnouncements';
 import { ParentHomePeriodsList } from '../../features/parent/components/ParentHomePeriodsList';
@@ -66,6 +67,7 @@ export default function HomeScreen() {
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const [activeTab, setActiveTab] = useState<Tab>((tab as Tab) || 'home');
   useDebugTab('parent', activeTab);
+  useTabInUrl(activeTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [attendanceLoading, setAttendanceLoading] = useState(true);
