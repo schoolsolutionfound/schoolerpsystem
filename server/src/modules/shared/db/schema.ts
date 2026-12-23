@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean, varchar, jsonb, integer, numeric, bigint, date, index, uniqueIndex, foreignKey } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, boolean, varchar, jsonb, integer, numeric, bigint, date, index, uniqueIndex, foreignKey, check } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export const institutions = pgTable('institutions', {
@@ -35,7 +35,9 @@ export const institutions = pgTable('institutions', {
   timezone: varchar('timezone', { length: 64 }).notNull().default('Asia/Kolkata'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
-});
+}, (table) => ({
+  typeCheck: check('chk_institutions_type', sql`${table.institutionType} IN ('school', 'college')`),
+}));
 
 export type InstitutionRecord = typeof institutions.$inferSelect;
 export type NewInstitutionRecord = typeof institutions.$inferInsert;

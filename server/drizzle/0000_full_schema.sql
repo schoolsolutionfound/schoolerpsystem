@@ -470,7 +470,8 @@ CREATE TABLE IF NOT EXISTS "institutions" (
 	"timezone" varchar(64) DEFAULT 'Asia/Kolkata' NOT NULL,
 	"created_at" timestamp DEFAULT now(),
 	"updated_at" timestamp DEFAULT now(),
-	CONSTRAINT "institutions_institution_code_unique" UNIQUE("institution_code")
+	CONSTRAINT "institutions_institution_code_unique" UNIQUE("institution_code"),
+	CONSTRAINT "chk_institutions_type" CHECK ("institutions"."institution_type" IN ('school', 'college'))
 );
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "library_authors" (

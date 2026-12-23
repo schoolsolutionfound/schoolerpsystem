@@ -4913,7 +4913,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "chk_institutions_type": {
+          "name": "chk_institutions_type",
+          "value": "\"institutions\".\"institution_type\" IN ('school', 'college')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.library_authors": {

@@ -9,7 +9,8 @@ export const CreateCourseSchema = z.object({
   academicYear: z.string().min(1, 'Academic year / batch is required'),
   courseCode: z.string().min(1, 'Course code is required').max(50),
   courseName: z.string().min(1, 'Course name is required').max(200),
-  programType: z.enum(['school', 'pu', 'engineering', 'degree']).default('engineering'),
+  // Defaults to the institution's own type; checked in admission.service.
+  programType: z.enum(['school', 'pu', 'engineering', 'degree']).optional(),
   totalSeats: z.number().int().min(1, 'Total seats must be at least 1'),
   quotas: z.array(QuotaItemSchema).default([]),
 });
@@ -28,7 +29,7 @@ export const CreateApplicationSchema = z.object({
   guardianPhone: z.string().optional().default(''),
   address: z.string().optional().default(''),
   bloodGroup: z.string().optional().default(''),
-  programType: z.string().optional().default('engineering'),
+  programType: z.enum(['school', 'pu', 'engineering', 'degree']).optional(),
   preferredCourseId: z.string().optional().nullable(),
   preferredCourseName: z.string().optional().default(''),
   customFields: z.record(z.any()).optional().default({}),

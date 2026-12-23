@@ -94,7 +94,11 @@ export function isRouteAllowedForRole(
   // SHARED_ROUTES or ROLE_SCOPED_ROOT_ROUTES above.
   if (!pathGroup) return false;
 
-  if (pathGroup === '/(placement)') {
+  // Placement and HOD exist only in colleges, so a school's admin or principal
+  // gets no cross-access to them. The server enforces the same rule.
+  const isSchool = useUserStore.getState().institutionType === 'school';
+
+  if (pathGroup === '/(placement)' && !isSchool) {
     const placementAccess = useUserStore.getState().placementAccess;
     if (
       allRoles.some((r) => ['placement_officer', 'admin'].includes(r)) ||
@@ -115,7 +119,7 @@ export function isRouteAllowedForRole(
   if (pathGroup === '/(teacher)' && allRoles.some((r) => ['principal', 'hod', 'admin', 'teacher'].includes(r))) {
     return true;
   }
-  if (pathGroup === '/(hod)' && allRoles.some((r) => ['principal', 'admin', 'hod'].includes(r))) {
+  if (pathGroup === '/(hod)' && !isSchool && allRoles.some((r) => ['principal', 'admin', 'hod'].includes(r))) {
     return true;
   }
   if (pathGroup === '/(principal)' && allRoles.some((r) => ['principal', 'admin', 'institution admin'].includes(r))) {

@@ -15,6 +15,8 @@ import { Feather } from '@expo/vector-icons';
 import { AdmissionCourse, createAdmissionCourse, updateAdmissionCourse } from '../../../api/admission';
 import { FontFamily } from '../../../constants/fonts';
 import { BorderRadius } from '../../../constants/theme';
+import { useUserStore } from '../../../store/useUserStore';
+import { admissionProgramTypes, type AdmissionProgramType } from '../../shared/academicStructure';
 
 interface AdmissionBatchConfigModalProps {
   visible: boolean;
@@ -36,10 +38,17 @@ export const AdmissionBatchConfigModal: React.FC<AdmissionBatchConfigModalProps>
   courseToEdit,
   onSuccess,
 }) => {
+  const allowedTypes = admissionProgramTypes(useUserStore((s) => s.institutionType));
+  // Keep an older course's own type visible while editing it.
+  const programTypes: readonly AdmissionProgramType[] =
+    courseToEdit && !allowedTypes.includes(courseToEdit.programType)
+      ? [...allowedTypes, courseToEdit.programType]
+      : allowedTypes;
+
   const [courseCode, setCourseCode] = useState('');
   const [courseName, setCourseName] = useState('');
   const [totalSeats, setTotalSeats] = useState('');
-  const [programType, setProgramType] = useState<'' | 'school' | 'pu' | 'engineering' | 'degree'>('');
+  const [programType, setProgramType] = useState<'' | AdmissionProgramType>('');
   const [quotas, setQuotas] = useState<QuotaDraft[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -172,7 +181,7 @@ export const AdmissionBatchConfigModal: React.FC<AdmissionBatchConfigModalProps>
             {/* Program Type */}
             <Text style={styles.sectionHeading}>PROGRAM CATEGORY</Text>
             <View style={styles.chipRow}>
-              {(['engineering', 'pu', 'school', 'degree'] as const).map((p) => (
+              {programTypes.map((p) => (
                 <TouchableOpacity
                   key={p}
                   style={[styles.progChip, programType === p && styles.progChipActive]}

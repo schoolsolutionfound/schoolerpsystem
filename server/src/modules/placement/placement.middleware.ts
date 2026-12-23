@@ -1,48 +1,12 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { authenticate } from '../shared/middleware/auth.js';
 import { db } from '../shared/db/index.js';
-import { users, placementMembers, institutions } from '../shared/db/schema.js';
+import { users, placementMembers } from '../shared/db/schema.js';
 import { eq, and } from 'drizzle-orm';
+import { requireCollegeFor } from '../shared/middleware/requireCollege.js';
 import { getCachedAuth, setCachedAuth } from '../shared/middleware/authCache.js';
 
-export async function requireCollege(request: FastifyRequest, reply: FastifyReply) {
-  await authenticate(request, reply);
-  if (reply.sent) return;
-
-  const user = request.user;
-  if (!user || !user.institutionCode) {
-    return reply.status(401).send({
-      success: false,
-      error: { message: 'Unauthorized: User authentication required', code: 'UNAUTHORIZED' },
-    });
-  }
-
-  if (user.role === 'dev') return;
-
-  try {
-    if (!db) {
-      return reply.status(503).send({
-        success: false,
-        error: { message: 'Placement service unavailable', code: 'SERVICE_UNAVAILABLE' },
-      });
-    }
-    const inst = await db.query.institutions.findFirst({
-      where: eq(institutions.institutionCode, user.institutionCode)
-    });
-    if (!inst || inst.institutionType !== 'college') {
-      return reply.status(403).send({
-        success: false,
-        error: { message: 'Access denied: Placement features are only available for colleges', code: 'FORBIDDEN' },
-      });
-    }
-  } catch (error) {
-    console.warn('[Placement Middleware] Failed to check institution type:', error);
-    return reply.status(503).send({
-      success: false,
-      error: { message: 'Placement service unavailable', code: 'SERVICE_UNAVAILABLE' },
-    });
-  }
-}
+export const requireCollege = requireCollegeFor('Placement');
 
 export async function requirePlacementAccess(request: FastifyRequest, reply: FastifyReply) {
   await authenticate(request, reply);
