@@ -379,6 +379,7 @@ export async function createHomeworkApi(payload: {
   description?: string;
   dueDate: string;
   priority?: string;
+  attachments?: { name: string; url: string }[];
 }) {
   return apiClient('/admin/homework', {
     method: 'POST',
@@ -405,6 +406,7 @@ export async function updateHomeworkApi(id: string, payload: Partial<{
   dueDate: string;
   priority: string;
   status: string;
+  attachments: { name: string; url: string }[];
 }>) {
   return apiClient(`/admin/homework/${id}`, {
     method: 'PUT',

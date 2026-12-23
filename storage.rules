@@ -13,6 +13,15 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
     }
 
+    // homework_images/<uid>/<timestamp>_<random>_<name>
+    match /homework_images/{uid}/{fileName} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
     // profile_docs/<uid>/<timestamp>_<name>
     match /profile_docs/{uid}/{fileName} {
       allow get: if request.auth != null && request.auth.uid == uid;
