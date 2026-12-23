@@ -196,9 +196,10 @@ Full route map: `ARCHITECTURE.md` §6.
 
 ## Database
 
-**72 tables** managed by Drizzle ORM (`server/src/modules/shared/db/schema.ts`,
+**78 tables** managed by Drizzle ORM (`server/src/modules/shared/db/schema.ts`,
 `server/drizzle/0000_full_schema.sql` and the numbered migrations after it, e.g.
-`0001_fee_ledger.sql`, applied with `npx tsx scripts/apply-fee-ledger.ts`). Every table carries `institution_code`
+`0001_fee_ledger.sql`, applied with `npx tsx scripts/apply-fee-ledger.ts`, and
+`0003_campus_operations.sql`, applied with `npx tsx scripts/apply-campus-operations.ts`). Every table carries `institution_code`
 for multi-tenant isolation — 70 institutions / 404 users are seeded in the
 shared test project.
 

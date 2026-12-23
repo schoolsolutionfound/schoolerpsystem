@@ -98,7 +98,7 @@ export type AdminSkeletonTab =
   | 'announcements'
   | 'payments'
   | 'fees'
-  | 'transport'
+  | 'transport' | 'leaves'
   | 'settings'
   | 'profile';
 

@@ -7,6 +7,7 @@ import {
   assignCourseInstructorHandler,
   getExamEligibilityHandler,
   updateHallTicketStatusHandler,
+  syncExamEligibilityHandler,
   getNoticesHandler,
   createNoticeHandler,
   updateNoticeHandler,
@@ -34,6 +35,7 @@ export async function hodRoutes(fastify: FastifyInstance) {
   fastify.put('/courses/:id/assign', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, assignCourseInstructorHandler);
 
   fastify.get('/eligibility', getExamEligibilityHandler);
+  fastify.post('/eligibility/sync', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, syncExamEligibilityHandler);
   fastify.patch('/eligibility/:id', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, updateHallTicketStatusHandler);
 
   fastify.get('/notices', getNoticesHandler);

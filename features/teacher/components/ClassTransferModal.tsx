@@ -14,14 +14,12 @@ import {
 import { MaterialCommunityIcons, Feather } from './common/Icons';
 import { FontFamily } from '../../../constants/fonts';
 import {
-  useClassTransferStore,
-  getTeachersBySubject,
+  useClassTransfers,
+  useTransferCandidates,
   isRequestForTeacher,
   isRequestFromTeacher,
-  TeacherDirectoryItem,
   ClassTransferRequest,
 } from '../services/classTransferStore';
-import { useUserStore } from '../../../store/useUserStore';
 
 interface TransferTargetSlot {
   periodId: string;
@@ -38,23 +36,19 @@ interface ClassTransferModalProps {
   visible: boolean;
   onClose: () => void;
   targetSlot?: TransferTargetSlot | null;
-  currentTeacherName?: string;
 }
 
 export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
   visible,
   onClose,
   targetSlot,
-  currentTeacherName,
 }) => {
   const { requests, sendTransferRequest, respondToRequest, cancelTransferRequest } =
-    useClassTransferStore();
-
-  const employeeId = useUserStore((s) => s.employeeId);
-  const email = useUserStore((s) => s.email);
-  const fullName = useUserStore((s) => s.fullName);
-  const currentTeacherId = employeeId || email;
-  const teacherName = (currentTeacherName || fullName || email || '').trim();
+    useClassTransfers();
+  const { data: candidates, isLoading: candidatesLoading, error: candidatesError } = useTransferCandidates(
+    visible ? targetSlot?.periodId : undefined
+  );
+  const [busy, setBusy] = useState(false);
 
   // Mode: 'send' (transferring a specific slot) or 'manage' (viewing incoming / outgoing requests)
   const [activeTab, setActiveTab] = useState<'incoming' | 'sent'>('incoming');
@@ -65,54 +59,26 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
   // When targetSlot is provided, we default to sending a request for that slot
   const isSendMode = Boolean(targetSlot);
 
-  // Set of teacher IDs and names who have rejected a transfer for this exact slot on this date
-  const rejectedTeacherIdentifiers = useMemo(() => {
-    if (!targetSlot) return new Set<string>();
-    const rejectedSet = new Set<string>();
+  // Teachers who already declined this class on this date
+  const declinedIds = useMemo(
+    () =>
+      new Set(
+        requests
+          .filter((r) => r.status === 'rejected' && r.date === targetSlot?.date && r.periodId === targetSlot?.periodId)
+          .map((r) => r.toTeacherId)
+      ),
+    [requests, targetSlot?.date, targetSlot?.periodId]
+  );
 
-    requests.forEach((r) => {
-      if (r.status !== 'rejected') return;
-      if (r.date !== targetSlot.date) return;
-
-      const isSameSlot =
-        (r.periodId && targetSlot.periodId && r.periodId === targetSlot.periodId) ||
-        (Boolean(r.periodLabel) &&
-          Boolean(targetSlot.periodLabel) &&
-          r.periodLabel.trim().toLowerCase() === targetSlot.periodLabel.trim().toLowerCase());
-
-      if (isSameSlot) {
-        if (r.toTeacherId) rejectedSet.add(r.toTeacherId);
-        if (r.toTeacherName) rejectedSet.add(r.toTeacherName.trim().toLowerCase());
-      }
-    });
-
-    return rejectedSet;
-  }, [requests, targetSlot]);
-
-  // Eligible teachers filtered STRICTLY based on the subject of the class
-  // AND excluding any teacher who has previously rejected this same timetable slot on this date
+  // The server returns only other teachers of the same subject
   const eligibleTeachers = useMemo(() => {
-    if (!targetSlot?.subject) return [];
-    const list = getTeachersBySubject(targetSlot.subject);
-
-    // Filter out teachers who previously rejected this slot for this date, and current teacher
-    const available = list.filter((t) => {
-      if (t.id && t.id === currentTeacherId) return false;
-      if (teacherName && t.name.trim().toLowerCase() === teacherName.toLowerCase()) return false;
-      if (rejectedTeacherIdentifiers.has(t.id)) return false;
-      if (rejectedTeacherIdentifiers.has(t.name.trim().toLowerCase())) return false;
-      return true;
-    });
-
-    if (!searchTeacher.trim()) return available;
-    const q = searchTeacher.toLowerCase();
-    return available.filter(
+    const q = searchTeacher.trim().toLowerCase();
+    return (candidates ?? []).filter(
       (t) =>
-        t.name.toLowerCase().includes(q) ||
-        t.subject.toLowerCase().includes(q) ||
-        t.department.toLowerCase().includes(q)
+        !declinedIds.has(t.id) &&
+        (!q || t.name.toLowerCase().includes(q) || t.department.toLowerCase().includes(q))
     );
-  }, [targetSlot?.subject, targetSlot?.date, targetSlot?.periodId, targetSlot?.periodLabel, searchTeacher, rejectedTeacherIdentifiers, teacherName, currentTeacherId]);
+  }, [candidates, declinedIds, searchTeacher]);
 
   const selectedTeacher = useMemo(() => {
     return eligibleTeachers.find((t) => t.id === selectedTeacherId);
@@ -120,68 +86,69 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
 
   // Outgoing requests sent by this teacher
   const outgoingRequests = useMemo(() => {
-    return requests.filter((r) => isRequestFromTeacher(r, currentTeacherId, teacherName));
-  }, [requests, currentTeacherId, teacherName]);
+    return requests.filter((r) => isRequestFromTeacher(r));
+  }, [requests]);
 
   // Incoming requests received by this teacher from other teachers
   const incomingRequests = useMemo(() => {
-    return requests.filter((r) => isRequestForTeacher(r, currentTeacherId, teacherName));
-  }, [requests, currentTeacherId, teacherName]);
+    return requests.filter((r) => isRequestForTeacher(r));
+  }, [requests]);
 
-  const handleSend = () => {
-    if (!targetSlot) return;
-    if (!currentTeacherId && !teacherName) {
-      Alert.alert('Profile Incomplete', 'Your teacher identity could not be determined. Please complete your profile and try again.');
-      return;
+  const run = async (action: () => Promise<unknown>, title: string, message: string): Promise<boolean> => {
+    if (busy) return false;
+    setBusy(true);
+    try {
+      await action();
+      Alert.alert(title, message);
+      return true;
+    } catch (err: any) {
+      Alert.alert('Could Not Update Transfer', err?.message || 'Please try again.');
+      return false;
+    } finally {
+      setBusy(false);
     }
+  };
+
+  const handleSend = async () => {
+    if (!targetSlot) return;
     if (!selectedTeacher) {
       Alert.alert('Select Teacher', 'Please choose a substitute teacher for this class transfer.');
       return;
     }
-
-    sendTransferRequest({
-      periodId: targetSlot.periodId,
-      periodLabel: targetSlot.periodLabel,
-      startTime: targetSlot.startTime,
-      endTime: targetSlot.endTime,
-      date: targetSlot.date,
-      className: targetSlot.className,
-      subject: targetSlot.subject,
-      room: targetSlot.room,
-      fromTeacherId: currentTeacherId,
-      fromTeacherName: teacherName,
-      toTeacherId: selectedTeacher.id,
-      toTeacherName: selectedTeacher.name,
-      toTeacherSubject: selectedTeacher.subject,
-      reason: transferReason.trim() || 'Requested class coverage',
-    });
-
-    Alert.alert(
-      'Transfer Request Sent!',
-      `Transfer request for ${targetSlot.className} (${targetSlot.subject}) sent to ${selectedTeacher.name}. They will receive a notification to Accept or Reject.`
+    const sent = await run(
+      () =>
+        sendTransferRequest({
+          timetableSlotId: targetSlot.periodId,
+          date: targetSlot.date,
+          toTeacherId: selectedTeacher.id,
+          reason: transferReason.trim() || undefined,
+        }),
+      'Transfer Request Sent',
+      `${selectedTeacher.name} has been asked to cover ${targetSlot.className} (${targetSlot.subject}).`
     );
-
+    if (!sent) return;
     setSelectedTeacherId(null);
     setTransferReason('');
     setSearchTeacher('');
     onClose();
   };
 
-  const handleAccept = (req: ClassTransferRequest) => {
-    respondToRequest(req.id, 'accepted');
-    Alert.alert(
+  const handleAccept = (req: ClassTransferRequest) =>
+    run(
+      () => respondToRequest(req.id, 'accepted'),
       'Request Accepted',
-      `You accepted the class transfer for ${req.className} (${req.subject}). ${req.fromTeacherName} has been updated in their schedule.`
+      `${req.className} (${req.subject}) on ${req.date} is now in your schedule.`
     );
-  };
 
-  const handleReject = (req: ClassTransferRequest) => {
-    respondToRequest(req.id, 'rejected');
-    Alert.alert(
+  const handleReject = (req: ClassTransferRequest) =>
+    run(
+      () => respondToRequest(req.id, 'rejected'),
       'Request Declined',
       `You declined the class transfer request from ${req.fromTeacherName}.`
     );
-  };
+
+  const handleCancel = (req: ClassTransferRequest) =>
+    run(() => cancelTransferRequest(req.id), 'Request Cancelled', `Your request to ${req.toTeacherName} was cancelled.`);
 
   return (
     <Modal
@@ -257,13 +224,13 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
               </View>
 
               {/* Previously Declined Filter Notice */}
-              {rejectedTeacherIdentifiers.size > 0 && (
+              {declinedIds.size > 0 && (
                 <View style={styles.declinedNoticeBox}>
                   <Feather name="user-x" size={14} color="#B91C1C" />
                   <Text style={styles.declinedNoticeText}>
-                    {rejectedTeacherIdentifiers.size === 1
+                    {declinedIds.size === 1
                       ? '1 faculty member who declined this slot is hidden.'
-                      : `${rejectedTeacherIdentifiers.size} faculty members who declined this slot are hidden.`}
+                      : `${declinedIds.size} faculty members who declined this slot are hidden.`}
                   </Text>
                 </View>
               )}
@@ -290,7 +257,11 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
               {eligibleTeachers.length === 0 ? (
                 <View style={styles.emptyTeachersBox}>
                   <Text style={styles.emptyTeachersText}>
-                    No other teachers found teaching {targetSlot.subject}.
+                    {candidatesLoading
+                      ? 'Loading teachers...'
+                      : candidatesError
+                      ? candidatesError.message
+                      : `No other teachers found teaching ${targetSlot.subject}.`}
                   </Text>
                 </View>
               ) : (
@@ -329,9 +300,7 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
                           <View style={styles.teacherInfoWrap}>
                             <Text style={styles.teacherName}>{t.name}</Text>
                             <View style={styles.teacherSubRow}>
-                              <Text style={styles.teacherDept}>{t.department}</Text>
-                              <Text style={styles.teacherDot}>•</Text>
-                              <Text style={styles.teacherAvail}>{t.availability || 'Available'}</Text>
+                              <Text style={styles.teacherDept}>{t.department || t.subject}</Text>
                             </View>
                           </View>
                         </View>
@@ -639,6 +608,15 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
                               : `Waiting for ${req.toTeacherName} to accept or reject.`}
                           </Text>
                         </View>
+                        {req.status === 'pending' && (
+                          <TouchableOpacity
+                            style={styles.cancelBtn}
+                            onPress={() => handleCancel(req)}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={styles.cancelBtnText}>Cancel Request</Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
                     ))
                   )

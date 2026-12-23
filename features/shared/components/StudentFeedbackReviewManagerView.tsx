@@ -40,7 +40,7 @@ import {
   updateReviewActionNoteApi,
   fetchTeacherFeedbackStatsApi,
   fetchInstitutionalFeedbackSummaryApi,
-  fetchStudentAllocationsApi,
+  fetchOpenFeedbackApi,
   matchesDepartment,
 } from '../../../api/studentFeedback';
 import { toLocalYMD } from '../../../utils/localDate';
@@ -230,30 +230,30 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
     try {
       const [cycleList, facList, colList] = await Promise.all([
         fetchFeedbackCyclesApi(),
-        fetchFacultyReviewsApi({ department: userRole === 'hod' ? userDepartment : undefined }),
-        fetchCollegeReviewsApi({ department: userRole === 'hod' ? userDepartment : undefined }),
+        fetchFacultyReviewsApi(),
+        fetchCollegeReviewsApi(),
       ]);
       setCycles(cycleList);
       setFacultyReviews(facList);
       setCollegeReviews(colList);
 
       if (userRole === 'student') {
-        const allocs = await fetchStudentAllocationsApi(currentUserId);
-        setStudentAllocations(allocs);
+        const { allocations } = await fetchOpenFeedbackApi();
+        setStudentAllocations(allocations);
       } else if (userRole === 'teacher') {
-        const stats = await fetchTeacherFeedbackStatsApi(currentUserName);
+        const stats = await fetchTeacherFeedbackStatsApi();
         setTeacherSummary(stats);
       } else if (userRole === 'principal' || userRole === 'hod') {
         const inst = await fetchInstitutionalFeedbackSummaryApi();
         setInstSummary(inst);
       }
-    } catch (err) {
-      console.error('Failed to load feedback review data:', err);
+    } catch (err: any) {
+      Alert.alert('Could Not Load Feedback', err?.message || 'Please try again.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [userRole, userDepartment, currentUserName, currentUserId]);
+  }, [userRole]);
 
   useEffect(() => {
     loadData();
@@ -545,13 +545,18 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
   }, [filteredCollegeReviews, collegeReviewsPage, ITEMS_PER_PAGE]);
 
   // Student reviews submitted by current student
-  const studentSubmittedFaculty = useMemo(() => {
-    return facultyReviews.filter((r) => r.studentId === currentUserId);
-  }, [facultyReviews, currentUserId]);
+  const studentSubmittedFaculty = facultyReviews;
+  const studentSubmittedCollege = collegeReviews;
 
-  const studentSubmittedCollege = useMemo(() => {
-    return collegeReviews.filter((r) => r.studentId === currentUserId);
-  }, [collegeReviews, currentUserId]);
+  const handleSetCycleStatus = async (cycleId: string, status: 'active' | 'closed') => {
+    try {
+      await updateCycleStatusApi(cycleId, status);
+      setCycles((prev) => prev.map((c) => (c.id === cycleId ? { ...c, status } : c)));
+      Alert.alert('Status Updated', `Campaign marked as ${status === 'active' ? 'Active' : 'Closed'}.`);
+    } catch (err: any) {
+      Alert.alert('Could Not Update Campaign', err?.message || 'Please try again.');
+    }
+  };
 
   // Handlers: Create Cycle
   const handleCreateCycle = async () => {
@@ -576,14 +581,14 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
       setNewCycleTitle('');
       setNewCycleDesc('');
       Alert.alert('Success', 'Feedback survey campaign launched successfully!');
-    } catch {
-      Alert.alert('Error', 'Failed to create feedback survey.');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to create feedback survey.');
     }
   };
 
   // Handlers: Submit Faculty Review (Student)
   const handleSubmitFacultyReview = async () => {
-    const activeCycle = cycles.find((c) => c.status === 'active') || cycles[0];
+    const activeCycle = cycles.find((c) => c.status === 'active' && c.scope !== 'college_only');
     if (!activeCycle) {
       Alert.alert('Notice', 'No active survey campaign found.');
       return;
@@ -606,19 +611,10 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
 
       const created = await submitFacultyReviewApi({
         cycleId: activeCycle.id,
-        cycleTitle: activeCycle.title,
-        studentId: currentUserId,
-        studentName: 'Anonymous Student',
-        studentUSN: 'Confidential',
-        studentDepartment: userDepartment,
-        studentSemester: selectedAllocation?.semester || activeCycle.semester || '',
-        isAnonymous: true,
+        isAnonymous: facIsAnonymous,
         facultyId: selectedFaculty.id,
-        facultyName: selectedFaculty.name,
-        facultyDepartment: selectedFaculty.department,
         subjectName: selectedFaculty.subject,
         ratings: facRatings,
-        overallRating: avg,
         strengths: facStrengths.trim() || undefined,
         areasOfImprovement: facImprovements.trim() || undefined,
         generalComments: facComments.trim() || undefined,
@@ -648,42 +644,23 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
         'Review Submitted',
         `Your review for ${selectedFaculty.name} (${selectedFaculty.subject}) has been recorded.`
       );
-    } catch {
-      Alert.alert('Error', 'Failed to submit review.');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to submit review.');
     }
   };
 
   // Handlers: Submit College Review (Student)
   const handleSubmitCollegeReview = async () => {
-    const activeCycle = cycles.find((c) => c.status === 'active') || cycles[0];
+    const activeCycle = cycles.find((c) => c.status === 'active' && c.scope !== 'faculty_only');
     if (!activeCycle) {
       Alert.alert('Notice', 'No active survey campaign found.');
       return;
     }
     try {
-      const avg = Number(
-        (
-          (colRatings.infrastructureLabs +
-            colRatings.libraryResources +
-            colRatings.canteenCleanliness +
-            colRatings.sportsExtracurriculars +
-            colRatings.adminStudentSupport +
-            colRatings.placementsTraining) /
-          6
-        ).toFixed(1)
-      );
-
       const created = await submitCollegeReviewApi({
         cycleId: activeCycle.id,
-        cycleTitle: activeCycle.title,
-        studentId: currentUserId,
-        studentName: 'Anonymous Student',
-        studentUSN: 'Confidential',
-        studentDepartment: userDepartment,
-        studentSemester: activeCycle.semester || '',
-        isAnonymous: true,
+        isAnonymous: colIsAnonymous,
         ratings: colRatings,
-        overallRating: avg,
         campusHighlights: colHighlights.trim() || undefined,
         improvementSuggestions: colSuggestions.trim() || undefined,
         hasComplaint: colHasComplaint,
@@ -697,8 +674,8 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
       setColHasComplaint(false);
       setColComplaintText('');
       Alert.alert('Thank You!', 'Your feedback on college facilities has been submitted.');
-    } catch {
-      Alert.alert('Error', 'Failed to submit feedback.');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to submit feedback.');
     }
   };
 
@@ -706,12 +683,11 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
   const handleSaveActionNote = async () => {
     if (!selectedReviewForAction || !actionNoteInput.trim()) return;
     try {
-      const actor = userRole === 'principal' ? 'Principal Office' : `HOD - ${userDepartment}`;
+      const actor = currentUserName || (userRole === 'principal' ? 'Principal' : 'HOD');
       await updateReviewActionNoteApi(
         selectedReviewForAction.type,
         selectedReviewForAction.id,
-        actionNoteInput.trim(),
-        actor
+        actionNoteInput.trim()
       );
 
       if (selectedReviewForAction.type === 'faculty') {
@@ -736,8 +712,8 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
       setActionNoteInput('');
       setSelectedReviewForAction(null);
       Alert.alert('Saved', 'Administrative action note recorded successfully.');
-    } catch {
-      Alert.alert('Error', 'Failed to update action note.');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to update action note.');
     }
   };
 
@@ -2110,15 +2086,7 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
                       {c.status === 'active' ? (
                         <TouchableOpacity
                           style={styles.cycleToggleBtn}
-                          onPress={async () => {
-                            await updateCycleStatusApi(c.id, 'closed');
-                            setCycles((prev) =>
-                              prev.map((item) =>
-                                item.id === c.id ? { ...item, status: 'closed' } : item
-                              )
-                            );
-                            Alert.alert('Status Updated', 'Campaign marked as Closed.');
-                          }}
+                          onPress={() => handleSetCycleStatus(c.id, 'closed')}
                         >
                           <Feather name="slash" size={13} color="#DC2626" />
                           <Text style={[styles.cycleToggleBtnText, { color: '#DC2626' }]}>
@@ -2128,15 +2096,7 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
                       ) : (
                         <TouchableOpacity
                           style={styles.cycleToggleBtn}
-                          onPress={async () => {
-                            await updateCycleStatusApi(c.id, 'active');
-                            setCycles((prev) =>
-                              prev.map((item) =>
-                                item.id === c.id ? { ...item, status: 'active' } : item
-                              )
-                            );
-                            Alert.alert('Status Updated', 'Campaign marked as Active.');
-                          }}
+                          onPress={() => handleSetCycleStatus(c.id, 'active')}
                         >
                           <Feather name="play" size={13} color="#16A34A" />
                           <Text style={[styles.cycleToggleBtnText, { color: '#16A34A' }]}>

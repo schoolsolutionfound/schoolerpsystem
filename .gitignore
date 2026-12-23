@@ -94,3 +94,6 @@ PHASE1.md
 
 # Local QA test accounts (never commit)
 .qa/
+
+# Local copies of real credentials
+env new/

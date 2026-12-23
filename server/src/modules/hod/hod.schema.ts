@@ -30,11 +30,15 @@ export const AssignInstructorSchema = z
     facultyName: text(200).optional(),
     instructorName: text(200).optional(),
   })
+  // An empty id is an explicit "unassign"; leaving the field out is an error.
+  .refine((b) => b.facultyId !== undefined || b.instructorId !== undefined, {
+    message: 'facultyId is required to assign instructor',
+    path: ['facultyId'],
+  })
   .transform((b) => ({
     facultyId: b.facultyId || b.instructorId || '',
     facultyName: b.facultyName || b.instructorName || undefined,
-  }))
-  .refine((b) => b.facultyId !== '', { message: 'facultyId is required to assign instructor', path: ['facultyId'] });
+  }));
 
 export const HallTicketStatusSchema = z.object({
   status: z.enum(['eligible', 'condonation_needed', 'detained']),

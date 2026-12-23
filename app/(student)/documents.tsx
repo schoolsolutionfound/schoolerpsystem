@@ -1,0 +1,6 @@
+import { Redirect } from 'expo-router';
+
+/** Lives in the student home shell so it keeps the shared header and footer. */
+export default function StudentDocumentsRoute() {
+  return <Redirect href={{ pathname: '/(student)/home', params: { tab: 'documents' } }} />;
+}

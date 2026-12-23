@@ -129,6 +129,11 @@ export async function fetchExamEligibilityApi(
   }
 }
 
+/** Recalculates eligibility for the department from marked attendance and marks. */
+export function syncExamEligibilityApi(): Promise<{ students: number }> {
+  return apiClient('/admin/hod/eligibility/sync', { method: 'POST', body: '{}' });
+}
+
 export async function updateHallTicketStatusApi(
   recordId: string,
   status: HallTicketStatus,

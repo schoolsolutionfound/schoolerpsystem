@@ -1,3 +1,4 @@
+import { apiClient } from './client';
 import {
   StudentReviewCycle,
   FacultyReviewSubmission,
@@ -5,33 +6,76 @@ import {
   TeacherFeedbackSummary,
   InstitutionalFeedbackSummary,
   CreateFeedbackCyclePayload,
-  ReviewCycleStatus,
   CourseSubjectAllocation,
+  SubmitFacultyFeedbackPayload,
+  SubmitCollegeFeedbackPayload,
 } from '../features/shared/types/studentFeedback.types';
 
-const NOT_CONFIGURED = 'Feedback service is not configured for this institution.';
+const BASE = '/campus/feedback';
 
-export async function fetchFeedbackCyclesApi(): Promise<StudentReviewCycle[]> {
-  return [];
+const send = <T>(method: 'POST' | 'PATCH', path: string, body: unknown) =>
+  apiClient<T>(`${BASE}${path}`, { method, body: JSON.stringify(body) });
+
+export function fetchFeedbackCyclesApi(): Promise<StudentReviewCycle[]> {
+  return apiClient(`${BASE}/cycles`);
 }
 
-export async function createFeedbackCycleApi(
-  _payload: CreateFeedbackCyclePayload
-): Promise<StudentReviewCycle> {
-  throw new Error(NOT_CONFIGURED);
+export function createFeedbackCycleApi(payload: CreateFeedbackCyclePayload): Promise<StudentReviewCycle> {
+  return send('POST', '/cycles', payload);
 }
 
-export async function updateCycleStatusApi(
-  _cycleId: string,
-  _status: ReviewCycleStatus
-): Promise<boolean> {
-  throw new Error(NOT_CONFIGURED);
+export function updateCycleStatusApi(cycleId: string, status: 'active' | 'closed'): Promise<void> {
+  return send('PATCH', `/cycles/${encodeURIComponent(cycleId)}`, { status });
 }
 
-export async function fetchStudentAllocationsApi(
-  _studentId?: string
-): Promise<CourseSubjectAllocation[]> {
-  return [];
+export interface OpenFeedback {
+  /** The survey open to this student now, or null when there is none. */
+  cycle: { id: string; title: string; endDate: string } | null;
+  allocations: CourseSubjectAllocation[];
+}
+
+/** The signed-in student's subjects and whether each one has been reviewed. */
+export function fetchOpenFeedbackApi(): Promise<OpenFeedback> {
+  return apiClient(`${BASE}/allocations`);
+}
+
+/**
+ * Reviews the signed-in user may see: students get their own, teachers those
+ * about them, HODs their department's, and principals all of them.
+ */
+export function fetchFacultyReviewsApi(): Promise<FacultyReviewSubmission[]> {
+  return apiClient(`${BASE}/reviews/faculty`);
+}
+
+export function fetchCollegeReviewsApi(): Promise<CollegeReviewSubmission[]> {
+  return apiClient(`${BASE}/reviews/college`);
+}
+
+export function submitFacultyReviewApi(
+  review: Omit<SubmitFacultyFeedbackPayload, 'facultyName' | 'facultyDepartment'>
+): Promise<FacultyReviewSubmission> {
+  return send('POST', '/reviews/faculty', review);
+}
+
+export function submitCollegeReviewApi(review: SubmitCollegeFeedbackPayload): Promise<CollegeReviewSubmission> {
+  return send('POST', '/reviews/college', review);
+}
+
+export function updateReviewActionNoteApi(
+  type: 'faculty' | 'college',
+  reviewId: string,
+  actionNote: string
+): Promise<void> {
+  return send('PATCH', `/reviews/${type}/${encodeURIComponent(reviewId)}`, { actionNote });
+}
+
+/** Feedback received by the signed-in teacher. */
+export function fetchTeacherFeedbackStatsApi(): Promise<TeacherFeedbackSummary> {
+  return apiClient(`${BASE}/teacher-summary`);
+}
+
+export function fetchInstitutionalFeedbackSummaryApi(): Promise<InstitutionalFeedbackSummary> {
+  return apiClient(`${BASE}/summary`);
 }
 
 export function matchesDepartment(itemDept?: string, filterDept?: string): boolean {
@@ -46,85 +90,4 @@ export function matchesDepartment(itemDept?: string, filterDept?: string): boole
   if (d1.includes('mech') && d2.includes('mech')) return true;
   if (d1.includes('civil') && d2.includes('civil')) return true;
   return d1.includes(d2) || d2.includes(d1);
-}
-
-export async function fetchFacultyReviewsApi(_filters?: {
-  cycleId?: string;
-  facultyId?: string;
-  facultyName?: string;
-  department?: string;
-  subjectName?: string;
-  ratingMin?: number;
-  studentId?: string;
-}): Promise<FacultyReviewSubmission[]> {
-  return [];
-}
-
-export async function fetchCollegeReviewsApi(_filters?: {
-  cycleId?: string;
-  department?: string;
-  studentId?: string;
-}): Promise<CollegeReviewSubmission[]> {
-  return [];
-}
-
-export async function submitFacultyReviewApi(
-  _reviewData: Omit<FacultyReviewSubmission, 'id' | 'createdAt' | 'status'>
-): Promise<FacultyReviewSubmission> {
-  throw new Error(NOT_CONFIGURED);
-}
-
-export async function submitCollegeReviewApi(
-  _reviewData: Omit<CollegeReviewSubmission, 'id' | 'createdAt' | 'status'>
-): Promise<CollegeReviewSubmission> {
-  throw new Error(NOT_CONFIGURED);
-}
-
-export async function updateReviewActionNoteApi(
-  _type: 'faculty' | 'college',
-  _reviewId: string,
-  _actionNote: string,
-  _actionBy: string
-): Promise<boolean> {
-  throw new Error(NOT_CONFIGURED);
-}
-
-export async function fetchTeacherFeedbackStatsApi(
-  teacherName: string
-): Promise<TeacherFeedbackSummary> {
-  return {
-    teacherId: '',
-    teacherName,
-    department: '',
-    averageRating: 0,
-    totalReviews: 0,
-    subjectBreakdown: [],
-    parameterAverages: {
-      subjectKnowledge: 0,
-      teachingClarity: 0,
-      punctuality: 0,
-      doubtResolution: 0,
-      courseCoverage: 0,
-    },
-    ratingDistribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
-    recentReviews: [],
-  };
-}
-
-export async function fetchInstitutionalFeedbackSummaryApi(): Promise<InstitutionalFeedbackSummary> {
-  return {
-    collegeOverallRating: 0,
-    facultyOverallAverage: 0,
-    totalStudentReviews: 0,
-    activeCycleCount: 0,
-    facilityAverages: {
-      infrastructureLabs: 0,
-      libraryResources: 0,
-      canteenCleanliness: 0,
-      sportsExtracurriculars: 0,
-      adminStudentSupport: 0,
-      placementsTraining: 0,
-    },
-    departmentRankings: [],
-  };
 }

@@ -19,6 +19,8 @@ import {
   HODFacultyMember,
   DepartmentCourse,
   DepartmentNotice,
+  ExamEligibilityRecord,
+  HallTicketStatus,
 } from '../../features/hod/types/hod.types';
 import {
   fetchHODKPIsApi,
@@ -28,6 +30,10 @@ import {
   createDepartmentNoticeApi,
   updateDepartmentNoticeApi,
   deleteDepartmentNoticeApi,
+  assignCourseInstructorApi,
+  fetchExamEligibilityApi,
+  syncExamEligibilityApi,
+  updateHallTicketStatusApi,
 } from '../../api/hod';
 import {
   fetchPrincipalHomeroomsApi,
@@ -45,6 +51,10 @@ import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
 import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { HODDrawer } from '../../features/hod/components/HODDrawer';
 import { HODDashboardView } from '../../features/hod/components/HODDashboardView';
+import { HODCoursesView } from '../../features/hod/components/HODCoursesView';
+import { HODDetentionEligibilityView } from '../../features/hod/components/HODDetentionEligibilityView';
+import { AssignCourseInstructorModal } from '../../features/hod/components/modals/AssignCourseInstructorModal';
+import { ReviewHallTicketModal } from '../../features/hod/components/modals/ReviewHallTicketModal';
 import { HODPageSkeleton } from '../../features/hod/components/skeletons/HODSkeletons';
 import { PrincipalStaffDirectoryView } from '../../features/principal/components/PrincipalStaffDirectoryView';
 import { PrincipalHomeroomsView } from '../../features/principal/components/PrincipalHomeroomsView';
@@ -159,6 +169,8 @@ export default function HODHomeScreen() {
       case 'timetable': return 'Loading Department Timetable...';
       case 'staff':
       case 'faculty': return 'Loading Department Faculty...';
+      case 'courses': return 'Loading Department Courses...';
+      case 'eligibility': return 'Loading Hall Tickets...';
       case 'reviews': return 'Loading Student Feedback & Reviews...';
       case 'notices': return 'Loading Department Announcements...';
       case 'attendance': return 'Loading Attendance Desk...';
@@ -199,6 +211,9 @@ export default function HODHomeScreen() {
   });
   const [faculty, setFaculty] = useState<HODFacultyMember[]>([]);
   const [courses, setCourses] = useState<DepartmentCourse[]>([]);
+  const [eligibility, setEligibility] = useState<ExamEligibilityRecord[]>([]);
+  const [courseToAssign, setCourseToAssign] = useState<DepartmentCourse | null>(null);
+  const [recordToReview, setRecordToReview] = useState<ExamEligibilityRecord | null>(null);
   const [notices, setNotices] = useState<SchoolNotice[]>([]);
   const [homerooms, setHomerooms] = useState<HomeroomSection[]>([]);
   const [todayClasses, setTodayClasses] = useState<PrincipalTodayClasses | null>(null);
@@ -323,6 +338,7 @@ export default function HODHomeScreen() {
         fetchPrincipalHomeroomsApi(),
         fetchPrincipalTodayClassesApi(),
         fetchUpcomingEventsApi(),
+        fetchExamEligibilityApi(targetDept),
       ]);
 
       if (!isMountedRef.current) return;
@@ -346,6 +362,9 @@ export default function HODHomeScreen() {
       }
       if (results[6].status === 'fulfilled' && Array.isArray(results[6].value)) {
         setUpcomingEvents(results[6].value);
+      }
+      if (results[7].status === 'fulfilled') {
+        setEligibility(results[7].value);
       }
     } catch (err: any) {
       if (!isMountedRef.current) return;
@@ -400,6 +419,42 @@ export default function HODHomeScreen() {
       }
     } catch (err: any) {
       Alert.alert('Assignment Failed', err?.message || 'Failed to update homeroom assignment.');
+    }
+  };
+
+  // Course instructors and hall tickets. Both rethrow so their dialog stays open on failure.
+  const handleAssignInstructor = async (courseId: string, facultyId: string, facultyName: string) => {
+    try {
+      await assignCourseInstructorApi(courseId, facultyId, facultyName);
+      await loadData();
+    } catch (err: any) {
+      Alert.alert('Assignment Failed', err?.message || 'Failed to update the course instructor.');
+      throw err;
+    }
+  };
+
+  const handleUpdateHallTicket = async (recordId: string, status: HallTicketStatus, note?: string) => {
+    try {
+      await updateHallTicketStatusApi(recordId, status, note);
+      await loadData();
+    } catch (err: any) {
+      Alert.alert('Update Failed', err?.message || 'Failed to update the hall ticket.');
+      throw err;
+    }
+  };
+
+  const handleRecalculateEligibility = async () => {
+    try {
+      const { students } = await syncExamEligibilityApi();
+      await loadData();
+      Alert.alert(
+        'Eligibility Updated',
+        students > 0
+          ? `Recalculated for ${students} student${students === 1 ? '' : 's'}.`
+          : 'No attendance has been marked for this department yet.'
+      );
+    } catch (err: any) {
+      Alert.alert('Recalculation Failed', err?.message || 'Please try again.');
     }
   };
 
@@ -560,6 +615,25 @@ export default function HODHomeScreen() {
                   />
                 )}
 
+                {activeTab === 'courses' && (
+                  <HODCoursesView
+                    courses={courses}
+                    refreshing={refreshing}
+                    onRefresh={handleRefresh}
+                    onAssignCourse={setCourseToAssign}
+                  />
+                )}
+
+                {activeTab === 'eligibility' && (
+                  <HODDetentionEligibilityView
+                    records={eligibility}
+                    refreshing={refreshing}
+                    onRefresh={handleRefresh}
+                    onReviewRecord={setRecordToReview}
+                    onRecalculate={handleRecalculateEligibility}
+                  />
+                )}
+
                 {activeTab === 'reviews' && (
                   <StudentFeedbackReviewManagerView
                     userRole="hod"
@@ -713,6 +787,21 @@ export default function HODHomeScreen() {
             setSelectedSection(null);
           }}
           onAssign={handleConfirmAssign}
+        />
+
+        <AssignCourseInstructorModal
+          visible={courseToAssign !== null}
+          course={courseToAssign}
+          facultyList={faculty}
+          onClose={() => setCourseToAssign(null)}
+          onAssign={handleAssignInstructor}
+        />
+
+        <ReviewHallTicketModal
+          visible={recordToReview !== null}
+          record={recordToReview}
+          onClose={() => setRecordToReview(null)}
+          onUpdateStatus={handleUpdateHallTicket}
         />
 
         <CreateNoticeModal

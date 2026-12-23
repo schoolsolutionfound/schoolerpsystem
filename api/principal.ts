@@ -1,4 +1,6 @@
 import { apiClient } from './client';
+import { fetchCalendarEventsApi } from './campus';
+import { toLocalYMD } from '../utils/localDate';
 import {
   PrincipalKPIs,
   PrincipalStaffMember,
@@ -148,14 +150,30 @@ export async function fetchPrincipalTodayClassesApi(date?: string): Promise<Prin
 }
 
 export async function fetchUpcomingEventsApi(limit = 10): Promise<UpcomingEvent[]> {
-  try {
-    const res = await apiClient<any>(`/announcements/upcoming-events?limit=${limit}`);
-    const items = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
-    return items;
-  } catch (err) {
-    console.warn('[fetchUpcomingEventsApi] error:', err);
-    return [];
-  }
+  // Event announcements and calendar entries share one list on the dashboard.
+  const [announced, calendar] = await Promise.all([
+    apiClient<UpcomingEvent[]>(`/announcements/upcoming-events?limit=${limit}`).catch((err) => {
+      console.warn('[fetchUpcomingEventsApi] announcements:', err);
+      return [];
+    }),
+    fetchCalendarEventsApi(toLocalYMD()).catch((err) => {
+      console.warn('[fetchUpcomingEventsApi] calendar:', err);
+      return [];
+    }),
+  ]);
+  const scheduled = calendar.map((e) => ({
+    id: e.id,
+    title: e.title,
+    content: e.description,
+    type: 'EVENT',
+    priority: 'normal',
+    status: 'published',
+    publishAt: `${e.startDate}T00:00:00`,
+    expiresAt: `${e.endDate}T23:59:59`,
+  }));
+  return [...(Array.isArray(announced) ? announced : []), ...scheduled]
+    .sort((a, b) => Date.parse(a.publishAt || '') - Date.parse(b.publishAt || ''))
+    .slice(0, limit);
 }
 
 export async function fetchPrincipalKPIsApi(): Promise<PrincipalKPIs> {
@@ -539,15 +557,4 @@ export interface ClassSectionStudentsResponse {
 export async function fetchClassSectionStudentsApi(classSectionId: string): Promise<ClassSectionStudentsResponse> {
   const res = await apiClient<any>(`/admin/class-sections/${classSectionId}/students`);
   return res?.data || res;
-}
-
-export async function updateStudentDetailApi(
-  studentId: string,
-  updates: Partial<StudentDetailDossier>
-): Promise<boolean> {
-  await apiClient(`/admin/students/${studentId}`, {
-    method: 'PATCH',
-    body: JSON.stringify(updates),
-  });
-  return true;
 }

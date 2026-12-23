@@ -15,35 +15,30 @@ import {
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
-import { fetchMyTimetableApi } from '../../../api/academics';
-import { useUserStore } from '../../../store/useUserStore';
+import { fetchOpenFeedbackApi, submitFacultyReviewApi, type OpenFeedback } from '../../../api/studentFeedback';
 import { FeedbackSkeleton } from '../../shared/components/skeletons/SharedSkeletons';
-import { toLocalYMD } from '../../../utils/localDate';
 
 interface SubjectItem {
   id: string;
   name: string;
   classSection: string;
+  teacherId: string;
   teacherName: string;
   submitted: boolean;
-  submittedAt?: string;
   semester: string;
   ratings: Record<string, number>;
   description: string;
 }
 
 const CRITERIA = [
-  { id: 'communication', label: 'Communication skills' },
+  { id: 'subjectKnowledge', label: 'Subject knowledge' },
+  { id: 'teachingClarity', label: 'Clarity of explanation' },
   { id: 'punctuality', label: 'Punctuality' },
-  { id: 'approachability', label: 'Approachability' },
-  { id: 'fairness', label: 'Fairness & support' },
-  { id: 'clarity', label: 'Clarity of explanation' },
-  { id: 'examples', label: 'Use of examples' },
-  { id: 'participation', label: 'Encourages participation' },
-  { id: 'interesting', label: 'Makes the subject interesting' },
-];
+  { id: 'doubtResolution', label: 'Clears doubts' },
+  { id: 'courseCoverage', label: 'Covers the syllabus' },
+] as const;
 
-export const StudentFeedbackView: React.FC = () => {
+export const StudentFeedbackView: React.FC<{ onReviewCampus?: () => void }> = ({ onReviewCampus }) => {
   const [currentScreen, setCurrentScreen] = useState<'select' | 'form'>('select');
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
@@ -58,56 +53,38 @@ export const StudentFeedbackView: React.FC = () => {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [loadingSubjects, setLoadingSubjects] = useState<boolean>(true);
 
-  const userDept = useUserStore((s) => s.department);
+  const [cycle, setCycle] = useState<OpenFeedback['cycle']>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  // Dynamically load enrolled subjects and teachers from student's timetable API
+  // Subjects and teachers come from the student's class; `cycle` is the open survey
   const loadSubjects = useCallback(async () => {
     try {
-      const today = toLocalYMD();
-      const res = await fetchMyTimetableApi(today);
-      const slots = res?.slots || [];
-      const className = res?.classSection?.name || userDept || '';
-      const academicPeriod = String(res?.classSection?.academicYear || '');
-
-      if (slots.length > 0) {
-        const subjectMap = new Map<string, SubjectItem>();
-        slots.forEach((s: any) => {
-          if (s.subject?.name && !subjectMap.has(s.subject.name)) {
-            const teacher = s.teacher?.fullName || '';
-            subjectMap.set(s.subject.name, {
-              id: `sub-${s.subject.id || s.subject.name.toLowerCase().replace(/\s+/g, '-')}`,
-              name: s.subject.name,
-              classSection: className,
-              teacherName: teacher,
-              submitted: false,
-              semester: academicPeriod,
-              ratings: {},
-              description: '',
-            });
-          }
-        });
-        if (subjectMap.size > 0) {
-          const dynamicList = Array.from(subjectMap.values());
-          const periods = Array.from(
-            new Set([academicPeriod, ...dynamicList.map((d) => d.semester)].filter(Boolean))
-          );
-          setAvailableSemesters(periods);
-          setSemester((prev) => prev || periods[0] || '');
-          setSubjects((prev) => {
-            return dynamicList.map((d) => {
-              const foundPrev = prev.find((p) => p.name.toLowerCase() === d.name.toLowerCase());
-              return foundPrev ? { ...d, ...foundPrev } : d;
-            });
-          });
-          setSelectedSubjectId(dynamicList[0].id);
-        }
-      }
-    } catch (err) {
-      console.warn('[StudentFeedback] error loading dynamic subjects:', err);
+      const res = await fetchOpenFeedbackApi();
+      const list: SubjectItem[] = res.allocations.map((a) => ({
+        id: a.id,
+        name: a.subjectName,
+        classSection: a.classSection,
+        teacherId: a.facultyId,
+        teacherName: a.facultyName,
+        submitted: Boolean(a.hasStudentReviewed),
+        semester: a.semester || '',
+        ratings: {},
+        description: '',
+      }));
+      const periods = Array.from(new Set(list.map((s) => s.semester).filter(Boolean)));
+      setCycle(res.cycle);
+      setSubjects(list);
+      setAvailableSemesters(periods);
+      setSemester((prev) => prev || periods[0] || '');
+      setSelectedSubjectId((prev) => (list.some((s) => s.id === prev) ? prev : list[0]?.id || ''));
+      setLoadError(null);
+    } catch (err: any) {
+      setLoadError(err?.message || 'Could not load your subjects.');
     } finally {
       setLoadingSubjects(false);
     }
-  }, [userDept]);
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -142,15 +119,39 @@ export const StudentFeedbackView: React.FC = () => {
   };
 
   // Handle Submit Feedback
-  const handleSubmitFeedback = () => {
-    if (!activeSubject) {
-      Alert.alert('No Subject Selected', 'Select a subject before submitting feedback.');
+  const handleSubmitFeedback = async () => {
+    if (!activeSubject || submitting) return;
+    if (!cycle) {
+      Alert.alert('No Open Survey', 'Your institution is not collecting feedback right now.');
       return;
     }
-    Alert.alert(
-      'Submission Unavailable',
-      'Student feedback submission is not enabled for this institution yet.'
-    );
+    if (CRITERIA.some((c) => !currentRatings[c.id])) {
+      Alert.alert('Rating Required', 'Please rate every criterion before submitting.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await submitFacultyReviewApi({
+        cycleId: cycle.id,
+        facultyId: activeSubject.teacherId,
+        subjectName: activeSubject.name,
+        isAnonymous: true,
+        ratings: {
+          subjectKnowledge: currentRatings.subjectKnowledge,
+          teachingClarity: currentRatings.teachingClarity,
+          punctuality: currentRatings.punctuality,
+          doubtResolution: currentRatings.doubtResolution,
+          courseCoverage: currentRatings.courseCoverage,
+        },
+        generalComments: description.trim() || undefined,
+      });
+      Alert.alert('Feedback Submitted', 'Thank you. Your feedback is anonymous.');
+      setCurrentScreen('select');
+      await loadSubjects();
+    } catch (err: any) {
+      Alert.alert('Could Not Submit', err?.message || 'Please try again.');
+    }
+    setSubmitting(false);
   };
 
   if (loadingSubjects) {
@@ -204,6 +205,9 @@ export const StudentFeedbackView: React.FC = () => {
               {/* Select Subject Header Card */}
               <View style={styles.selectHeaderCard}>
                 <Text style={styles.selectHeaderTitle}>Select Subject</Text>
+                <Text style={styles.subjectTeacher}>
+                  {loadError || (cycle ? `${cycle.title} · closes ${cycle.endDate}` : 'No feedback survey is open right now.')}
+                </Text>
               </View>
 
               {/* Subjects List */}
@@ -265,6 +269,11 @@ export const StudentFeedbackView: React.FC = () => {
               >
                 <Text style={styles.continueBtnText}>Continue</Text>
               </TouchableOpacity>
+              {onReviewCampus && (
+                <TouchableOpacity style={styles.campusBtn} activeOpacity={0.85} onPress={onReviewCampus}>
+                  <Text style={styles.continueBtnText}>Review Campus Facilities</Text>
+                </TouchableOpacity>
+              )}
             </View>
           ) : (
             /*
@@ -565,6 +574,14 @@ const styles = StyleSheet.create({
     color: '#15803D',
   },
 
+  campusBtn: {
+    alignItems: 'center',
+    paddingVertical: 13,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#E8E5DC',
+    backgroundColor: '#FFFFFF',
+  },
   continueBtn: {
     backgroundColor: '#FDC836',
     borderRadius: 5,

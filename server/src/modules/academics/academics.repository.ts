@@ -1079,10 +1079,12 @@ export class AcademicsRepository {
   }
 
   // ---------- Attendance Entries ----------
-  public async listEntriesForRecord(attendanceRecordId: string): Promise<AttendanceEntryRecord[]> {
-    if (db) {
+  /** Pass the transaction when calling from inside one, or it waits on a second pooled connection. */
+  public async listEntriesForRecord(attendanceRecordId: string, executor?: any): Promise<AttendanceEntryRecord[]> {
+    const q: typeof db = executor ?? db;
+    if (q) {
       try {
-        const rows = await db.select().from(attendanceEntries).where(eq(attendanceEntries.attendanceRecordId, attendanceRecordId));
+        const rows = await q.select().from(attendanceEntries).where(eq(attendanceEntries.attendanceRecordId, attendanceRecordId));
         rows.forEach((r) => attendanceEntryMem.save(toAttendanceEntry(r)));
         return rows;
       } catch (err: any) {
