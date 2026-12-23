@@ -7,6 +7,8 @@ import { ShimmerSkeleton } from './ShimmerSkeleton';
 interface StudentHomePeriodsListProps {
   loading?: boolean;
   slots?: any[];
+  /** The period running right now, if any. */
+  currentSlotId?: string;
   onSchedulePress?: () => void;
   onPeriodPress?: (slot: any) => void;
 }
@@ -30,6 +32,7 @@ function periodLabel(slot: any, index: number): string {
 export const StudentHomePeriodsList: React.FC<StudentHomePeriodsListProps> = ({
   loading,
   slots = [],
+  currentSlotId,
   onSchedulePress,
   onPeriodPress,
 }) => {
@@ -85,11 +88,12 @@ export const StudentHomePeriodsList: React.FC<StudentHomePeriodsListProps> = ({
             const endTime = slot?.period?.endTime || '-';
             const subjectName = slot?.subject?.name || slot?.subject?.code || '-';
             const roomText = formatRoom(slot?.room, slot?.teacher?.fullName);
+            const isCurrent = !!currentSlotId && slot?.id === currentSlotId;
 
             return (
               <TouchableOpacity
                 key={slot.id || i}
-                style={styles.periodCard}
+                style={[styles.periodCard, isCurrent && styles.periodCardCurrent]}
                 activeOpacity={0.7}
                 onPress={() => (onPeriodPress ? onPeriodPress(slot) : onSchedulePress?.())}
               >
@@ -113,7 +117,12 @@ export const StudentHomePeriodsList: React.FC<StudentHomePeriodsListProps> = ({
                   </Text>
                 </View>
 
-                <MaterialCommunityIcons name="chevron-right" size={20} color="#9CA3AF" />
+                {isCurrent && (
+                  <View style={styles.nowBadge}>
+                    <Text style={styles.nowBadgeText}>Now</Text>
+                  </View>
+                )}
+                <MaterialCommunityIcons name="chevron-right" size={20} color={isCurrent ? '#111827' : '#9CA3AF'} />
               </TouchableOpacity>
             );
           })}
@@ -164,6 +173,21 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.03,
     shadowRadius: 4,
     elevation: 1,
+  },
+  periodCardCurrent: {
+    backgroundColor: '#FFF8E1',
+    borderColor: '#FDC836',
+  },
+  nowBadge: {
+    backgroundColor: '#FDC836',
+    borderRadius: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  nowBadgeText: {
+    fontSize: 11,
+    fontFamily: FontFamily.bold,
+    color: '#111827',
   },
   periodCol: {
     width: 62,

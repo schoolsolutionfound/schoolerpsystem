@@ -274,7 +274,6 @@ export default function StudentFeedbackScreen() {
                         >
                           {isSelected && <View style={styles.radioDot} />}
                         </View>
-                        <Feather name="chevron-right" size={20} color="#6B7280" />
                       </View>
                     </TouchableOpacity>
                   );

@@ -70,7 +70,7 @@ export const StudentDrawer: React.FC<StudentDrawerProps> = ({
               key: 'placement',
               label: 'Placement Cell',
               icon: 'briefcase-outline',
-              onPress: () => navigate('/(student)/placement/index'),
+              onPress: () => navigate('/(student)/placement'),
             }]
           : []),
       ],
