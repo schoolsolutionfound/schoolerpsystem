@@ -27,7 +27,7 @@ export default function PrincipalProfileScreen() {
   const storePhone = useUserStore((s) => s.phone) || '';
   const storeQualification = useUserStore((s) => s.qualification) || '';
   const storeExperience = useUserStore((s) => s.experience) || '';
-  const storeInstType = useUserStore((s) => s.institutionType) || 'school';
+  const institutionType = useUserStore((s) => s.institutionType) || 'school';
   const setUserProfile = useUserStore((s) => s.setUserProfile);
   const resetUser = useUserStore((s) => s.resetUser);
 
@@ -35,7 +35,6 @@ export default function PrincipalProfileScreen() {
   const [phone, setPhone] = useState(storePhone);
   const [qualification, setQualification] = useState(storeQualification);
   const [experience, setExperience] = useState(storeExperience);
-  const [institutionType, setInstitutionType] = useState<'school' | 'college'>(storeInstType);
   const [saving, setSaving] = useState(false);
 
   const validatePhone = (num: string): boolean => {
@@ -72,7 +71,6 @@ export default function PrincipalProfileScreen() {
         phone: saved?.phone ?? phone.trim(),
         qualification: saved?.qualification ?? qualification.trim(),
         experience: saved?.experience ?? experience.trim(),
-        institutionType: institutionType as any,
       });
 
       setIsEditing(false);
@@ -115,7 +113,6 @@ export default function PrincipalProfileScreen() {
                 setPhone(storePhone);
                 setQualification(storeQualification);
                 setExperience(storeExperience);
-                setInstitutionType(storeInstType);
                 setIsEditing(false);
               } else {
                 setIsEditing(true);
@@ -218,28 +215,7 @@ export default function PrincipalProfileScreen() {
             </View>
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Type</Text>
-              {isEditing ? (
-                <View style={styles.typeSelector}>
-                  {(['school', 'college'] as const).map((t) => (
-                    <TouchableOpacity
-                      key={t}
-                      style={[styles.typeChip, institutionType === t && styles.typeChipActive]}
-                      onPress={() => setInstitutionType(t)}
-                    >
-                      <Text
-                        style={[
-                          styles.typeChipText,
-                          institutionType === t && styles.typeChipTextActive,
-                        ]}
-                      >
-                        {t.toUpperCase()}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              ) : (
-                <Text style={styles.infoValue}>{institutionType.toUpperCase()}</Text>
-              )}
+              <Text style={styles.infoValue}>{institutionType.toUpperCase()}</Text>
             </View>
           </View>
 
@@ -347,11 +323,6 @@ const styles = StyleSheet.create({
     minWidth: 180,
     textAlign: 'right',
   },
-  typeSelector: { flexDirection: 'row', gap: 6 },
-  typeChip: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: '#D1D5DB' },
-  typeChipActive: { backgroundColor: '#D97706', borderColor: '#D97706' },
-  typeChipText: { fontSize: 11, fontWeight: '600', color: '#6B7280' },
-  typeChipTextActive: { color: '#FFFFFF', fontWeight: '800' },
   saveBtn: {
     flexDirection: 'row',
     alignItems: 'center',

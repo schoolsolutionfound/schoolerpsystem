@@ -75,6 +75,18 @@ export function isRoleAllowedForInstitution(
   return rolesForInstitutionType(type).includes(String(role || '').toLowerCase());
 }
 
+/** Admission program types each institution type offers; the first is the default. */
+export const ADMISSION_PROGRAM_TYPES = {
+  school: ['school', 'pu'],
+  college: ['engineering', 'pu', 'degree'],
+} as const;
+
+export type AdmissionProgramType = 'school' | 'pu' | 'engineering' | 'degree';
+
+export function admissionProgramTypes(type?: string | null): readonly AdmissionProgramType[] {
+  return ADMISSION_PROGRAM_TYPES[normalizeInstitutionType(type)];
+}
+
 export interface StructureLabels {
   /** School: "Subject"; college: "Department". */
   unit: string;

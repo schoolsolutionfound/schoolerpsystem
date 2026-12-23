@@ -14,10 +14,13 @@ import {
   getStudentsHandler,
 } from './hod.controller.js';
 import { requireHODOrAdmin } from '../shared/middleware/auth.js';
+import { requireCollegeFor } from '../shared/middleware/requireCollege.js';
 
 export async function hodRoutes(fastify: FastifyInstance) {
   // Pre-handler for all HOD routes: requires HOD, Admin, or Principal role
   fastify.addHook('preHandler', requireHODOrAdmin);
+  // Departments, courses and hall tickets exist only in colleges.
+  fastify.addHook('preHandler', requireCollegeFor('HOD'));
 
   fastify.get('/kpis', getKPIsHandler);
 

@@ -3,8 +3,6 @@ import {
   dbCountClassSectionsByInstitution,
   dbCountSubjectsByInstitution,
   dbCountUsersByInstitution,
-  dbFindUsersByInstitution,
-  dbUpdateUser,
 } from '../shared/db/index.js';
 import { academicSessions, classSections, institutions, subjects, studentClasses, subjectTeachers, users as usersTable } from '../shared/db/schema.js';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -22,6 +20,7 @@ import {
   structureToRecordFields,
   buildClassSectionFields,
   uniqueStrings,
+  isRoleAllowedForInstitution,
   type NormalizedStructure,
   type InstitutionType,
 } from '../shared/academicStructure.js';
@@ -33,6 +32,7 @@ import {
   type ProfileFormField,
 } from '../admin/profileFields.schema.js';
 import { isValidTimeZone } from '../shared/utils/institutionTime.js';
+import { invalidateCachedAuth } from '../shared/middleware/authCache.js';
 import { invalidatePublicDirectoryCache } from '../admissions/publicDirectoryCache.js';
 
 const TIMEZONE_TTL_MS = 5 * 60 * 1000;
@@ -316,27 +316,58 @@ async function removeStaleStructureRows(
 }
 
 /**
- * Explicit school <-> college conversion: remaps the type-specific role
- * (principal <-> hod) and stamps every institution user with the new type.
+ * Roles a user keeps when their institution changes type. A user whose main
+ * role is HOD becomes Principal. Extra roles the new type does not have are
+ * dropped, never upgraded: a teacher who was also HOD stays a teacher.
  */
-async function remapUsersForTypeChange(institutionCode: string, nextType: InstitutionType): Promise<void> {
-  // Principal is valid for both types; HOD exists only in colleges. Converting
-  // a college to a school therefore demotes HODs to Principal, while
-  // school -> college keeps existing principals as-is.
-  if (nextType === 'school') {
-    const affected = await dbFindUsersByInstitution(institutionCode, 'hod', { limit: 1000 });
-    for (const user of affected) {
-      await dbUpdateUser(user.id, { role: 'principal' });
-    }
+export function rolesAfterTypeChange(
+  role: string,
+  roles: unknown,
+  nextType: InstitutionType
+): { role: string; roles: string[] } {
+  const clean = (value: unknown) => String(value || '').toLowerCase().trim();
+  const primary = nextType === 'school' && clean(role) === 'hod' ? 'principal' : clean(role);
+  const extra = (Array.isArray(roles) ? roles : [])
+    .map(clean)
+    .filter((name) => isRoleAllowedForInstitution(nextType, name));
+  return { role: primary, roles: Array.from(new Set([primary, ...extra])) };
+}
+
+/**
+ * Explicit school <-> college conversion: fixes every user's roles and stamps
+ * them with the new type. Runs inside the conversion's transaction, so a
+ * blocked conversion leaves users untouched.
+ */
+async function remapUsersForTypeChange(tx: any, institutionCode: string, nextType: InstitutionType): Promise<void> {
+  const members: { id: string; role: string; roles: unknown }[] = await tx
+    .select({ id: usersTable.id, role: usersTable.role, roles: usersTable.roles })
+    .from(usersTable)
+    .where(eq(usersTable.institutionCode, institutionCode));
+
+  // Placement officers have no school equivalent. Guessing one would hand them
+  // access nobody chose, so ask for them to be reassigned first.
+  const officers = nextType === 'school' ? members.filter((m) => m.role === 'placement_officer').length : 0;
+  if (officers > 0) {
+    throw {
+      statusCode: 409,
+      code: 'TYPE_CHANGE_ROLES_BLOCKED',
+      message:
+        `Cannot convert "${institutionCode}" to a school: it has ${officers} placement officer(s), ` +
+        'a role schools do not have. Change their role or remove them first.',
+    };
   }
-  if (db) {
-    await db.update(usersTable).set({ institutionType: nextType }).where(eq(usersTable.institutionCode, institutionCode));
-    return;
+
+  for (const member of members) {
+    const next = rolesAfterTypeChange(member.role, member.roles, nextType);
+    const current = Array.isArray(member.roles) ? member.roles : [];
+    const sameRoles = current.length === 0 || JSON.stringify(current) === JSON.stringify(next.roles);
+    if (next.role === member.role && sameRoles) continue;
+    await tx
+      .update(usersTable)
+      .set({ role: next.role, roles: next.roles, updatedAt: new Date() })
+      .where(eq(usersTable.id, member.id));
   }
-  const allUsers = await dbFindUsersByInstitution(institutionCode, undefined, { limit: 1000 });
-  for (const user of allUsers) {
-    await dbUpdateUser(user.id, { institutionType: nextType });
-  }
+  await tx.update(usersTable).set({ institutionType: nextType }).where(eq(usersTable.institutionCode, institutionCode));
 }
 
 type StripPasswordField<T> = T extends null | undefined ? T : Omit<T, 'defaultTempPassword'>;
@@ -534,9 +565,6 @@ export class InstitutionService {
             'This institution already has users/classes/subjects. Send "convert: true" to explicitly convert it; roles and structure will be re-seeded.',
         };
       }
-      if (input.convert) {
-        await remapUsersForTypeChange(existing.institutionCode, nextType);
-      }
     }
 
     // The alias that belongs to the selected type is authoritative. Editors
@@ -620,6 +648,7 @@ export class InstitutionService {
         if (!updated) return undefined;
 
         if (typeChanged) {
+          await remapUsersForTypeChange(tx, updated.institutionCode, nextType);
           // A conversion rebuilds the structure: rows of the previous type must
           // not linger next to the new ones.
           await tx.delete(classSections).where(eq(classSections.institutionCode, updated.institutionCode));
@@ -634,6 +663,8 @@ export class InstitutionService {
         await syncSchoolSubjects(updated.institutionCode, structure, tx, true);
         return updated;
       });
+      // Signed-in users must pick up their new role and type right away.
+      if (typeChanged) invalidateCachedAuth();
       invalidatePublicDirectoryCache();
       return result;
     } catch (err: any) {

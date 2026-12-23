@@ -40,6 +40,11 @@ describe('fresh database baseline', () => {
     expect(usersDdl).not.toMatch(/"permissions" text/);
   });
 
+  it('only accepts school or college as an institution type', () => {
+    expect(sql).toContain(`CONSTRAINT "chk_institutions_type" CHECK ("institutions"."institution_type" IN ('school', 'college'))`);
+    expect(snapshot.tables['public.institutions'].checkConstraints).toHaveProperty('chk_institutions_type');
+  });
+
   it('has a single, consistent Drizzle migration entry', () => {
     expect(journal.entries).toHaveLength(1);
     expect(journal.entries[0]).toMatchObject({ idx: 0, tag: '0000_full_schema' });

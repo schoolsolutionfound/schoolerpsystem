@@ -20,6 +20,15 @@ import {
 } from '../../../api/admission';
 import { FontFamily } from '../../../constants/fonts';
 import { BorderRadius } from '../../../constants/theme';
+import { useUserStore } from '../../../store/useUserStore';
+import { admissionProgramTypes, type AdmissionProgramType } from '../../shared/academicStructure';
+
+const PROGRAM_LABELS: Record<AdmissionProgramType, string> = {
+  school: 'School',
+  pu: 'PU / +2',
+  engineering: 'Engineering',
+  degree: 'Degree',
+};
 
 interface AdmissionStudentFormModalProps {
   visible: boolean;
@@ -38,6 +47,8 @@ export const AdmissionStudentFormModal: React.FC<AdmissionStudentFormModalProps>
   activeBatch,
   onSuccess,
 }) => {
+  const programTypes = admissionProgramTypes(useUserStore((s) => s.institutionType));
+
   // Core Fields
   const [fullName, setFullName] = useState('');
   const [parentPhone, setParentPhone] = useState('');
@@ -162,21 +173,16 @@ export const AdmissionStudentFormModal: React.FC<AdmissionStudentFormModalProps>
             {/* Institution Level / Program Selector */}
             <Text style={styles.sectionHeading}>ADMISSION PROGRAM TYPE</Text>
             <View style={styles.chipRow}>
-              {[
-                { key: 'engineering', label: 'Engineering' },
-                { key: 'pu', label: 'PU / +2' },
-                { key: 'school', label: 'School' },
-                { key: 'degree', label: 'Degree' },
-              ].map((prog) => {
-                const isActive = programType === prog.key;
+              {programTypes.map((key) => {
+                const isActive = programType === key;
                 return (
                   <TouchableOpacity
-                    key={prog.key}
+                    key={key}
                     style={[styles.progChip, isActive && styles.progChipActive]}
-                    onPress={() => setProgramType(prog.key)}
+                    onPress={() => setProgramType(key)}
                   >
                     <Text style={[styles.progChipText, isActive && styles.progChipTextActive]}>
-                      {prog.label}
+                      {PROGRAM_LABELS[key]}
                     </Text>
                   </TouchableOpacity>
                 );

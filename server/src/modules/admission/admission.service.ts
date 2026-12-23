@@ -7,7 +7,9 @@ import {
   AdmissionCourseRecord,
   AdmissionApplicationRecord,
   QuotaAllocationItem,
+  institutions,
 } from '../shared/db/schema.js';
+import { admissionProgramTypes, normalizeInstitutionType, type AdmissionProgramType } from '../shared/academicStructure.js';
 import {
   CreateCourseInput,
   UpdateCourseInput,
@@ -16,6 +18,25 @@ import {
   AllocateSeatInput,
   FormConfigInput,
 } from './admission.schema.js';
+
+/** The requested program type, or the institution's default; rejects ones its type does not offer. */
+async function resolveProgramType(institutionCode: string, requested?: string): Promise<AdmissionProgramType> {
+  const inst = await db!.query.institutions.findFirst({
+    where: eq(institutions.institutionCode, institutionCode),
+    columns: { institutionType: true },
+  });
+  const allowed = admissionProgramTypes(inst?.institutionType);
+  if (!requested) return allowed[0];
+  const match = allowed.find((type) => type === requested);
+  if (!match) {
+    throw {
+      statusCode: 400,
+      code: 'INVALID_PROGRAM_TYPE',
+      message: `"${requested}" admissions are not available for a ${normalizeInstitutionType(inst?.institutionType)}. Allowed: ${allowed.join(', ')}`,
+    };
+  }
+  return match;
+}
 
 export interface CourseSeatSummary extends AdmissionCourseRecord {
   allocatedSeats: number;
@@ -115,6 +136,8 @@ export class AdmissionService {
       };
     }
 
+    const programType = await resolveProgramType(institutionCode, payload.programType);
+
     const existing = await db.query.admissionCourses.findFirst({
       where: and(
         eq(admissionCourses.institutionCode, institutionCode),
@@ -140,7 +163,7 @@ export class AdmissionService {
         academicYear: payload.academicYear,
         courseCode: payload.courseCode.toUpperCase().trim(),
         courseName: payload.courseName.trim(),
-        programType: payload.programType,
+        programType,
         totalSeats: payload.totalSeats,
         quotas: payload.quotas,
       })
@@ -178,7 +201,10 @@ export class AdmissionService {
     if (payload.courseName) updateData.courseName = payload.courseName.trim();
     if (payload.totalSeats !== undefined) updateData.totalSeats = payload.totalSeats;
     if (payload.quotas !== undefined) updateData.quotas = payload.quotas;
-    if (payload.programType) updateData.programType = payload.programType;
+    // Re-saving a course must not fail because of the type it already has.
+    if (payload.programType && payload.programType !== course.programType) {
+      updateData.programType = await resolveProgramType(institutionCode, payload.programType);
+    }
 
     const [updated] = await db
       .update(admissionCourses)
@@ -382,6 +408,7 @@ export class AdmissionService {
       if (course) preferredCourseName = course.courseName;
     }
 
+    const programType = await resolveProgramType(institutionCode, payload.programType);
     const appNumber = this.generateApplicationNumber(payload.academicYear);
     const id = `adm_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
@@ -400,7 +427,7 @@ export class AdmissionService {
         guardianPhone: payload.guardianPhone || '',
         address: payload.address || '',
         bloodGroup: payload.bloodGroup || '',
-        programType: payload.programType || 'engineering',
+        programType,
         preferredCourseId: payload.preferredCourseId || null,
         preferredCourseName,
         status: 'waiting_list', // ALWAYS starts in waiting list
@@ -717,6 +744,8 @@ export class AdmissionService {
 
   public async saveFormConfig(institutionCode: string, payload: FormConfigInput) {
     if (!db) throw new Error('Database connection required');
+
+    if (payload.programType !== 'all') await resolveProgramType(institutionCode, payload.programType);
 
     const id = `afc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
