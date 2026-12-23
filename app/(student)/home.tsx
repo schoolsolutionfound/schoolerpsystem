@@ -17,6 +17,7 @@ import { StudentHomeworkView } from '../../features/student/components/StudentHo
 import { StudentDrawer } from '../../features/student/components/StudentDrawer';
 import { StudentBusTrackingView } from '../../features/student/components/StudentBusTrackingView';
 import { StudentHomeFeeSummary } from '../../features/student/components/StudentHomeFeeSummary';
+import { StudentFeedbackView } from '../../features/student/components/StudentFeedbackView';
 import { StudentLibraryView } from '../../features/student/components/StudentLibraryView';
 import { StudentHomePlacementCard } from '../../features/student/components/StudentHomePlacementCard';
 import { ShimmerProvider } from '../../features/student/components/ShimmerSkeleton';
@@ -24,7 +25,7 @@ import { FontFamily } from '../../constants/fonts';
 import { UserAnnouncementFeedView } from '../../features/announcements';
 import { toLocalYMD } from '../../utils/localDate';
 
-type Tab = 'home' | 'attendance' | 'bus' | 'marks' | 'schedule' | 'homework' | 'fees' | 'announcements' | 'library';
+type Tab = 'home' | 'attendance' | 'bus' | 'marks' | 'schedule' | 'homework' | 'fees' | 'announcements' | 'library' | 'feedback';
 
 function toMinutes(timeStr?: string): number | null {
   if (!timeStr) return null;
@@ -204,7 +205,9 @@ export default function HomeScreen() {
       case 'fees':
         return <StudentHomeFeeSummary />;
       case 'library':
-        return <StudentLibraryView onBack={() => setActiveTab('home')} />;
+        return <StudentLibraryView />;
+      case 'feedback':
+        return <StudentFeedbackView />;
       default:
         return null;
     }
@@ -213,16 +216,14 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safe}>
-        {activeTab !== 'library' && (
-          <UnifiedHeader
-            userName={fullName}
-            profilePic={profilePic}
-            onMenuPress={() => setDrawerOpen(true)}
-            onNotificationsPress={() => router.push('/notifications')}
-            onProfilePress={() => router.push('/(student)/profile')}
-            showProfile={activeTab === 'home'}
-          />
-        )}
+        <UnifiedHeader
+          userName={fullName}
+          profilePic={profilePic}
+          onMenuPress={() => setDrawerOpen(true)}
+          onNotificationsPress={() => router.push('/notifications')}
+          onProfilePress={() => router.push('/(student)/profile')}
+          showProfile={activeTab === 'home'}
+        />
 
         <View style={styles.content}>
           {renderTabContent()}

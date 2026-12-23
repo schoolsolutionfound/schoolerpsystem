@@ -18,10 +18,6 @@ import { StudentLibrarySkeleton } from './skeletons';
 import { fetchMyLibraryApi, type MyLibraryAccount } from '../../../api/library';
 import { toLocalYMD } from '../../../utils/localDate';
 
-export interface StudentLibraryViewProps {
-  onBack?: () => void;
-}
-
 export type LibraryBlock = 'received' | 'fines';
 
 export interface ReceivedBookItem {
@@ -108,7 +104,7 @@ function mapFines(acct?: MyLibraryAccount): LibraryFineItem[] {
   });
 }
 
-export const StudentLibraryView: React.FC<StudentLibraryViewProps> = ({ onBack }) => {
+export const StudentLibraryView: React.FC = () => {
   const studentName = useUserStore((s) => s.fullName) || '';
   const rollNoOrUSN = useUserStore((s) => s.rollNoOrUSN) || '';
 
@@ -193,94 +189,29 @@ export const StudentLibraryView: React.FC<StudentLibraryViewProps> = ({ onBack }
 
   return (
     <View style={styles.container}>
-      {/* 1. Header Bar */}
-      <View style={styles.topHeader}>
-        <View style={styles.headerLeft}>
-          {onBack && (
+      <Text style={styles.pageTitle}>Library</Text>
+
+      <View style={styles.tabsBar}>
+        {([
+          { key: 'received', label: 'Received Books', count: receivedBooks.length },
+          { key: 'fines', label: 'Fines', count: fines.length },
+        ] as const).map((tab) => {
+          const active = activeBlock === tab.key;
+          return (
             <TouchableOpacity
-              style={styles.backBtn}
-              onPress={onBack}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              key={tab.key}
+              style={[styles.tabBtn, active && styles.tabBtnActive]}
+              onPress={() => setActiveBlock(tab.key)}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
             >
-              <Feather name="arrow-left" size={20} color="#000000" />
+              <Text style={[styles.tabBtnText, active && styles.tabBtnTextActive]}>
+                {tab.label} ({tab.count})
+              </Text>
             </TouchableOpacity>
-          )}
-          <View>
-            <Text style={styles.headerTitle}>Library</Text>
-          </View>
-        </View>
-
-        <View>
-          <Text style={styles.headerBadgeText}>{rollNoOrUSN}</Text>
-        </View>
-      </View>
-
-      {/* 2. Main 2-Block Switcher (1st: Received Books, 2nd: Fines) with ROUND counts */}
-      <View style={styles.blockSwitcherWrap}>
-        <View style={styles.blockSwitcher}>
-          {/* Block 1: Received Books */}
-          <TouchableOpacity
-            style={[styles.blockTabBtn, activeBlock === 'received' && styles.blockTabBtnActive]}
-            onPress={() => setActiveBlock('received')}
-            activeOpacity={0.8}
-          >
-            <Text
-              style={[
-                styles.blockTabText,
-                activeBlock === 'received' && styles.blockTabTextActive,
-              ]}
-            >
-              Received Books
-            </Text>
-            <View
-              style={[
-                styles.roundBadge,
-                activeBlock === 'received' ? styles.roundBadgeActive : styles.roundBadgeInactive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.roundBadgeText,
-                  activeBlock === 'received' ? styles.roundBadgeTextActive : styles.roundBadgeTextInactive,
-                ]}
-              >
-                {receivedBooks.length}
-              </Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* Block 2: Fines */}
-          <TouchableOpacity
-            style={[styles.blockTabBtn, activeBlock === 'fines' && styles.blockTabBtnActive]}
-            onPress={() => setActiveBlock('fines')}
-            activeOpacity={0.8}
-          >
-            <Text
-              style={[
-                styles.blockTabText,
-                activeBlock === 'fines' && styles.blockTabTextActive,
-              ]}
-            >
-              Fines
-            </Text>
-            <View
-              style={[
-                styles.roundBadge,
-                activeBlock === 'fines' ? styles.roundBadgeActive : styles.roundBadgeInactive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.roundBadgeText,
-                  activeBlock === 'fines' ? styles.roundBadgeTextActive : styles.roundBadgeTextInactive,
-                ]}
-              >
-                {fines.length}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        </View>
+          );
+        })}
       </View>
 
       <ScrollView
@@ -641,103 +572,45 @@ export const StudentLibraryView: React.FC<StudentLibraryViewProps> = ({ onBack }
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FAF8F5',
   },
-  topHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-    backgroundColor: '#FFFFFF',
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  backBtn: {
-    padding: 4,
-  },
-  headerTitle: {
-    fontSize: 20,
+  pageTitle: {
+    fontSize: 22,
     fontFamily: FontFamily.bold,
-    color: '#000000',
-    letterSpacing: -0.3,
-  },
-  headerBadgeText: {
-    fontSize: 12,
-    fontFamily: FontFamily.semibold,
     color: '#111827',
+    paddingHorizontal: 16,
+    paddingTop: 8,
   },
 
-  /* 2-Block Switcher */
-  blockSwitcherWrap: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
+  /* Same tab bar as the Fees screen */
+  tabsBar: {
+    flexDirection: 'row',
     backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
-  },
-  blockSwitcher: {
-    flexDirection: 'row',
-    backgroundColor: '#F3F4F6',
     borderRadius: 5,
-    padding: 4,
-    gap: 4,
+    borderWidth: 1,
+    borderColor: '#F3EFE8',
+    padding: 3,
+    marginHorizontal: 16,
+    marginTop: 12,
   },
-  blockTabBtn: {
+  tabBtn: {
     flex: 1,
-    flexDirection: 'row',
+    paddingVertical: 7,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
     borderRadius: 5,
   },
-  blockTabBtnActive: {
-    backgroundColor: '#F4C430',
+  tabBtnActive: {
+    backgroundColor: '#FDC836',
   },
-  blockTabText: {
+  tabBtnText: {
     fontSize: 13,
-    fontFamily: FontFamily.semibold,
+    fontFamily: FontFamily.medium,
     color: '#6B7280',
   },
-  blockTabTextActive: {
-    color: '#000000',
+  tabBtnTextActive: {
     fontFamily: FontFamily.bold,
-  },
-
-  /* Round Badges for Tab Counts */
-  roundBadge: {
-    minWidth: 22,
-    height: 22,
-    borderRadius: 5,
-    paddingHorizontal: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  roundBadgeActive: {
-    backgroundColor: '#000000',
-  },
-  roundBadgeInactive: {
-    backgroundColor: '#E5E7EB',
-  },
-  roundBadgeText: {
-    fontSize: 11,
-    fontFamily: FontFamily.bold,
-    textAlign: 'center',
-    includeFontPadding: false,
-  },
-  roundBadgeTextActive: {
-    color: '#FFFFFF',
-  },
-  roundBadgeTextInactive: {
-    color: '#374151',
+    color: '#111827',
   },
 
   scrollContent: {
@@ -760,9 +633,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#F3EFE8',
     borderRadius: 5,
     paddingHorizontal: 12,
     paddingVertical: Platform.OS === 'ios' ? 10 : 6,
@@ -784,13 +657,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 5,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#F3EFE8',
   },
   filterChipActive: {
-    backgroundColor: '#000000',
-    borderColor: '#000000',
+    backgroundColor: '#FDC836',
+    borderColor: '#FDC836',
   },
   filterChipText: {
     fontSize: 12,
@@ -798,7 +671,7 @@ const styles = StyleSheet.create({
     color: '#4B5563',
   },
   filterChipTextActive: {
-    color: '#FFFFFF',
+    color: '#111827',
     fontFamily: FontFamily.bold,
   },
 
@@ -927,7 +800,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#F4C430',
+    backgroundColor: '#FDC836',
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 5,
@@ -959,10 +832,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 36,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#FFFFFF',
     borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#F3EFE8',
     gap: 8,
   },
   emptyTitle: {
@@ -1074,7 +947,7 @@ const styles = StyleSheet.create({
     flex: 2,
     paddingVertical: 12,
     borderRadius: 5,
-    backgroundColor: '#F4C430',
+    backgroundColor: '#FDC836',
     alignItems: 'center',
   },
   modalPayText: {
