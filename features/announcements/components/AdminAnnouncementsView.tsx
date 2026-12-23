@@ -83,13 +83,14 @@ const StaffAnnouncementsView: React.FC = () => {
     }
   }, [updateMutation]);
 
-  const handleDelete = useCallback(async (id: string) => {
+  const handleDelete = useCallback(async (id: string, isDraft: boolean) => {
     try {
-      await deleteMutation.mutateAsync(id);
+      // Only drafts can be erased; a posted announcement is withdrawn from everyone's feed.
+      await (isDraft ? deleteMutation : cancelMutation).mutateAsync(id);
     } catch (err: any) {
       Alert.alert('Announcement Error', err?.message || 'Failed to delete announcement');
     }
-  }, [deleteMutation]);
+  }, [deleteMutation, cancelMutation]);
 
   const handlePublish = useCallback(async (id: string) => {
     try {
@@ -115,7 +116,7 @@ const StaffAnnouncementsView: React.FC = () => {
     }
   }, [markReadMutation]);
 
-  const items = data?.pages?.flatMap((p) => p?.items || []) ?? [];
+  const items = (data?.pages?.flatMap((p) => p?.items || []) ?? []).filter((a) => a.status !== 'CANCELLED');
   const lastPage = data?.pages?.[data.pages.length - 1];
   const total = lastPage?.total ?? items.length;
 
@@ -132,7 +133,7 @@ const StaffAnnouncementsView: React.FC = () => {
         onFilterChange={handleFilterChange}
         onCreate={handleCreate}
         onUpdate={handleUpdate}
-        onDelete={handleDelete}
+        onDelete={(id) => handleDelete(id, items.find((a) => a.id === id)?.status === 'DRAFT')}
         onPublish={handlePublish}
         onCancel={handleCancel}
         onMarkRead={handleMarkRead}

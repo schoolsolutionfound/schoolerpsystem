@@ -11,6 +11,8 @@ export interface AnnouncementTarget {
   classId?: string;
   sectionId?: string;
   createdAt?: string;
+  /** Set by the server for class targets. */
+  className?: string;
 }
 
 export interface Announcement {
@@ -32,6 +34,8 @@ export interface Announcement {
   isRead?: boolean;
   readAt?: string | null;
   readCount?: number;
+  postedByName?: string;
+  postedByRole?: string;
 }
 
 export interface AnnouncementFilterState {

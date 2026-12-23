@@ -4,6 +4,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { fetchParentHomeworkApi } from '../../../api/academics';
 import { toLocalYMD } from '../../../utils/localDate';
+import { attachmentCountLabel } from '../../shared/utils/attachments';
 import { HomeworkDetailModal, type HomeworkAttachment } from '../../shared/components/HomeworkDetailModal';
 
 interface HomeworkItem {
@@ -11,6 +12,8 @@ interface HomeworkItem {
   title: string;
   description: string;
   subjectId: string;
+  subjectName?: string;
+  teacherName?: string;
   dueDate: string;
   priority: string;
   status: string;
@@ -127,9 +130,9 @@ export const ParentHomeworkView: React.FC = () => {
                   </View>
                   {hw.attachments && hw.attachments.length > 0 && (
                     <View style={styles.metaChip}>
-                      <MaterialCommunityIcons name="image-outline" size={14} color="#6B6B6B" />
+                      <MaterialCommunityIcons name="paperclip" size={14} color="#6B6B6B" />
                       <Text style={styles.metaText}>
-                        {hw.attachments.length === 1 ? '1 image' : `${hw.attachments.length} images`}
+                        {attachmentCountLabel(hw.attachments.length)}
                       </Text>
                     </View>
                   )}

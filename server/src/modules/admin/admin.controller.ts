@@ -683,6 +683,15 @@ export async function getStudentFeesHandler(request: FastifyRequest, reply: Fast
   }
 }
 
+export async function getOwnFeePaymentsHandler(request: FastifyRequest, reply: FastifyReply) {
+  try {
+    const data = await adminService.getOwnFeePayments(extractInstCode(request), request.user?.uid || '');
+    return reply.send({ success: true, data });
+  } catch (err: any) {
+    return reply.status(err.statusCode || 500).send({ success: false, error: { message: err.message, code: err.code } });
+  }
+}
+
 // Expense Management Handlers
 export async function getExpensesHandler(request: FastifyRequest, reply: FastifyReply) {
   try {

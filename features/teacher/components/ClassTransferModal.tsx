@@ -46,7 +46,8 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
   const { requests, sendTransferRequest, respondToRequest, cancelTransferRequest } =
     useClassTransfers();
   const { data: candidates, isLoading: candidatesLoading, error: candidatesError } = useTransferCandidates(
-    visible ? targetSlot?.periodId : undefined
+    visible ? targetSlot?.periodId : undefined,
+    targetSlot?.date
   );
   const [busy, setBusy] = useState(false);
 
@@ -70,7 +71,7 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
     [requests, targetSlot?.date, targetSlot?.periodId]
   );
 
-  // The server returns only other teachers of the same subject
+  // The server returns teachers who are free then, same-subject teachers first
   const eligibleTeachers = useMemo(() => {
     const q = searchTeacher.trim().toLowerCase();
     return (candidates ?? []).filter(
@@ -218,8 +219,8 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
               <View style={styles.filterNoticeBox}>
                 <MaterialCommunityIcons name="filter-variant" size={15} color="#0369A1" />
                 <Text style={styles.filterNoticeText}>
-                  Showing faculty teaching{' '}
-                  <Text style={styles.filterNoticeBold}>{targetSlot.subject}</Text> only.
+                  Teachers free at this time.{' '}
+                  <Text style={styles.filterNoticeBold}>{targetSlot.subject}</Text> teachers are listed first.
                 </Text>
               </View>
 
@@ -240,7 +241,7 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
                 <Feather name="search" size={15} color="#9CA3AF" />
                 <TextInput
                   style={styles.teacherSearchInput}
-                  placeholder={`Search ${targetSlot.subject} teachers...`}
+                  placeholder="Search teachers..."
                   placeholderTextColor="#9CA3AF"
                   value={searchTeacher}
                   onChangeText={setSearchTeacher}
@@ -261,7 +262,7 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
                       ? 'Loading teachers...'
                       : candidatesError
                       ? candidatesError.message
-                      : `No other teachers found teaching ${targetSlot.subject}.`}
+                      : 'No teacher is free at this time.'}
                   </Text>
                 </View>
               ) : (
@@ -300,7 +301,7 @@ export const ClassTransferModal: React.FC<ClassTransferModalProps> = ({
                           <View style={styles.teacherInfoWrap}>
                             <Text style={styles.teacherName}>{t.name}</Text>
                             <View style={styles.teacherSubRow}>
-                              <Text style={styles.teacherDept}>{t.department || t.subject}</Text>
+                              <Text style={styles.teacherDept}>{t.sameSubject === false ? 'Free this period' : `Teaches ${targetSlot.subject}`}</Text>
                             </View>
                           </View>
                         </View>

@@ -78,7 +78,7 @@ export function warmUpBackendApi(): void {
 export async function apiClient<T = any>(
   endpoint: string,
   options: RequestInit = {},
-  clientOptions: { timeoutMs?: number } = {}
+  clientOptions: { timeoutMs?: number; isRetry?: boolean } = {}
 ): Promise<T> {
   const currentUser = auth.currentUser;
   let token = '';
@@ -163,6 +163,20 @@ export async function apiClient<T = any>(
       durationMs: Date.now() - startedAt,
       success: data?.success,
     });
+
+    // The login on this device is no longer accepted (password changed, or an
+    // old token): renew it once. If it was really ended, Firebase signs the user
+    // out here and the auth guard opens the login page.
+    if (response.status === 401 && data?.error?.code === 'INVALID_TOKEN' && currentUser && endpoint !== '/auth/logout') {
+      if (!clientOptions.isRetry) {
+        const renewed = await currentUser.getIdToken(true).then(
+          () => true,
+          () => false
+        );
+        if (renewed) return await apiClient<T>(endpoint, options, { ...clientOptions, isRetry: true });
+      }
+      throw new AppError('Your session has ended. Please sign in again.', 'SESSION_ENDED', 401);
+    }
 
     if (!response.ok || data.success === false) {
       const msg = data?.error?.message || `HTTP Error ${response.status}`;

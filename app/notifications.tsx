@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { FontFamily } from '../constants/fonts';
 import { BorderRadius } from '../constants/theme';
+import { postedByLabel } from '../features/announcements/utils/postedBy';
 import { useAnnouncementFeedQuery } from '../features/announcements/hooks/useAnnouncements';
 import { useClassTransfers, ClassTransferRequest, isRequestForTeacher, isRequestFromTeacher } from '../features/teacher/services/classTransferStore';
 import { NotificationsSkeleton } from '../features/shared/components/skeletons/SharedSkeletons';
@@ -187,7 +188,7 @@ export default function NotificationsScreen() {
         list.push({
           id: `feed_${a.id}`,
           title: a.title || 'School Announcement',
-          message: a.content || a.message || '',
+          message: [a.content || a.message || '', postedByLabel(a)].filter(Boolean).join('\n'),
           category: 'announcements',
           timestamp: a.createdAt ? new Date(a.createdAt).toLocaleDateString() : 'Recent',
           isRead: Boolean(a.isRead),

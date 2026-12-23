@@ -107,6 +107,16 @@ export function leaveOverBalance(
   return null;
 }
 
+/** Whether two HH:MM periods share any time. */
+export const timesOverlap = (
+  a: { startTime: string; endTime: string },
+  b: { startTime: string; endTime: string }
+): boolean => a.startTime < b.endTime && b.startTime < a.endTime;
+
+/** Same-subject teachers first, then by name. */
+export const rankCandidates = <T extends { name: string; sameSubject: boolean }>(people: T[]): T[] =>
+  [...people].sort((a, b) => Number(b.sameSubject) - Number(a.sameSubject) || a.name.localeCompare(b.name));
+
 /** Per-copy fee in INR, collected at pickup. Mirrors DOCUMENT_TYPE_CONFIG in the app. */
 export const DOCUMENT_TYPES: Record<string, { prefix: string; fee: number; label: string }> = {
   marks_card: { prefix: 'MC', fee: 150, label: 'Marks card' },

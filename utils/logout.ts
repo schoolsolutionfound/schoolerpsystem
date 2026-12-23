@@ -4,9 +4,9 @@ import { logoutApi } from '../api/auth';
 import { debugLog, debugWarn } from './debugLogger';
 
 /**
- * Full logout: clears the local session immediately, then revokes the user's
- * refresh tokens server-side (POST /auth/logout -> firebase-admin
- * revokeRefreshTokens) in the background.
+ * Logout on this device: clears the local session immediately and has the
+ * server reject its current token (POST /auth/logout) in the background. Other
+ * devices signed in to the same account stay signed in.
  *
  * The revocation request is started BEFORE signOut so it can still read the
  * current ID token, but it is never awaited: a cold or offline backend must

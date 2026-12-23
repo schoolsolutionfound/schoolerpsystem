@@ -168,14 +168,16 @@ export interface TransferCandidateDto {
   email: string;
   subject: string;
   department: string;
+  /** Teaches the subject of the class; missing from older servers, which only listed those. */
+  sameSubject?: boolean;
 }
 
 export function fetchTransfersApi(): Promise<ClassTransferDto[]> {
   return apiClient('/campus/transfers');
 }
 
-export function fetchTransferCandidatesApi(slotId: string): Promise<TransferCandidateDto[]> {
-  return apiClient(`/campus/transfers/candidates/${encodeURIComponent(slotId)}`);
+export function fetchTransferCandidatesApi(slotId: string, date: string): Promise<TransferCandidateDto[]> {
+  return apiClient(`/campus/transfers/candidates/${encodeURIComponent(slotId)}?date=${encodeURIComponent(date)}`);
 }
 
 export function createTransferApi(input: {

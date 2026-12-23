@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
+import { postedByLabel } from '../utils/postedBy';
 import { useAnnouncementFeedQuery } from '../hooks/useAnnouncements';
 
 interface HomeAnnouncementsCardProps {
@@ -21,6 +22,9 @@ export const HomeAnnouncementsCard: React.FC<HomeAnnouncementsCardProps> = ({ on
         <Text style={[styles.sub, latest && styles.subLatest]} numberOfLines={1}>
           {subtitle}
         </Text>
+        {latest && postedByLabel(latest) ? (
+          <Text style={styles.sub} numberOfLines={1}>{postedByLabel(latest)}</Text>
+        ) : null}
       </View>
       <MaterialCommunityIcons name="chevron-right" size={22} color="#9CA3AF" />
     </TouchableOpacity>

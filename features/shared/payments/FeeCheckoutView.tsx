@@ -371,13 +371,17 @@ export const FeeCheckoutView: React.FC<FeeCheckoutViewProps> = ({
     onClose();
   }, [onClose, setPhaseSafe, stopPolling]);
 
-  // Reset when the sheet opens.
+  const handlePayRef = useRef(handlePay);
+  handlePayRef.current = handlePay;
+
+  // Opening the sheet goes straight to the gateway, where the payer picks UPI, card or netbanking.
   useEffect(() => {
     if (visible) {
       stopPolling();
       paidNotifiedRef.current = false;
       setError(null);
       setPhaseSafe('ready');
+      handlePayRef.current();
     } else {
       stopPolling();
     }

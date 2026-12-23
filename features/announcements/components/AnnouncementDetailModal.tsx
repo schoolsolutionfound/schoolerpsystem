@@ -4,6 +4,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { AppModal } from '../../shared/components/AppModal';
 import { Announcement } from '../types';
 import { Colors } from '../../../constants/theme';
+import { postedByLabel } from '../utils/postedBy';
 import { FontFamily } from '../../../constants/fonts';
 
 interface AnnouncementDetailModalProps {
@@ -39,6 +40,10 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
     const first = announcement.targets[0];
     if (first.targetType === 'all') {
       return { label: 'All', icon: 'account-group-outline' as const, desc: 'Visible to everyone: students, parents and staff' };
+    }
+    const classNames = announcement.targets.map((t) => t.className).filter(Boolean);
+    if (first.targetType === 'class' || first.targetType === 'section') {
+      return { label: classNames.join(', ') || 'Class', icon: 'google-classroom' as const, desc: 'Visible to these classes, their parents and teachers'  };
     }
     const role = (first.targetRole || '').toLowerCase().trim();
     if (role === 'student') {
@@ -116,7 +121,7 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
           <View style={styles.metaCardRole}>
             <MaterialCommunityIcons name={targetRoleInfo.icon} size={18} color="#D97706" />
             <View style={{ flex: 1 }}>
-              <Text style={styles.metaLabelRole}>Target Role</Text>
+              <Text style={styles.metaLabelRole}>For</Text>
               <Text style={styles.metaValueRole}>{targetRoleInfo.label}</Text>
               <Text style={styles.metaSubtext}>{targetRoleInfo.desc}</Text>
             </View>
@@ -127,6 +132,7 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
         <View style={styles.contentBox}>
           <Text style={styles.contentText}>{announcement.content}</Text>
         </View>
+        {postedByLabel(announcement) ? <Text style={styles.postedBy}>{postedByLabel(announcement)}</Text> : null}
 
         {/* Actions */}
         <View style={styles.actionRow}>
@@ -216,6 +222,11 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     color: '#B45309',
     marginTop: 2,
+  },
+  postedBy: {
+    fontSize: 13,
+    fontFamily: FontFamily.semibold,
+    color: '#6B7280',
   },
   contentBox: {
     backgroundColor: '#F9FAFB',

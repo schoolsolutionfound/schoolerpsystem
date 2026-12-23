@@ -4,6 +4,9 @@ import { Feather } from '@expo/vector-icons';
 import { AppModal } from '../../shared/components/AppModal';
 import { AppButton } from '../../shared/components/AppButton';
 import { AppInput } from '../../shared/components/AppInput';
+import { useQuery } from '@tanstack/react-query';
+import { loadOwnClasses } from '../../teacher/utils/teacherClasses';
+import { useUserStore } from '../../../store/useUserStore';
 import { Announcement } from '../types';
 import { Colors } from '../../../constants/theme';
 import { FontFamily } from '../../../constants/fonts';
@@ -14,6 +17,8 @@ interface CreateAnnouncementModalProps {
   onSubmit: (payload: any) => Promise<void>;
   initialData?: Announcement | null;
   loading?: boolean;
+  /** False for teachers, who may only post to the classes they teach. */
+  allowBroadTargets?: boolean;
 }
 
 const DAYS_OF_WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -236,7 +241,15 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
   onSubmit,
   initialData,
   loading = false,
+  allowBroadTargets = true,
 }) => {
+  const email = useUserStore((s) => s.email);
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
+  const { data: ownClasses = [], isLoading: classesLoading, isError: classesFailed } = useQuery({
+    queryKey: ['own-classes', email],
+    queryFn: loadOwnClasses,
+    enabled: visible && !allowBroadTargets,
+  });
   const [title, setTitle] = useState('');
   const [selectedRole, setSelectedRole] = useState<TargetRoleOption>('all');
   const [isRoleDropdownOpen, setIsRoleDropdownOpen] = useState(false);
@@ -266,6 +279,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       setPublishAt(formatToDateInputStr(initialData.publishAt || initialData.createdAt));
       setExpiresAt(formatToDateInputStr(initialData.expiresAt));
 
+      setSelectedClassIds((initialData.targets || []).map((t) => t.classId || t.sectionId || '').filter(Boolean));
       const firstTarget = initialData.targets?.[0];
       if (firstTarget) {
         const role = (firstTarget.targetRole || '').toLowerCase().trim();
@@ -294,6 +308,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
     setTitle('');
     setContent('');
     setSelectedRole('all');
+    setSelectedClassIds([]);
     setIsRoleDropdownOpen(false);
     const today = getTodayDateStr();
     setPublishAt(today);
@@ -337,6 +352,10 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       Alert.alert('Required Field', 'Please enter an announcement title.');
       return false;
     }
+    if (!allowBroadTargets && selectedClassIds.length === 0) {
+      Alert.alert('Required Field', 'Please choose at least one class.');
+      return false;
+    }
     if (!selectedRole) {
       Alert.alert('Required Field', 'Please select a target role (Student, Teacher, or All).');
       return false;
@@ -367,8 +386,9 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const targetPayload =
-        selectedRole === 'student'
+      const targetPayload = !allowBroadTargets
+          ? selectedClassIds.map((id) => ({ targetType: 'class' as const, targetRole: '', classId: id, sectionId: id }))
+          : selectedRole === 'student'
           ? [{ targetType: 'role' as const, targetRole: 'student', classId: '', sectionId: '' }]
           : selectedRole === 'teacher'
           ? [{ targetType: 'role' as const, targetRole: 'teacher', classId: '', sectionId: '' }]
@@ -417,8 +437,46 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
           editable={!isBusy}
         />
 
+        {!allowBroadTargets && (
+          <View style={styles.dropdownFieldContainer}>
+            <Text style={styles.inputLabel}>Classes *</Text>
+            {ownClasses.length === 0 ? (
+              <Text style={styles.roleDropdownItemDesc}>
+                {classesLoading
+                  ? 'Loading your classes...'
+                  : classesFailed
+                  ? 'Your classes could not be loaded. Close this and try again.'
+                  : 'No classes are assigned to you yet.'}
+              </Text>
+            ) : (
+              <View style={styles.classChips}>
+                {ownClasses.map((c) => {
+                  const isSelected = selectedClassIds.includes(c.id);
+                  return (
+                    <TouchableOpacity
+                      key={c.id}
+                      style={[styles.classChip, isSelected && styles.classChipSelected]}
+                      onPress={() =>
+                        setSelectedClassIds((prev) =>
+                          isSelected ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                        )
+                      }
+                      disabled={isBusy}
+                      activeOpacity={0.8}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: isSelected }}
+                    >
+                      <Text style={styles.classChipText}>{c.name}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        )}
+
         {/* Role Selection Dropdown */}
-        <View style={styles.dropdownFieldContainer}>
+        {allowBroadTargets && <View style={styles.dropdownFieldContainer}>
           <Text style={styles.inputLabel}>Role *</Text>
           <TouchableOpacity
             style={[
@@ -486,7 +544,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
               })}
             </View>
           )}
-        </View>
+        </View>}
 
         {/* Content / Announcement */}
         <AppInput
@@ -1030,6 +1088,17 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bold,
     color: '#171717',
   },
+  classChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  classChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#E8E5DC',
+    backgroundColor: '#FFFFFF',
+  },
+  classChipSelected: { backgroundColor: '#FDC836', borderColor: '#FDC836' },
+  classChipText: { fontSize: 13, fontFamily: FontFamily.semibold, color: '#111827' },
   roleDropdownItemDesc: {
     fontSize: 11,
     fontFamily: FontFamily.regular,

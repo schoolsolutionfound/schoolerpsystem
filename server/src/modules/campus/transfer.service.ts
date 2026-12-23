@@ -1,16 +1,18 @@
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
-import { dbFindUsersByIdsOrUids } from '../shared/db/index.js';
+import { and, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
+import { dbFindUsersByIdsOrUids, dbFindUsersByInstitution } from '../shared/db/index.js';
 import {
   classSections,
   classTransfers,
+  leaveRequests,
   periods,
   subjects,
   subjectTeachers,
   timetableSlots,
+  timetables,
   type ClassTransferRecord,
 } from '../shared/db/schema.js';
 import { dayOfWeekForDate } from '../shared/utils/institutionTime.js';
-import type { Actor } from './campus.rules.js';
+import { rankCandidates, timesOverlap, type Actor } from './campus.rules.js';
 import { departmentOf, fail, getDb, institutionToday, isUniqueViolation, notify } from './campus.shared.js';
 
 /** Roles that hold a timetable and can therefore cover a class. */
@@ -94,26 +96,100 @@ async function requireOwnSlot(actor: Actor, slotId: string) {
   return slot;
 }
 
-/** Other teachers of the same subject anywhere in the institution. */
-export async function listCandidates(actor: Actor, slotId: string) {
+/**
+ * Teachers who cannot take a class at this time on this date: they are teaching
+ * another class, already covering one, or on approved leave.
+ */
+async function busyTeacherIds(
+  institutionCode: string,
+  slot: { startTime: string; endTime: string; dayOfWeek: number },
+  date: string
+): Promise<Set<string>> {
+  const d = getDb();
+  const [versions, daySlots, covers, onLeave] = await Promise.all([
+    d
+      .select({ id: timetables.id, classSectionId: timetables.classSectionId })
+      .from(timetables)
+      .where(and(eq(timetables.institutionCode, institutionCode), lte(timetables.effectiveFrom, date)))
+      .orderBy(desc(timetables.effectiveFrom), desc(timetables.version)),
+    d
+      .select({
+        teacherId: timetableSlots.teacherId,
+        timetableId: timetableSlots.timetableId,
+        startTime: periods.startTime,
+        endTime: periods.endTime,
+      })
+      .from(timetableSlots)
+      .innerJoin(periods, eq(periods.id, timetableSlots.periodId))
+      .where(and(eq(timetableSlots.institutionCode, institutionCode), eq(timetableSlots.dayOfWeek, slot.dayOfWeek))),
+    d
+      .select({ teacherId: classTransfers.toTeacherId, startTime: periods.startTime, endTime: periods.endTime })
+      .from(classTransfers)
+      .innerJoin(timetableSlots, eq(timetableSlots.id, classTransfers.timetableSlotId))
+      .innerJoin(periods, eq(periods.id, timetableSlots.periodId))
+      .where(
+        and(
+          eq(classTransfers.institutionCode, institutionCode),
+          eq(classTransfers.date, date),
+          eq(classTransfers.status, 'accepted')
+        )
+      ),
+    d
+      .select({ teacherId: leaveRequests.applicantId })
+      .from(leaveRequests)
+      .where(
+        and(
+          eq(leaveRequests.institutionCode, institutionCode),
+          eq(leaveRequests.status, 'approved'),
+          lte(leaveRequests.startDate, date),
+          gte(leaveRequests.endDate, date)
+        )
+      ),
+  ]);
+
+  // Only the newest timetable of each class is in use on the date.
+  const currentByClass = new Map<string, string>();
+  for (const v of versions) if (!currentByClass.has(v.classSectionId)) currentByClass.set(v.classSectionId, v.id);
+  const current = new Set(currentByClass.values());
+
+  const busy = new Set(onLeave.map((l) => l.teacherId));
+  for (const s of daySlots) if (current.has(s.timetableId) && timesOverlap(s, slot)) busy.add(s.teacherId);
+  for (const c of covers) if (timesOverlap(c, slot)) busy.add(c.teacherId);
+  return busy;
+}
+
+/**
+ * Who can be asked to cover a class: teachers of the same subject first, then
+ * everyone else who teaches. With a date, only those free at that time.
+ */
+export async function listCandidates(actor: Actor, slotId: string, date?: string) {
   const slot = await requireOwnSlot(actor, slotId);
-  const rows = await getDb()
-    .selectDistinct({ teacherId: subjectTeachers.teacherId })
-    .from(subjectTeachers)
-    .where(
-      and(eq(subjectTeachers.institutionCode, actor.institutionCode), eq(subjectTeachers.subjectId, slot.subjectId))
-    );
-  const teachers = await dbFindUsersByIdsOrUids(rows.map((r) => r.teacherId));
-  return teachers
-    .filter((t) => t.id !== actor.id && TEACHING_ROLES.includes(t.role))
-    .map((t) => ({
-      id: t.id,
-      name: t.fullName,
-      email: t.email,
-      subject: slot.subject as string,
-      department: departmentOf(t),
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const [sameSubject, teachers, hods, busy] = await Promise.all([
+    getDb()
+      .selectDistinct({ teacherId: subjectTeachers.teacherId })
+      .from(subjectTeachers)
+      .where(
+        and(eq(subjectTeachers.institutionCode, actor.institutionCode), eq(subjectTeachers.subjectId, slot.subjectId))
+      ),
+    dbFindUsersByInstitution(actor.institutionCode, 'teacher', { limit: 500 }),
+    dbFindUsersByInstitution(actor.institutionCode, 'hod', { limit: 500 }),
+    date ? busyTeacherIds(actor.institutionCode, slot, date) : new Set<string>(),
+  ]);
+  const subjectIds = new Set(sameSubject.map((r) => r.teacherId));
+  const subjectPeople = (await dbFindUsersByIdsOrUids([...subjectIds])).filter((t) => TEACHING_ROLES.includes(t.role));
+  const people = new Map([...teachers, ...hods, ...subjectPeople].map((t) => [t.id, t]));
+  return rankCandidates(
+    [...people.values()]
+      .filter((t) => t.id !== actor.id && !busy.has(t.id))
+      .map((t) => ({
+        id: t.id,
+        name: t.fullName,
+        email: t.email,
+        subject: slot.subject as string,
+        department: departmentOf(t),
+        sameSubject: subjectIds.has(t.id),
+      }))
+  );
 }
 
 export async function createTransfer(
@@ -127,8 +203,8 @@ export async function createTransfer(
   if (dayOfWeekForDate(input.date) !== slot.dayOfWeek) {
     fail(400, 'WRONG_DAY', 'This class does not take place on that date.');
   }
-  const candidate = (await listCandidates(actor, input.timetableSlotId)).find((c) => c.id === input.toTeacherId);
-  if (!candidate) fail(400, 'INVALID_TEACHER', 'Choose a teacher who teaches this subject.');
+  const candidate = (await listCandidates(actor, input.timetableSlotId, input.date)).find((c) => c.id === input.toTeacherId);
+  if (!candidate) fail(400, 'INVALID_TEACHER', 'This teacher is not free at that time. Choose someone else.');
 
   try {
     const [created] = await getDb()
@@ -158,6 +234,23 @@ export async function createTransfer(
 }
 
 export async function respondToTransfer(actor: Actor, id: string, status: 'accepted' | 'rejected') {
+  if (status === 'accepted') {
+    const [request] = await getDb()
+      .select({ slotId: classTransfers.timetableSlotId, date: classTransfers.date })
+      .from(classTransfers)
+      .where(
+        and(
+          eq(classTransfers.id, id),
+          eq(classTransfers.institutionCode, actor.institutionCode),
+          eq(classTransfers.toTeacherId, actor.id),
+          eq(classTransfers.status, 'pending')
+        )
+      );
+    const slot = request && (await slotDetails(actor.institutionCode, [request.slotId])).get(request.slotId);
+    if (slot && (await busyTeacherIds(actor.institutionCode, slot, request.date)).has(actor.id)) {
+      fail(409, 'NOT_FREE', 'You already have a class or approved leave at that time.');
+    }
+  }
   const [updated] = await getDb()
     .update(classTransfers)
     .set({ status, updatedAt: new Date() })
