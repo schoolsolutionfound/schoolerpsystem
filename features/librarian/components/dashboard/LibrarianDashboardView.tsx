@@ -353,13 +353,6 @@ export const LibrarianDashboardView: React.FC<LibrarianDashboardViewProps> = ({
         ) : undefined
       }
     >
-      {/* 1. Header & Greeting Bar with Librarian Name */}
-      <View style={dashStyles.headerRow}>
-        <View>
-          <Text style={dashStyles.titleText}>Hello, {librarianName || 'Librarian'} </Text>
-        </View>
-      </View>
-
       {/* 2. Circulation & Book Delay Monitor (Issues & Overdue) */}
       <View
         style={dashStyles.circContainer}

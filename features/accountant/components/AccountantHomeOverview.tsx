@@ -1,6 +1,6 @@
 /**
  * @file AccountantHomeOverview.tsx
- * @description Accountant home: the balance, the two daily jobs, what needs
+ * @description Accountant home: the balance, shortcuts to the daily jobs, what needs
  * attention and the latest entries. Figures come from the same cash book as Accounts.
  */
 
@@ -10,21 +10,20 @@ import { FontFamily } from '../../../constants/fonts';
 import { formatRupees } from '../../../api/fees';
 import {
   BigAmount,
-  ButtonRow,
   EmptyNote,
   MenuCard,
-  MoneyButton,
   TONES,
   dayLabel,
   moneyStyles,
   plural,
   type MenuItem,
 } from '../../shared/components/fees/moneyUi';
+import { HomeShortcuts } from '../../shared/components/HomeShortcuts';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { expensePaidAmount } from '../utils/financeUtils';
 import { ExpenseFormModal } from './ExpenseFormModal';
 
-export function AccountantHomeOverview({ onOpen, userName }: { onOpen: (tab: string) => void; userName?: string }) {
+export function AccountantHomeOverview({ onOpen }: { onOpen: (tab: string) => void }) {
   const accounts = useFinanceStore((s) => s.accounts);
   const summary = useFinanceStore((s) => s.feeSummary);
   const expenses = useFinanceStore((s) => s.expenseRecords);
@@ -59,15 +58,25 @@ export function AccountantHomeOverview({ onOpen, userName }: { onOpen: (tab: str
 
   return (
     <View style={moneyStyles.page}>
-      <Text style={moneyStyles.title}>Hello, {(userName || 'Accountant').split(' ')[0]}</Text>
       <View style={moneyStyles.card}>
         <Text style={moneyStyles.label}>Cash & bank balance</Text>
         <BigAmount text={accounts ? formatRupees(accounts.closingBalance) : '—'} />
       </View>
-      <ButtonRow>
-        <MoneyButton icon="cash-check" label="Collect Fee" onPress={() => onOpen('fees-collect')} />
-        <MoneyButton kind="plain" icon="plus" label="Add Expense" onPress={() => setAddingExpense(true)} />
-      </ButtonRow>
+      <View style={styles.shortcuts}>
+        <HomeShortcuts
+          items={[
+            { key: 'collect', label: 'Collect Fee', icon: 'cash-check', onPress: () => onOpen('fees-collect') },
+            { key: 'expense', label: 'Add Expense', icon: 'cash-minus', onPress: () => setAddingExpense(true) },
+            { key: 'dues', label: 'Pending Fees', icon: 'account-clock-outline', onPress: () => onOpen('dues') },
+            { key: 'add-fee', label: 'Add Student Fee', icon: 'account-plus-outline', onPress: () => onOpen('fees-add') },
+            { key: 'receipts', label: 'Fee Receipts', icon: 'receipt-text-outline', onPress: () => onOpen('receipts') },
+            { key: 'concessions', label: 'Fee Concessions', icon: 'ticket-percent-outline', onPress: () => onOpen('approvals') },
+            { key: 'income', label: 'View Income', icon: 'cash-plus', onPress: () => onOpen('income') },
+            { key: 'salaries', label: 'Staff Salaries', icon: 'account-cash-outline', onPress: () => onOpen('expenses-salary') },
+            { key: 'accounts', label: 'Accounts & Tally', icon: 'calculator-variant-outline', onPress: () => onOpen('accounts') },
+          ]}
+        />
+      </View>
 
       {attention.length > 0 ? (
         <>
@@ -105,6 +114,7 @@ export function AccountantHomeOverview({ onOpen, userName }: { onOpen: (tab: str
 }
 
 const styles = StyleSheet.create({
+  shortcuts: { marginBottom: 12 },
   recent: { paddingVertical: 4 },
   row: { paddingVertical: 12 },
   divider: { borderTopWidth: 1, borderTopColor: '#F3EFE8' },

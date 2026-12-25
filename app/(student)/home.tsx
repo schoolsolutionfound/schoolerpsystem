@@ -3,7 +3,10 @@ import { AppState, View, StyleSheet, ScrollView, Platform, RefreshControl } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useUserStore } from '../../store/useUserStore';
-import { fetchMyTimetableApi, fetchStudentAttendanceHistoryApi } from '../../api/academics';
+import { fetchMyFeesApi, fetchMyTimetableApi, fetchStudentAttendanceHistoryApi, fetchStudentHomeworkApi } from '../../api/academics';
+import { fetchMyLibraryApi } from '../../api/library';
+import { HomeShortcuts } from '../../features/shared/components/HomeShortcuts';
+import { loadHomeAlerts, type HomeAlerts } from '../../features/shared/utils/homeAlerts';
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
@@ -80,6 +83,7 @@ export default function HomeScreen() {
   const [overall, setOverall] = useState<{ present: number; total: number; percentage: number } | null>(null);
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [todaySlots, setTodaySlots] = useState<any[]>([]);
+  const [alerts, setAlerts] = useState<HomeAlerts>({});
   const [refreshing, setRefreshing] = useState(false);
   // Re-render every 30s so the current period moves on by itself.
   const [, setClockTick] = useState(0);
@@ -90,6 +94,7 @@ export default function HomeScreen() {
 
   const fetchAll = useCallback(async () => {
     if (!isProfileSynced) return;
+    void loadHomeAlerts({ homework: fetchStudentHomeworkApi, fees: fetchMyFeesApi, library: fetchMyLibraryApi }).then(setAlerts);
     const today = toLocalYMD();
     const utcDay = new Date(`${today}T00:00:00Z`).getUTCDay();
 
@@ -163,6 +168,19 @@ export default function HomeScreen() {
                 currentSlot={currentSlot}
                 onAttendancePress={() => setActiveTab('attendance')}
                 onPeriodPress={() => setActiveTab('schedule')}
+              />
+              <HomeShortcuts
+                items={[
+                  { key: 'attendance', label: 'My Attendance', icon: 'book-outline', onPress: () => setActiveTab('attendance') },
+                  { key: 'homework', label: 'My Homework', icon: 'book-plus-outline', alert: alerts.homework, onPress: () => setActiveTab('homework') },
+                  { key: 'fees', label: 'Pay Fees', icon: 'cash', alert: alerts.fees, onPress: () => setActiveTab('fees') },
+                  { key: 'marks', label: 'My Marks', icon: 'certificate-outline', onPress: () => setActiveTab('marks') },
+                  { key: 'schedule', label: 'My Timetable', icon: 'calendar-outline', onPress: () => setActiveTab('schedule') },
+                  { key: 'bus', label: 'Track My Bus', icon: 'bus', onPress: () => setActiveTab('bus') },
+                  { key: 'library', label: 'Library Books', icon: 'book-open-page-variant-outline', alert: alerts.library, onPress: () => setActiveTab('library') },
+                  { key: 'documents', label: 'Request Documents', icon: 'file-certificate-outline', onPress: () => setActiveTab('documents') },
+                  { key: 'feedback', label: 'Give Feedback', icon: 'message-draw', onPress: () => setActiveTab('feedback') },
+                ]}
               />
               <StudentHomePlacementCard />
               <StudentHomeAnnouncements onPress={() => setActiveTab('announcements')} />

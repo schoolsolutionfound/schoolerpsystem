@@ -206,11 +206,6 @@ export const HODDashboardView: React.FC<HODDashboardViewProps> = ({
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#000000']} tintColor="#000000" />}
       showsVerticalScrollIndicator={false}
     >
-      {/* 1. GREETING HEADER */}
-      <View style={styles.greetingSection}>
-        <Text style={styles.userNameText}>Hello, {fullName}</Text>
-      </View>
-
       {/* 2. ATTENDANCE SUMMARY (Circular Status Ring Gauge) */}
       <TouchableOpacity
         style={styles.overallAttendanceCard}

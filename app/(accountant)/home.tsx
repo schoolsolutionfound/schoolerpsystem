@@ -217,7 +217,7 @@ export default function AccountantHomeScreen() {
       case 'announcements':
         return <UserAnnouncementFeedView />;
       default:
-        return <AccountantHomeOverview onOpen={open} userName={fullName} />;
+        return <AccountantHomeOverview onOpen={open} />;
     }
   };
 
