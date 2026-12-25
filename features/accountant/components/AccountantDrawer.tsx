@@ -25,7 +25,8 @@ const PRIMARY = [
   { key: 'announcements', label: 'News', icon: 'bullhorn-outline', tab: 'announcements' },
 ];
 
-const SECONDARY = [
+const SECONDARY: { key: string; label: string; icon: string; tab?: string; route?: string }[] = [
+  { key: 'settings', label: 'Settings', icon: 'cog-outline', tab: 'settings' },
   { key: 'profile', label: 'Profile', icon: 'account-outline', route: '/(accountant)/profile' },
   { key: 'notifications', label: 'Notifications', icon: 'bell-outline', route: '/notifications' },
   { key: 'change-password', label: 'Change Password', icon: 'lock-reset', route: '/change-password' },
@@ -65,7 +66,7 @@ export const AccountantDrawer: React.FC<AccountantDrawerProps> = ({
         key: item.key,
         label: item.label,
         icon: item.icon,
-        onPress: () => router.push(item.route as any),
+        onPress: () => (item.tab ? onSwitchTab?.(item.tab) : router.push(item.route as any)),
       })),
     },
   ];

@@ -193,6 +193,8 @@ interface AdminAcademicsViewProps {
   onDataChange: () => void;
   refreshing?: boolean;
   onRefresh?: () => void;
+  /** Tab shown first, when opened from a dashboard card. */
+  initialTab?: 'sessions' | 'classes' | 'subjects' | 'attendance';
 }
 
 const TABS = [
@@ -224,8 +226,11 @@ export const AdminAcademicsView: React.FC<AdminAcademicsViewProps> = ({
   onDataChange,
   refreshing = false,
   onRefresh,
+  initialTab = 'sessions',
 }) => {
-  const [tab, setTab] = useState<'sessions' | 'classes' | 'subjects' | 'assign' | 'periods' | 'timetable' | 'attendance' | 'terms' | 'holidays' | 'marks'>('sessions');
+  const [tab, setTab] = useState<'sessions' | 'classes' | 'subjects' | 'assign' | 'periods' | 'timetable' | 'attendance' | 'terms' | 'holidays' | 'marks'>(initialTab);
+  // The staff list also holds counselors, admins and so on, who cannot be given classes.
+  const canTeach = teachers.filter((t: any) => ['teacher', 'hod'].includes(String(t.role || '').toLowerCase()));
 
   const isSchool = normalizeInstitutionType(institutionType) === 'school';
   const levelCount = new Set(
@@ -293,6 +298,7 @@ export const AdminAcademicsView: React.FC<AdminAcademicsViewProps> = ({
             sections={sections}
             classSections={classSections}
             teachers={teachers}
+            canTeach={canTeach}
             onDataChange={onDataChange}
           />
         )}
@@ -302,6 +308,7 @@ export const AdminAcademicsView: React.FC<AdminAcademicsViewProps> = ({
             classSections={classSections}
             subjects={subjects}
             teachers={teachers}
+            canTeach={canTeach}
             subjectTeachers={subjectTeachers}
             onDataChange={onDataChange}
           />
@@ -412,7 +419,7 @@ const withoutSection = (level: string, section: string) => {
   return section.trim() && value.toLowerCase().endsWith(suffix) ? value.slice(0, -suffix.length).trim() : value;
 };
 
-function ClassesTab({ institutionType, departments, academicYears, sections, classSections, teachers, onDataChange }: any) {
+function ClassesTab({ institutionType, departments, academicYears, sections, classSections, teachers, canTeach, onDataChange }: any) {
   const [modalOpen, setModalOpen] = useState(false);
   const [department, setDepartment] = useState(departments[0] || '');
   const [academicYear, setAcademicYear] = useState(academicYears[0] || '');
@@ -547,7 +554,7 @@ function ClassesTab({ institutionType, departments, academicYears, sections, cla
   };
 
   const teacherName = (id: string) => teachers.find((t: any) => t.id === id)?.fullName || 'Unassigned';
-  const teacherOptions = [{ key: '', label: 'Unassigned' }, ...teachers.map((t: any) => ({ key: t.id, label: t.fullName }))];
+  const teacherOptions = [{ key: '', label: 'Unassigned' }, ...canTeach.map((t: any) => ({ key: t.id, label: t.fullName }))];
   const isSchool = institutionType !== 'college';
 
   const classFields = (isEdit: boolean) => {
@@ -807,14 +814,14 @@ function SubjectsTab({ subjects, onDataChange }: any) {
   );
 }
 
-function AssignTab({ classSections, subjects, teachers, subjectTeachers, onDataChange }: any) {
+function AssignTab({ classSections, subjects, teachers, canTeach, subjectTeachers, onDataChange }: any) {
   // Until something is picked, use the first row. The lists can load after this tab opens.
   const [pickedClassId, setClassSectionId] = useState('');
   const [pickedSubjectId, setSubjectId] = useState('');
   const [pickedTeacherId, setTeacherId] = useState('');
   const classSectionId = pickedClassId || classSections[0]?.id || '';
   const subjectId = pickedSubjectId || subjects[0]?.id || '';
-  const teacherId = pickedTeacherId || teachers[0]?.id || '';
+  const teacherId = pickedTeacherId || canTeach[0]?.id || '';
   const [submitting, setSubmitting] = useState(false);
   const [reassignId, setReassignId] = useState<string | null>(null);
   const [reassignTeacherId, setReassignTeacherId] = useState<string>('');
@@ -876,7 +883,7 @@ function AssignTab({ classSections, subjects, teachers, subjectTeachers, onDataC
   // ---- Bulk assign (one teacher + one subject, many class/sections) ----
   const [pickedBulkTeacherId, setBulkTeacherId] = useState('');
   const [pickedBulkSubjectId, setBulkSubjectId] = useState('');
-  const bulkTeacherId = pickedBulkTeacherId || teachers[0]?.id || '';
+  const bulkTeacherId = pickedBulkTeacherId || canTeach[0]?.id || '';
   const bulkSubjectId = pickedBulkSubjectId || subjects[0]?.id || '';
   const [bulkSelected, setBulkSelected] = useState<Set<string>>(new Set());
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
@@ -954,7 +961,7 @@ function AssignTab({ classSections, subjects, teachers, subjectTeachers, onDataC
 
   const classOptions = classSections.map((c: any) => ({ key: c.id, label: c.name }));
   const subjectOptions = subjects.map((s: any) => ({ key: s.id, label: s.name }));
-  const teacherOptions = teachers.map((t: any) => ({ key: t.id, label: t.fullName }));
+  const teacherOptions = canTeach.map((t: any) => ({ key: t.id, label: t.fullName }));
 
   return (
     <View>
@@ -972,7 +979,8 @@ function AssignTab({ classSections, subjects, teachers, subjectTeachers, onDataC
       />
 
       {cls ? (
-        <View style={{ marginTop: 12, gap: 10 }}>
+        // Raised so its open lists are not covered by the Bulk Assign card below.
+        <View style={{ marginTop: 12, gap: 10, zIndex: 1 }}>
           <DropdownSelect
             label="Subject"
             value={subjectId}
@@ -1582,7 +1590,8 @@ function MarksTab({ classSections, subjects, onDataChange }: any) {
       const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
       setMarksRoster(list);
       const draft: Record<string, string> = {};
-      for (const row of list) draft[row.studentId] = String(row.marksObtained ?? 0);
+      // No mark yet is shown empty, not as 0.
+      for (const row of list) draft[row.studentId] = row.entered === false ? '' : String(row.marksObtained ?? '');
       setMarksDraft(draft);
     } catch (err: any) {
       Alert.alert('Error', err.message);
@@ -1591,18 +1600,32 @@ function MarksTab({ classSections, subjects, onDataChange }: any) {
     }
   };
 
+  const marksMax = Number((marksExam?.subjects || []).find((es: any) => es.id === marksExamSubjectId)?.maxMarks) || 100;
+  const markError = (value?: string) => {
+    const v = (value || '').trim();
+    if (!v) return '';
+    if (!/^\d+(\.\d{1,2})?$/.test(v)) return 'Numbers only';
+    return Number(v) > marksMax ? `Max ${marksMax}` : '';
+  };
+  const wrongMarks = marksRoster.filter((r) => markError(marksDraft[r.studentId])).length;
+
   const handleSaveMarks = async () => {
     if (!marksExam || !marksExamSubjectId || !marksClassId) return;
     if (marksExam.status === 'locked') {
       Alert.alert('Locked', 'This exam is locked and cannot be modified.');
       return;
     }
+    if (wrongMarks > 0) return;
+    // Students left empty stay without a mark.
+    const entries = marksRoster
+      .filter((r) => (marksDraft[r.studentId] || '').trim() !== '')
+      .map((r) => ({ studentId: r.studentId, marksObtained: Number(marksDraft[r.studentId]) }));
+    if (entries.length === 0) {
+      Alert.alert('No Marks Yet', 'Enter a mark for at least one student.');
+      return;
+    }
     setMarksSaving(true);
     try {
-      const entries = marksRoster.map((r) => ({
-        studentId: r.studentId,
-        marksObtained: Number(marksDraft[r.studentId] || 0),
-      }));
       await saveMarksApi({
         examSubjectId: marksExamSubjectId,
         classSectionId: marksClassId,
@@ -1773,9 +1796,9 @@ function MarksTab({ classSections, subjects, onDataChange }: any) {
               <Text style={styles.cancelText}>Close</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.submitBtn}
+              style={[styles.submitBtn, wrongMarks > 0 && { opacity: 0.5 }]}
               onPress={handleSaveMarks}
-              disabled={marksSaving || marksRoster.length === 0}
+              disabled={marksSaving || marksRoster.length === 0 || wrongMarks > 0}
             >
               <Text style={styles.submitText}>{marksSaving ? 'Saving…' : 'Save Marks'}</Text>
             </TouchableOpacity>
@@ -1818,21 +1841,28 @@ function MarksTab({ classSections, subjects, onDataChange }: any) {
           ) : (
             <View style={{ maxHeight: 320 }}>
               <ScrollView showsVerticalScrollIndicator={false}>
-                <MicroLabel>{`${marksRoster.length} students`}</MicroLabel>
+                <MicroLabel>{`${marksRoster.length} students · out of ${marksMax}`}</MicroLabel>
+                {wrongMarks > 0 ? (
+                  <Text style={styles.markError}>{`Fix ${wrongMarks} ${wrongMarks === 1 ? 'mark' : 'marks'} shown in red to save.`}</Text>
+                ) : null}
                 {marksRoster.map((r) => (
                   <View key={r.studentId} style={styles.rosterRow}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.rosterName}>{r.fullName}</Text>
                       <Text style={styles.cardMeta}>{r.rollNoOrUSN || '—'}</Text>
                     </View>
-                    <TextInput
-                      style={styles.marksInput}
-                      keyboardType="numeric"
-                      value={marksDraft[r.studentId] || ''}
-                      onChangeText={(t) => setMarksDraft((p) => ({ ...p, [r.studentId]: t }))}
-                      placeholder="0"
-                      placeholderTextColor="#9CA3AF"
-                    />
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <TextInput
+                        style={[styles.marksInput, markError(marksDraft[r.studentId]) ? styles.marksInputWrong : null]}
+                        keyboardType="numeric"
+                        value={marksDraft[r.studentId] || ''}
+                        onChangeText={(t) => setMarksDraft((p) => ({ ...p, [r.studentId]: t }))}
+                        placeholder="–"
+                        placeholderTextColor="#9CA3AF"
+                        accessibilityLabel={`Marks for ${r.fullName}`}
+                      />
+                      {markError(marksDraft[r.studentId]) ? <Text style={styles.markError}>{markError(marksDraft[r.studentId])}</Text> : null}
+                    </View>
                   </View>
                 ))}
               </ScrollView>
@@ -1845,6 +1875,8 @@ function MarksTab({ classSections, subjects, onDataChange }: any) {
 }
 
 const styles = StyleSheet.create({
+  marksInputWrong: { borderColor: '#DC2626', borderWidth: 1 },
+  markError: { fontSize: 11, fontFamily: FontFamily.semibold, color: '#DC2626', marginTop: 3 },
   container: { flex: 1, padding: 16 },
   pageHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
   pageTitle: { fontSize: 20, fontWeight: '800', fontFamily: FontFamily.extrabold, color: '#111827', letterSpacing: 0.2 },

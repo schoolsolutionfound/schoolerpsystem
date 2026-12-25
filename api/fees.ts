@@ -92,10 +92,12 @@ export interface FeeAdjustment {
   status: AdjustmentStatus;
   requestedBy: string | null;
   requestedByName: string | null;
+  decidedBy: string | null;
   decidedByName: string | null;
   decidedAt: string | null;
   decisionNote: string | null;
   createdAt: string;
+  updatedAt: string | null;
   chargeTitle?: string;
   chargeAmount?: string;
   studentName?: string;

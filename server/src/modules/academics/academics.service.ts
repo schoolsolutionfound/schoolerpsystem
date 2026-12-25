@@ -233,7 +233,7 @@ export class AcademicsService {
     if (input.classTeacherId) {
       const teacher = await this.findTeacher(institutionCode, input.classTeacherId);
       if (!teacher) {
-        throw { statusCode: 400, code: 'INVALID_CLASS_TEACHER', message: 'classTeacherId does not reference a valid teacher in this institution' };
+        throw { statusCode: 400, code: 'INVALID_CLASS_TEACHER', message: 'This person is not a teacher. Choose another class teacher.' };
       }
     }
     const currentSession = await academicsRepository.getCurrentAcademicSession(institutionCode);
@@ -257,7 +257,7 @@ export class AcademicsService {
     if (input.classTeacherId) {
       const teacher = await this.findTeacher(institutionCode, input.classTeacherId);
       if (!teacher) {
-        throw { statusCode: 400, code: 'INVALID_CLASS_TEACHER', message: 'classTeacherId does not reference a valid teacher in this institution' };
+        throw { statusCode: 400, code: 'INVALID_CLASS_TEACHER', message: 'This person is not a teacher. Choose another class teacher.' };
       }
     }
     return academicsRepository.updateClassSection(id, input);
@@ -311,19 +311,19 @@ export class AcademicsService {
   public async createSubjectTeacher(institutionCode: string, input: CreateSubjectTeacherInput) {
     const classSection = await academicsRepository.getClassSectionById(input.classSectionId);
     if (!classSection || classSection.institutionCode.toLowerCase() !== institutionCode.toLowerCase()) {
-      throw { statusCode: 400, code: 'INVALID_CLASS_SECTION', message: 'classSectionId does not reference a class/section in this institution' };
+      throw { statusCode: 400, code: 'INVALID_CLASS_SECTION', message: 'This class no longer exists. Refresh and try again.' };
     }
 
     const subject = await academicsRepository.getSubjectById(input.subjectId);
     if (!subject || subject.institutionCode.toLowerCase() !== institutionCode.toLowerCase()) {
-      throw { statusCode: 400, code: 'INVALID_SUBJECT', message: 'subjectId does not reference a subject in this institution' };
+      throw { statusCode: 400, code: 'INVALID_SUBJECT', message: 'This subject no longer exists. Refresh and try again.' };
     }
 
     await this.assertSubjectTaughtInClass(institutionCode, classSection, subject);
 
     const teacher = await this.findTeacher(institutionCode, input.teacherId);
     if (!teacher) {
-      throw { statusCode: 400, code: 'INVALID_TEACHER', message: 'teacherId does not reference a valid teacher in this institution' };
+      throw { statusCode: 400, code: 'INVALID_TEACHER', message: 'This person is not a teacher. Choose a teacher and try again.' };
     }
 
     const existing = await academicsRepository.listSubjectTeachers(institutionCode, input.classSectionId);
@@ -356,7 +356,7 @@ export class AcademicsService {
 
     const teacher = await this.findTeacher(institutionCode, input.teacherId);
     if (!teacher) {
-      throw { statusCode: 400, code: 'INVALID_TEACHER', message: 'teacherId does not reference a valid teacher in this institution' };
+      throw { statusCode: 400, code: 'INVALID_TEACHER', message: 'This person is not a teacher. Choose a teacher and try again.' };
     }
 
     if (existing.teacherId === input.teacherId) {
@@ -754,7 +754,7 @@ export class AcademicsService {
       academicsRepository.listTimetablesForClass(input.classSectionId),
     ]);
     if (!classSection || classSection.institutionCode.toLowerCase() !== institutionCode.toLowerCase()) {
-      throw { statusCode: 400, code: 'INVALID_CLASS_SECTION', message: 'classSectionId does not reference a class/section in this institution' };
+      throw { statusCode: 400, code: 'INVALID_CLASS_SECTION', message: 'This class no longer exists. Refresh and try again.' };
     }
 
     const creatorRole = creator?.role.toLowerCase() || '';
@@ -788,7 +788,7 @@ export class AcademicsService {
     const seen = new Set<string>();
     for (const slot of input.slots) {
       if (seen.has(`${slot.dayOfWeek}:${slot.periodId}`)) {
-        throw { statusCode: 409, code: 'DUPLICATE_SLOT', message: `Duplicate slot for day ${slot.dayOfWeek}, period ${slot.periodId}` };
+        throw { statusCode: 409, code: 'DUPLICATE_SLOT', message: 'The same period is filled twice on one day. Refresh and try again.' };
       }
       seen.add(`${slot.dayOfWeek}:${slot.periodId}`);
       if (!subjectIds.has(slot.subjectId)) {
@@ -796,12 +796,12 @@ export class AcademicsService {
           statusCode: 400,
           code: 'INVALID_SUBJECT',
           message: allowed
-            ? `slot: subject ${slot.subjectId} is not taught in ${classSection.name} (allowed: ${configuredNames.join(', ')})`
-            : `slot: subject ${slot.subjectId} is invalid`,
+            ? `${subjectList.find((s) => s.id === slot.subjectId)?.name || 'A subject'} is not taught in ${classSection.name}. Its subjects are: ${configuredNames.join(', ')}.`
+            : 'A subject in this timetable no longer exists. Refresh and try again.',
         };
       }
       if (!periodIds.has(slot.periodId)) {
-        throw { statusCode: 400, code: 'INVALID_PERIOD', message: `slot: period ${slot.periodId} is invalid` };
+        throw { statusCode: 400, code: 'INVALID_PERIOD', message: 'A period in this timetable no longer exists. Refresh and try again.' };
       }
     }
 
@@ -811,7 +811,7 @@ export class AcademicsService {
 
     for (const slot of input.slots) {
       if (!validTeachers.has(slot.teacherId)) {
-        throw { statusCode: 400, code: 'INVALID_TEACHER', message: `slot: teacher ${slot.teacherId} is invalid` };
+        throw { statusCode: 400, code: 'INVALID_TEACHER', message: 'A teacher in this timetable can no longer teach. Assign another teacher and try again.' };
       }
       slotRows.push({
         institutionCode,
@@ -1770,7 +1770,7 @@ export class AcademicsService {
     for (const s of input.subjects) {
       const subj = await academicsRepository.getSubjectById(s.subjectId);
       if (!subj || subj.institutionCode.toLowerCase() !== institutionCode.toLowerCase()) {
-        throw { statusCode: 400, code: 'INVALID_SUBJECT', message: `subjectId ${s.subjectId} is not in this institution` };
+        throw { statusCode: 400, code: 'INVALID_SUBJECT', message: 'One of the subjects no longer exists. Refresh and try again.' };
       }
     }
 
@@ -1826,7 +1826,7 @@ export class AcademicsService {
     }
     const classSection = await academicsRepository.getClassSectionById(classSectionId);
     if (!classSection || classSection.institutionCode.toLowerCase() !== institutionCode.toLowerCase()) {
-      throw { statusCode: 400, code: 'INVALID_CLASS_SECTION', message: 'classSectionId not in this institution' };
+      throw { statusCode: 400, code: 'INVALID_CLASS_SECTION', message: 'This class no longer exists. Refresh and try again.' };
     }
     const roster = await this.getStudentsForClassSection(classSectionId);
     const existing = await academicsRepository.listMarksForExamSubject(examSubjectId);
@@ -1859,7 +1859,7 @@ export class AcademicsService {
     }
     const classSection = await academicsRepository.getClassSectionById(input.classSectionId);
     if (!classSection || classSection.institutionCode.toLowerCase() !== institutionCode.toLowerCase()) {
-      throw { statusCode: 400, code: 'INVALID_CLASS_SECTION', message: 'classSectionId not in this institution' };
+      throw { statusCode: 400, code: 'INVALID_CLASS_SECTION', message: 'This class no longer exists. Refresh and try again.' };
     }
     const examSubjectDef = await academicsRepository.getSubjectById(examSubject.subjectId);
     if (examSubjectDef) await this.assertSubjectTaughtInClass(institutionCode, classSection, examSubjectDef);
@@ -1868,15 +1868,18 @@ export class AcademicsService {
     const out: any[] = [];
     for (const entry of input.entries) {
       if (!validIds.has(entry.studentId)) {
-        throw { statusCode: 400, code: 'STUDENT_NOT_IN_CLASS', message: `Student ${entry.studentId} is not in class ${input.classSectionId}` };
+        throw { statusCode: 400, code: 'STUDENT_NOT_IN_CLASS', message: `${(await this.findUser(institutionCode, entry.studentId))?.fullName || 'A student'} is no longer in ${classSection.name}. Refresh the list and try again.` };
       }
       if (entry.marksObtained > examSubject.maxMarks) {
         throw {
           statusCode: 400,
           code: 'MARKS_EXCEED_MAX',
-          message: `Student ${entry.studentId}: ${entry.marksObtained} exceeds the subject maximum of ${examSubject.maxMarks}`,
+          message: `${roster.find((r) => r.id === entry.studentId)?.fullName || 'A student'}: ${entry.marksObtained} is more than the maximum of ${examSubject.maxMarks}.`,
         };
       }
+    }
+    // Everything is checked first, so one wrong mark never leaves half the class saved.
+    for (const entry of input.entries) {
       const mark = await academicsRepository.upsertMark({
         examId: examSubject.examId,
         examSubjectId: examSubject.id,
@@ -1959,12 +1962,12 @@ export class AcademicsService {
   public async createHomework(institutionCode: string, teacherId: string, input: CreateHomeworkInput) {
     const classSection = await academicsRepository.getClassSectionById(input.classSectionId);
     if (!classSection || classSection.institutionCode.toLowerCase() !== institutionCode.toLowerCase()) {
-      throw { statusCode: 400, code: 'INVALID_CLASS_SECTION', message: 'classSectionId does not reference a class/section in this institution' };
+      throw { statusCode: 400, code: 'INVALID_CLASS_SECTION', message: 'This class no longer exists. Refresh and try again.' };
     }
 
     const subject = await academicsRepository.getSubjectById(input.subjectId);
     if (!subject || subject.institutionCode.toLowerCase() !== institutionCode.toLowerCase()) {
-      throw { statusCode: 400, code: 'INVALID_SUBJECT', message: 'subjectId does not reference a subject in this institution' };
+      throw { statusCode: 400, code: 'INVALID_SUBJECT', message: 'This subject no longer exists. Refresh and try again.' };
     }
 
     await this.assertSubjectTaughtInClass(institutionCode, classSection, subject);

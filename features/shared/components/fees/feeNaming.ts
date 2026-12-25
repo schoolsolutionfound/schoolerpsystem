@@ -1,4 +1,4 @@
-import { FEE_CATEGORIES } from './feeCategories';
+import { findFeeCategory } from './feeCategories';
 
 /** "2026-27" for a day between April 2026 and March 2027. */
 export function academicYearOf(date: Date = new Date(), offset = 0): string {
@@ -11,7 +11,7 @@ export function academicYearOf(date: Date = new Date(), offset = 0): string {
  * Type "Other" says nothing by itself, so it uses what the user typed.
  */
 export function feeTitle(fee: { category: string; customName: string; term: string; academicYear: string }): string {
-  const name = fee.category === 'misc' ? fee.customName.trim() : FEE_CATEGORIES.find((c) => c.value === fee.category)?.label || 'Fee';
+  const name = fee.category === 'misc' ? fee.customName.trim() : findFeeCategory(fee.category)?.label || 'Fee';
   if (!name) return '';
   return [name, fee.term.trim(), fee.academicYear.trim()].filter((part, i) => part && (i === 0 || !name.includes(part))).join(' ');
 }

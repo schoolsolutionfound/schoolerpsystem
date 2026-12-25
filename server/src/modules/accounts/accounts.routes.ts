@@ -1,9 +1,12 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireRole } from '../shared/middleware/auth.js';
 import { accountsService } from './accounts.service.js';
+import { feeCategoriesService } from './feeCategories.service.js';
 import {
   CancelIncomeSchema,
   CreateIncomeSchema,
+  FeeCategoryPatchSchema,
+  FeeCategorySchema,
   OpeningBalanceSchema,
   StatementQuerySchema,
   UpdateIncomeSchema,
@@ -38,6 +41,7 @@ const handle =
     }
   };
 
+const keyOf = (req: FastifyRequest) => String((req.params as { key: string }).key);
 const idOf = (req: FastifyRequest) => String((req.params as { id: string }).id);
 
 /** Cash book and non-fee income for the accountant (and admin). */
@@ -48,6 +52,18 @@ export async function accountsRoutes(fastify: FastifyInstance) {
     write,
     handle((req, code) => accountsService.setOpeningBalance(code, OpeningBalanceSchema.parse(req.body).amount, req.user?.uid))
   );
+  fastify.get(
+    '/fee-categories',
+    { preHandler: [requireRole('admin', 'accountant', 'principal')] },
+    handle((_req, code) => feeCategoriesService.list(code))
+  );
+  fastify.post('/fee-categories', write, handle((req, code) => feeCategoriesService.create(code, FeeCategorySchema.parse(req.body).label, req.user?.uid)));
+  fastify.put(
+    '/fee-categories/:key',
+    write,
+    handle((req, code) => feeCategoriesService.update(code, keyOf(req), FeeCategoryPatchSchema.parse(req.body), req.user?.uid))
+  );
+  fastify.delete('/fee-categories/:key', write, handle((req, code) => feeCategoriesService.remove(code, keyOf(req))));
   fastify.get('/income', guard, handle((_req, code) => accountsService.listIncome(code)));
   fastify.post('/income', write, handle((req, code) => accountsService.createIncome(code, CreateIncomeSchema.parse(req.body), req.user?.uid)));
   fastify.put('/income/:id', write, handle((req, code) => accountsService.updateIncome(code, idOf(req), UpdateIncomeSchema.parse(req.body))));

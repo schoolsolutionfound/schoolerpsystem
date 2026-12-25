@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, StyleSheet, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -35,8 +35,8 @@ import {
 } from '../../api/academics';
 import { updateMyProfileApi } from '../../api/users';
 import { AdminDashboardView } from '../../features/admin/components/AdminDashboardView';
-import type { AdminDashboardStats } from '../../features/admin/components/AdminDashboardView';
-import { AdminInstitutionView } from '../../features/admin/components/AdminInstitutionView';
+import type { AcademicsTab, AdminDashboardStats } from '../../features/admin/components/AdminDashboardView';
+import { AdminInstitutionView, type UnsavedChanges } from '../../features/admin/components/AdminInstitutionView';
 import { AdminStudentsView } from '../../features/admin/components/AdminStudentsView';
 import { AdminTeachersView } from '../../features/admin/components/AdminTeachersView';
 import { AdminUsersView } from '../../features/admin/components/AdminUsersView';
@@ -94,6 +94,33 @@ export default function AdminHomeScreen() {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'institution' | 'students' | 'teachers' | 'users' | 'parents' | 'academics' | 'timetable' | 'attendance' | 'announcements' | 'payments' | 'fees' | 'transport' | 'leaves' | 'settings' | 'profile'>('dashboard');
   useDebugTab('admin', activeTab);
   useTabInUrl(activeTab);
+  const [academicsTab, setAcademicsTab] = useState<AcademicsTab | undefined>(undefined);
+  const unsaved = useRef<UnsavedChanges>(null);
+
+  /** Leaves this page, asking first when it has changes that are not saved. */
+  const leave = (go: () => void) => {
+    if (!unsaved.current?.hasChanges()) {
+      go();
+      return;
+    }
+    Alert.alert('Save changes?', 'You changed the academic structure but have not saved it yet.', [
+      {
+        text: 'Save',
+        onPress: async () => {
+          if (await unsaved.current?.save()) go();
+        },
+      },
+      { text: "Don't save", style: 'destructive', onPress: go },
+      { text: 'Keep editing', style: 'cancel' },
+    ]);
+  };
+  const openTab = (tab: typeof activeTab, section?: AcademicsTab) => {
+    if (tab === activeTab) return;
+    leave(() => {
+      setAcademicsTab(section);
+      setActiveTab(tab);
+    });
+  };
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -461,8 +488,8 @@ export default function AdminHomeScreen() {
                   stats={stats}
                   refreshing={refreshing}
                   onRefresh={handleRefresh}
-                  onNavigateTab={(tab) => {
-                    setActiveTab(tab as any);
+                  onNavigateTab={(tab, section) => {
+                    openTab(tab, section);
                   }}
                   onAddRole={(role) => {
                     if (role === 'parent') {
@@ -484,7 +511,7 @@ export default function AdminHomeScreen() {
               )}
 
               {activeTab === 'institution' && (
-                <AdminInstitutionView config={config} onSaveConfig={handleSaveConfig} refreshing={refreshing} onRefresh={handleRefresh} classSections={classSections} academicSessions={academicSessions} onDataChanged={loadAllData} />
+                <AdminInstitutionView unsavedRef={unsaved} config={config} onSaveConfig={handleSaveConfig} refreshing={refreshing} onRefresh={handleRefresh} classSections={classSections} academicSessions={academicSessions} onDataChanged={loadAllData} />
               )}
 
               {activeTab === 'students' && (
@@ -563,6 +590,7 @@ export default function AdminHomeScreen() {
 
               {activeTab === 'academics' && (
                 <AdminAcademicsView
+                  initialTab={academicsTab}
                   institutionType={config.institutionType || 'school'}
                   departments={config.departments || []}
                   academicYears={levelsForInstitution(config)}
@@ -622,7 +650,7 @@ export default function AdminHomeScreen() {
         <FloatingFooter
           tabs={TABS}
           activeKey={activeTab}
-          onTabPress={setActiveTab}
+          onTabPress={openTab}
           centerKey="students"
         />
       </SafeAreaView>
@@ -630,7 +658,7 @@ export default function AdminHomeScreen() {
       <AdminDrawer
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        onNavigate={(tab) => setActiveTab(tab)}
+        onNavigate={(tab) => openTab(tab)}
         onLogout={logoutNow}
         router={router}
       />

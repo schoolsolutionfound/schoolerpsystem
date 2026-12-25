@@ -80,3 +80,27 @@ export function updateOtherIncomeApi(id: string, patch: Partial<Omit<OtherIncome
 export function cancelOtherIncomeApi(id: string, reason: string): Promise<OtherIncomeRow> {
   return apiClient(`/accounts/income/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) });
 }
+
+export interface FeeCategoryRow {
+  key: string;
+  label: string;
+  builtIn: boolean;
+  active: boolean;
+}
+
+export function fetchFeeCategoriesApi(): Promise<FeeCategoryRow[]> {
+  return apiClient('/accounts/fee-categories');
+}
+
+/** Each change returns the whole updated list. */
+export function createFeeCategoryApi(label: string): Promise<FeeCategoryRow[]> {
+  return apiClient('/accounts/fee-categories', { method: 'POST', body: JSON.stringify({ label }) });
+}
+
+export function updateFeeCategoryApi(key: string, patch: { label?: string; active?: boolean }): Promise<FeeCategoryRow[]> {
+  return apiClient(`/accounts/fee-categories/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify(patch) });
+}
+
+export function deleteFeeCategoryApi(key: string): Promise<FeeCategoryRow[]> {
+  return apiClient(`/accounts/fee-categories/${encodeURIComponent(key)}`, { method: 'DELETE' });
+}

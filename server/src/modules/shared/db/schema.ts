@@ -1078,6 +1078,21 @@ export const incomeRecords = pgTable('income_records', {
 }));
 
 export type IncomeRecordRow = typeof incomeRecords.$inferSelect;
+
+/** Fee categories a school added, and its changes to the built-in ones (accounts/feeCategories.ts). */
+export const feeCategories = pgTable('fee_categories', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('fcat')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  key: varchar('key', { length: 50 }).notNull(),
+  label: varchar('label', { length: 60 }).notNull(),
+  active: boolean('active').notNull().default(true),
+  createdBy: text('created_by'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  instKeyUnique: uniqueIndex('uq_fee_categories_inst_key').on(table.institutionCode, table.key),
+}));
+
 export type NewExpenseRecordRow = typeof expenseRecords.$inferInsert;
 
 // =====================================================================

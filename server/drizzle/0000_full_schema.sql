@@ -1,6 +1,17 @@
 -- Full schema baseline for an empty PostgreSQL database.
 -- Generated from src/modules/shared/db/schema.ts.
 -- Idempotent DDL, but db:bootstrap refuses to run on a non-empty public schema.
+CREATE TABLE IF NOT EXISTS "fee_categories" (
+	"id" text PRIMARY KEY NOT NULL,
+	"institution_code" varchar(100) NOT NULL,
+	"key" varchar(50) NOT NULL,
+	"label" varchar(60) NOT NULL,
+	"active" boolean DEFAULT true NOT NULL,
+	"created_by" text,
+	"created_at" timestamp DEFAULT now(),
+	"updated_at" timestamp DEFAULT now()
+);
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "income_records" (
 	"id" text PRIMARY KEY NOT NULL,
 	"institution_code" varchar(100) NOT NULL,
@@ -1062,6 +1073,7 @@ CREATE TABLE IF NOT EXISTS "users" (
 CREATE INDEX IF NOT EXISTS "idx_income_records_inst_date" ON "income_records" USING btree ("institution_code","payment_date");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "idx_academic_sessions_inst" ON "academic_sessions" USING btree ("institution_code");
 --> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "uq_fee_categories_inst_key" ON "fee_categories" USING btree ("institution_code","key");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_income_records_opening_balance" ON "income_records" USING btree ("institution_code") WHERE category = 'opening_balance' AND status = 'paid';--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_notification_dismissals_user_item" ON "notification_dismissals" USING btree ("user_id","item_key");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_academic_sessions_inst_name" ON "academic_sessions" USING btree ("institution_code","name");

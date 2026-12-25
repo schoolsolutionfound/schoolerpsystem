@@ -13,6 +13,7 @@ import {
   type FeeAdjustment,
 } from '../../../../api/fees';
 import { ChoiceChips, ReasonModal, StatusPill, ADJUSTMENT_STATUS_LABELS, canWithdrawAdjustment, localDay, feeUiStyles } from './feeUi';
+import { ConcessionLogView } from './ConcessionLogView';
 import { StudentLedgerModal, type FeeLedgerPermissions } from './StudentLedgerModal';
 
 /**
@@ -30,7 +31,8 @@ export function FeeApprovalsView({
   onCountChange?: (pending: number) => void;  /** Opens the student on their own page instead of a pop-up. */
   onOpenStudent?: (id: string) => void;
 }) {
-  const [status, setStatus] = useState<AdjustmentStatus>('pending');
+  const [tab, setTab] = useState<AdjustmentStatus | 'log'>('pending');
+  const status: AdjustmentStatus = tab === 'log' ? 'pending' : tab;
   const [items, setItems] = useState<FeeAdjustment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,12 +57,16 @@ export function FeeApprovalsView({
     load();
   }, [load, refreshKey]);
 
-  const changeStatus = (next: AdjustmentStatus) => {
-    if (next === status) return;
-    setLoading(true);
-    setItems([]);
-    setStatus(next);
+  const changeTab = (next: AdjustmentStatus | 'log') => {
+    if (next === tab) return;
+    // The log loads by itself; "Waiting" is already loaded behind it.
+    if ((next === 'log' ? 'pending' : next) !== status) {
+      setLoading(true);
+      setItems([]);
+    }
+    setTab(next);
   };
+  const openStudent = (id: string, name: string) => (onOpenStudent ? onOpenStudent(id) : setOpen({ id, name }));
 
   const confirmDecision = async (note: string) => {
     if (!decision) return;
@@ -99,15 +105,18 @@ export function FeeApprovalsView({
           { value: 'approved', label: 'Approved' },
           { value: 'rejected', label: 'Rejected' },
           { value: 'cancelled', label: 'Withdrawn' },
+          { value: 'log', label: 'Log' },
         ]}
-        value={status}
-        onChange={changeStatus}
+        value={tab}
+        onChange={changeTab}
       />
       <View style={{ height: 10 }} />
 
-      {loading && items.length === 0 ? <ActivityIndicator style={{ marginTop: 24 }} color="#171717" /> : null}
-      {error ? <Text style={feeUiStyles.error}>{error}</Text> : null}
-      {!loading && !error && items.length === 0 ? (
+      {tab === 'log' ? <ConcessionLogView refreshKey={refreshKey} onOpenStudent={openStudent} /> : null}
+
+      {tab !== 'log' && loading && items.length === 0 ? <ActivityIndicator style={{ marginTop: 24 }} color="#171717" /> : null}
+      {tab !== 'log' && error ? <Text style={feeUiStyles.error}>{error}</Text> : null}
+      {tab !== 'log' && !loading && !error && items.length === 0 ? (
         <View style={styles.empty}>
           <MaterialCommunityIcons name="inbox-outline" size={36} color="#9CA3AF" />
           <Text style={styles.emptyText}>
@@ -116,10 +125,10 @@ export function FeeApprovalsView({
         </View>
       ) : null}
 
-      {items.map((a) => (
+      {(tab === 'log' ? [] : items).map((a) => (
         <View key={a.id} style={feeUiStyles.card}>
           <View style={feeUiStyles.row}>
-            <TouchableOpacity style={{ flex: 1 }} onPress={() => (onOpenStudent ? onOpenStudent(a.studentId) : setOpen({ id: a.studentId, name: a.studentName || '' }))}>
+            <TouchableOpacity style={{ flex: 1 }} onPress={() => openStudent(a.studentId, a.studentName || '')}>
               <Text style={feeUiStyles.cardTitle}>{a.studentName || 'Student'}</Text>
               <Text style={feeUiStyles.cardMeta}>
                 {[a.rollNo, a.chargeTitle].filter(Boolean).join(' · ')}
@@ -135,7 +144,7 @@ export function FeeApprovalsView({
           <Text style={feeUiStyles.cardMeta}>
             By {a.requestedByName || 'staff'} on {localDay(a.createdAt)}
             {a.decidedByName && a.status !== 'pending' ? ` · ${a.status} by ${a.decidedByName}` : ''}
-            {a.decisionNote ? ` · ${a.decisionNote}` : ''}
+            {a.decisionNote ? ` · ${a.decisionNote.replace('\n', ' · ')}` : ''}
           </Text>
           <View style={styles.actions}>
             {permissions.canDecide && a.status === 'pending' ? (

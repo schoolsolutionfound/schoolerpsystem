@@ -12,8 +12,8 @@ function count(pattern: RegExp): number {
 
 describe('fresh database baseline', () => {
   it('contains all tables, indexes, and foreign keys from the current schema', () => {
-    expect(count(/CREATE TABLE IF NOT EXISTS/g)).toBe(70);
-    expect(count(/CREATE UNIQUE INDEX IF NOT EXISTS/g)).toBe(62);
+    expect(count(/CREATE TABLE IF NOT EXISTS/g)).toBe(71);
+    expect(count(/CREATE UNIQUE INDEX IF NOT EXISTS/g)).toBe(63);
     expect(count(/CREATE INDEX IF NOT EXISTS/g)).toBe(158);
     expect(count(/ADD CONSTRAINT .* FOREIGN KEY/g)).toBe(82);
   });
@@ -49,6 +49,6 @@ describe('fresh database baseline', () => {
     expect(journal.entries).toHaveLength(1);
     expect(journal.entries[0]).toMatchObject({ idx: 0, tag: '0000_full_schema' });
     expect(snapshot.prevId).toBe('00000000-0000-0000-0000-000000000000');
-    expect(Object.keys(snapshot.tables)).toHaveLength(70);
+    expect(Object.keys(snapshot.tables)).toHaveLength(71);
   });
 });
