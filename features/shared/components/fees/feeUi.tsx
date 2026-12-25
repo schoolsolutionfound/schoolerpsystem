@@ -6,18 +6,18 @@ import { auth } from '../../../../firebaseConfig';
 
 /** Small building blocks shared by the accountant, principal and admin fee screens. */
 
-const STATUS_COLORS: Record<string, { bg: string; fg: string }> = {
-  paid: { bg: '#DCFCE7', fg: '#15803D' },
-  waived: { bg: '#E0F2FE', fg: '#0369A1' },
-  partial: { bg: '#FEF3C7', fg: '#B45309' },
-  pending: { bg: '#F3F4F6', fg: '#4B5563' },
-  overdue: { bg: '#FEE2E2', fg: '#B91C1C' },
-  cancelled: { bg: '#F3F4F6', fg: '#9CA3AF' },
-  approved: { bg: '#DCFCE7', fg: '#15803D' },
-  rejected: { bg: '#FEE2E2', fg: '#B91C1C' },
-  active: { bg: '#DCFCE7', fg: '#15803D' },
-  archived: { bg: '#F3F4F6', fg: '#6B7280' },
-  inactive: { bg: '#F3F4F6', fg: '#6B7280' },
+const STATUS_COLORS: Record<string, string> = {
+  paid: '#15803D',
+  waived: '#0369A1',
+  partial: '#B45309',
+  pending: '#4B5563',
+  overdue: '#B91C1C',
+  cancelled: '#6B7280',
+  approved: '#15803D',
+  rejected: '#B91C1C',
+  active: '#15803D',
+  archived: '#6B7280',
+  inactive: '#6B7280',
 };
 
 /**
@@ -60,9 +60,7 @@ export function StatusPill({ status, label }: { status: string; label?: string }
   const c = STATUS_COLORS[status] || STATUS_COLORS.pending;
   const text = label || CHARGE_STATUS_LABELS[status as ChargeStatus] || status.replace(/_/g, ' ');
   return (
-    <View style={[styles.pill, { backgroundColor: c.bg }]}>
-      <Text style={[styles.pillText, { color: c.fg }]}>{text.toUpperCase()}</Text>
-    </View>
+    <Text style={[styles.status, { color: c }]}>{text.charAt(0).toUpperCase() + text.slice(1)}</Text>
   );
 }
 
@@ -91,16 +89,6 @@ export function ChoiceChips<T extends string>({
           </TouchableOpacity>
         );
       })}
-    </View>
-  );
-}
-
-export function MoneyRow({ label, value, strong, tone }: { label: string; value: number | string; strong?: boolean; tone?: 'red' | 'green' | 'muted' }) {
-  const color = tone === 'red' ? '#B91C1C' : tone === 'green' ? '#15803D' : tone === 'muted' ? '#6B7280' : '#111827';
-  return (
-    <View style={styles.moneyRow}>
-      <Text style={[styles.moneyLabel, strong && styles.strong]}>{label}</Text>
-      <Text style={[styles.moneyValue, strong && styles.strong, { color }]}>{formatRupees(value)}</Text>
     </View>
   );
 }
@@ -217,17 +205,12 @@ export const feeUiStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, alignSelf: 'flex-start' },
-  pillText: { fontSize: 10, fontFamily: FontFamily.bold, letterSpacing: 0.3 },
+  status: { fontSize: 12.5, fontFamily: FontFamily.semibold },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 5, backgroundColor: '#F3F4F6' },
   chipActive: { backgroundColor: '#FDC836' },
   chipText: { fontSize: 12, fontFamily: FontFamily.semibold, color: '#4B5563' },
   chipTextActive: { color: '#111827', fontFamily: FontFamily.bold },
-  moneyRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 },
-  moneyLabel: { fontSize: 13, fontFamily: FontFamily.regular, color: '#4B5563' },
-  moneyValue: { fontSize: 13, fontFamily: FontFamily.semibold },
-  strong: { fontFamily: FontFamily.bold, fontSize: 14, color: '#111827' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 },
   dialog: { width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: '#FFFFFF', borderRadius: 5, padding: 18 },
   dialogTitle: { fontSize: 17, fontFamily: FontFamily.bold, color: '#111827' },

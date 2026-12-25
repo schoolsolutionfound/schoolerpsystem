@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCashBook, expensePaidPaise, type CashEntry } from '../accounts.ledger.js';
+import { buildCashBook, expensePaidPaise, splitReceipt, type CashEntry } from '../accounts.ledger.js';
 import { CreateIncomeSchema, UpdateIncomeSchema } from '../accounts.schema.js';
 
 const entry = (over: Partial<CashEntry>): CashEntry => ({
@@ -39,6 +39,31 @@ describe('buildCashBook', () => {
   });
   it('is empty but consistent with no entries', () => {
     expect(buildCashBook([], {}, 5_00)).toMatchObject({ openingPaise: 5_00, closingPaise: 5_00, lines: [] });
+  });
+});
+
+describe('splitReceipt', () => {
+  const parts = splitReceipt(1000_00, [
+    { category: 'student_fee', amountPaise: 500_00 },
+    { category: 'uniform_fee', amountPaise: 300_00 },
+    { category: 'student_fee', amountPaise: 100_00 },
+  ], 'student_fee');
+  it('groups by fee type and keeps money paid in advance', () => {
+    expect(parts).toEqual([
+      { category: 'student_fee', amountPaise: 700_00 },
+      { category: 'uniform_fee', amountPaise: 300_00 },
+    ]);
+  });
+  it('counts each part under its own type in the cash book', () => {
+    const b = buildCashBook([entry({ amountPaise: 1000_00, split: parts })], {});
+    expect(b.incomeByCategory).toEqual([{ category: 'student_fee', paise: 700_00 }, { category: 'uniform_fee', paise: 300_00 }]);
+    expect(b.debitPaise).toBe(1000_00);
+  });
+  it('never allocates more than was received', () => {
+    expect(splitReceipt(100, [{ category: 'a', amountPaise: 80 }, { category: 'b', amountPaise: 80 }], 'x')).toEqual([
+      { category: 'a', amountPaise: 80 },
+      { category: 'b', amountPaise: 20 },
+    ]);
   });
 });
 

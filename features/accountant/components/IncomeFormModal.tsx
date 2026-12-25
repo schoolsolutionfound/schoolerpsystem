@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { OTHER_INCOME_CATEGORIES, type IncomeCategory, type PaymentMethod } from '../types/finance';
 import { formatINR, getIncomeCategoryLabel } from '../utils/financeUtils';
 import { showAlert } from '../../shared/utils/showAlert';
 import { isIsoDate, parseAmount } from '../../shared/components/fees/feeUi';
+import { BottomSheet, MoneyButton } from '../../shared/components/fees/moneyUi';
 import { toLocalYMD } from '../../../utils/localDate';
 import { sharedFinanceStyles as s } from './financeStyles';
 
@@ -61,16 +61,7 @@ export function IncomeFormModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal visible animationType="fade" transparent onRequestClose={onClose}>
-      <View style={s.modalOverlay}>
-        <View style={s.modalContent}>
-          <View style={s.modalHeader}>
-            <Text style={s.modalTitle}>Record Income</Text>
-            <TouchableOpacity onPress={onClose} accessibilityLabel="Close">
-              <MaterialCommunityIcons name="close" size={24} color="#6B7280" />
-            </TouchableOpacity>
-          </View>
-          <ScrollView style={s.modalBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+    <BottomSheet title="Add Income" onClose={onClose}>
             <Text style={s.hint}>For money other than student fees. Collect fees from Student Fees, so the student’s balance updates too.</Text>
             <Text style={s.label}>Income for *</Text>
             <TextInput style={s.input} value={title} onChangeText={setTitle} placeholder="e.g. Hall rent for December" placeholderTextColor="#9CA3AF" maxLength={255} />
@@ -104,17 +95,8 @@ export function IncomeFormModal({ onClose }: { onClose: () => void }) {
             </View>
             <Text style={s.label}>Notes</Text>
             <TextInput style={s.input} value={notes} onChangeText={setNotes} placeholder="Reference (optional)" placeholderTextColor="#9CA3AF" maxLength={500} />
-          </ScrollView>
-          <View style={s.modalFooter}>
-            <TouchableOpacity style={s.cancelBtn} onPress={onClose} disabled={saving}>
-              <Text style={s.cancelBtnText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[s.submitBtn, saving && s.disabled]} onPress={save} disabled={saving}>
-              {saving ? <ActivityIndicator size="small" color="#111827" /> : <Text style={s.submitBtnText}>Save Income</Text>}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    </Modal>
+      <View style={{ height: 18 }} />
+      <MoneyButton label="Save Income" busy={saving} onPress={() => void save()} />
+    </BottomSheet>
   );
 }

@@ -6,17 +6,19 @@ import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db, withTransaction } from '../shared/db/index.js';
 import {
   expenseRecords,
+  feePaymentAllocations,
   feePayments,
   feeStructures,
   incomeRecords,
   paymentOrders,
   paymentTransactions,
+  studentFeeCharges,
   users,
 } from '../shared/db/schema.js';
 import { getInstitutionTimezone } from '../institutions/institution.service.js';
 import { todayInZone } from '../shared/utils/institutionTime.js';
 import { fromPaise, toPaise } from '../fees/fee.ledger.js';
-import { buildCashBook, expensePaidPaise, type CashEntry } from './accounts.ledger.js';
+import { buildCashBook, expensePaidPaise, splitReceipt, type CashEntry } from './accounts.ledger.js';
 import type { CreateIncomeInput, UpdateIncomeInput } from './accounts.schema.js';
 
 const OPENING = 'opening_balance';
@@ -30,6 +32,9 @@ function requireDb() {
   return db;
 }
 
+/** A fee of type "Other" is not the same as other income, so it gets its own name. */
+const feeCategory = (category?: string | null) => (category === 'misc' ? 'other_fee' : category || 'student_fee');
+
 const money = (paise: number) => (paise / 100).toFixed(2);
 
 class AccountsService {
@@ -39,7 +44,7 @@ class AccountsService {
     const day = (value: unknown, fallback: Date | null) =>
       value ? String(value).slice(0, 10) : todayInZone(zone, fallback ?? new Date());
 
-    const [receipts, refunds, income, expenses] = await Promise.all([
+    const [receipts, allocations, refunds, income, expenses] = await Promise.all([
       d
         .select({ payment: feePayments, title: feeStructures.title, category: feeStructures.category, studentName: users.fullName })
         .from(feePayments)
@@ -49,6 +54,22 @@ class AccountsService {
         )
         .leftJoin(users, and(eq(users.institutionCode, feePayments.institutionCode), eq(users.id, feePayments.studentId)))
         .where(and(eq(feePayments.institutionCode, institutionCode), inArray(feePayments.status, ['paid', 'refunded']))),
+      d
+        .select({
+          paymentId: feePaymentAllocations.paymentId,
+          amount: feePaymentAllocations.amount,
+          category: studentFeeCharges.category,
+          title: studentFeeCharges.title,
+        })
+        .from(feePaymentAllocations)
+        .innerJoin(
+          studentFeeCharges,
+          and(
+            eq(studentFeeCharges.institutionCode, feePaymentAllocations.institutionCode),
+            eq(studentFeeCharges.id, feePaymentAllocations.chargeId)
+          )
+        )
+        .where(eq(feePaymentAllocations.institutionCode, institutionCode)),
       d
         .select({ tx: paymentTransactions, studentName: users.fullName })
         .from(paymentTransactions)
@@ -69,6 +90,9 @@ class AccountsService {
     ]);
 
     const refundedOrders = new Set(refunds.map((r) => r.tx.paymentOrderId));
+    const paidFor = new Map<string, typeof allocations>();
+    for (const a of allocations) paidFor.set(a.paymentId, [...(paidFor.get(a.paymentId) || []), a]);
+
     const entries: CashEntry[] = [];
     let openingPaise = 0;
 
@@ -80,12 +104,17 @@ class AccountsService {
         id: p.id,
         kind: 'fee',
         date: day(p.paymentDate, p.createdAt),
-        title: title || 'Fee payment',
+        title: [...new Set((paidFor.get(p.id) || []).map((a) => a.title))].join(', ') || title || 'Fee payment',
         party: studentName || '',
-        category: category || 'student_fee',
+        category: feeCategory(category),
         method: p.paymentMethod,
         voucherNo: p.receiptNo || '',
         amountPaise: toPaise(p.amount),
+        split: splitReceipt(
+          toPaise(p.amount),
+          (paidFor.get(p.id) || []).map((a) => ({ category: feeCategory(a.category), amountPaise: toPaise(a.amount) })),
+          feeCategory(category)
+        ),
       });
     }
     for (const { tx, studentName } of refunds) {
@@ -155,7 +184,7 @@ class AccountsService {
       refunds: fromPaise(book.totals.refund),
       incomeByCategory: byCategory(book.incomeByCategory),
       expenseByCategory: byCategory(book.expenseByCategory),
-      entries: book.lines.map(({ amountPaise: _a, debitPaise, creditPaise, balancePaise, ...line }) => ({
+      entries: book.lines.map(({ amountPaise: _a, split: _s, debitPaise, creditPaise, balancePaise, ...line }) => ({
         ...line,
         debit: fromPaise(debitPaise),
         credit: fromPaise(creditPaise),

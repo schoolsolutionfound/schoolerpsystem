@@ -304,21 +304,9 @@ export default function AccountantPayrollPersonScreen() {
                   {schedule.nextDue ? ` · Next ${schedule.nextDue}` : ''}
                 </Text>
               </View>
-              <View
-                style={[
-                  styles.statusChip,
-                  { backgroundColor: schedule.active ? '#DCFCE7' : '#F3F4F6' },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.statusChipText,
-                    { color: schedule.active ? '#16A34A' : '#6B6B6B' },
-                  ]}
-                >
-                  {schedule.active ? 'ACTIVE' : 'PAUSED'}
-                </Text>
-              </View>
+              <Text style={[styles.statusText, { color: schedule.active ? '#15803D' : '#6B7280' }]}>
+                {schedule.active ? 'Active' : 'Paused'}
+              </Text>
             </View>
             <View style={styles.scheduleActions}>
               <TouchableOpacity style={styles.smallAction} onPress={openEdit}>
@@ -390,12 +378,10 @@ export default function AccountantPayrollPersonScreen() {
                   </View>
                   <View style={{ alignItems: 'flex-end', gap: 3 }}>
                     <Text style={styles.ledgerAmount}>{formatINR(row.amount)}</Text>
-                    <View style={[styles.statusChip, { backgroundColor: chip.bg }]}>
-                      <Text style={[styles.statusChipText, { color: chip.text }]}>
+                    <Text style={[styles.statusText, { color: chip.color }]}>
                         {chip.label}
-                        {chip.label === 'PARTIAL' ? ` ${formatINR(paid)}` : ''}
+                        {chip.label === 'Part paid' ? ` ${formatINR(paid)}` : ''}
                       </Text>
-                    </View>
                   </View>
                 </View>
               );
@@ -792,8 +778,7 @@ const styles = StyleSheet.create({
   },
   smallActionText: { fontSize: 12, fontFamily: FontFamily.bold, color: '#171717' },
 
-  statusChip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5 },
-  statusChipText: { fontSize: 9, fontFamily: FontFamily.bold, letterSpacing: 0.4 },
+  statusText: { fontSize: 12.5, fontFamily: FontFamily.semibold },
 
   sectionLabel: {
     fontSize: 10,

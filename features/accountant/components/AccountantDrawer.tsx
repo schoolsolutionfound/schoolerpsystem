@@ -15,15 +15,13 @@ interface AccountantDrawerProps {
 }
 
 const PRIMARY = [
-  { key: 'overview', label: 'Overview', icon: 'view-dashboard-outline', tab: 'overview' },
-  { key: 'fees', label: 'Student Fees', icon: 'school-outline', tab: 'fees' },
-  { key: 'setup', label: 'Fee Setup', icon: 'file-cog-outline', tab: 'setup' },
-  { key: 'dues', label: 'Pending Fees', icon: 'clock-alert-outline', tab: 'dues' },
-  { key: 'approvals', label: 'Concessions', icon: 'ticket-percent-outline', tab: 'approvals' },
-  { key: 'income', label: 'Income Ledger', icon: 'cash-plus', tab: 'income' },
-  { key: 'payments', label: 'Online Payments', icon: 'credit-card-outline', tab: 'payments' },
+  { key: 'overview', label: 'Home', icon: 'view-dashboard-outline', tab: 'overview' },
+  { key: 'fees', label: 'Fees', icon: 'school-outline', tab: 'fees' },
+  { key: 'dues', label: 'Pending Fees', icon: 'account-clock-outline', tab: 'dues' },
+  { key: 'income', label: 'Income', icon: 'cash-plus', tab: 'income' },
   { key: 'expenses', label: 'Expenses', icon: 'cash-minus', tab: 'expenses' },
-  { key: 'accounts', label: 'Accounts & Tally', icon: 'calculator-variant-outline', tab: 'accounts' },
+  { key: 'payroll', label: 'Staff Payroll', icon: 'account-group-outline', tab: 'expenses-payroll' },
+  { key: 'accounts', label: 'Accounts', icon: 'calculator-variant-outline', tab: 'accounts' },
   { key: 'announcements', label: 'News', icon: 'bullhorn-outline', tab: 'announcements' },
 ];
 

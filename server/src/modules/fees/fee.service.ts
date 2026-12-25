@@ -635,6 +635,7 @@ export class FeeService {
         amount: feePaymentAllocations.amount,
         feeStructureId: studentFeeCharges.feeStructureId,
         title: studentFeeCharges.title,
+        category: studentFeeCharges.category,
       })
       .from(feePaymentAllocations)
       .innerJoin(
@@ -663,7 +664,7 @@ export class FeeService {
     const byPayment = new Map<string, any[]>();
     for (const a of allocations) {
       const list = byPayment.get(a.paymentId) || [];
-      list.push({ chargeId: a.chargeId, feeStructureId: a.feeStructureId, title: a.title, amount: a.amount });
+      list.push({ chargeId: a.chargeId, feeStructureId: a.feeStructureId, title: a.title, category: a.category, amount: a.amount });
       byPayment.set(a.paymentId, list);
     }
     return payments.map((p) => {
@@ -1284,6 +1285,7 @@ export class FeeService {
     return {
       institutionCode,
       studentCount: Number(studentTotal) || 0,
+      pendingStudentCount: new Set(ledger.filter((r) => r.balance.balancePaise > 0).map((r) => r.charge.studentId)).size,
       totals: {
         expected: Math.round(fromPaise(all.expected)),
         collected: Math.round(fromPaise(all.collected)),

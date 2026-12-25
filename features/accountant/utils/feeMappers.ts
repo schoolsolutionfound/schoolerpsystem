@@ -1,4 +1,5 @@
 import type { OtherIncomeRow } from '../../../api/accounts';
+import { FEE_CATEGORIES } from '../../shared/components/fees/feeCategories';
 import { IncomeCategory, IncomeRecord, PaymentMethod, PaymentStatus, ExpenseCategory, ExpenseRecord } from '../types/finance';
 
 export interface FeeStructureRow {
@@ -23,7 +24,7 @@ export interface FeePaymentRow {
   rollNo?: string;
   className?: string;
   paymentOrderId?: string | null;
-  allocations?: { title: string }[];
+  allocations?: { title: string; category?: string; amount: string | number }[];
   amount: string | number;
   paymentMethod?: string;
   paymentDate?: string | null;
@@ -40,7 +41,7 @@ export interface StudentRow {
   parentPhone?: string;
 }
 
-const VALID_CATEGORIES: IncomeCategory[] = ['student_fee', 'bus_fee', 'hostel_fee', 'misc'];
+const VALID_CATEGORIES = FEE_CATEGORIES.map((c) => c.value).filter((c) => c !== 'misc');
 const VALID_METHODS: PaymentMethod[] = ['upi', 'cash', 'card', 'bank_transfer', 'cheque'];
 
 function toNumber(v: string | number | null | undefined): number {
@@ -50,10 +51,10 @@ function toNumber(v: string | number | null | undefined): number {
 
 function normalizeCategory(cat?: string): IncomeCategory {
   const c = (cat || '').toLowerCase().trim();
-  if ((VALID_CATEGORIES as string[]).includes(c)) return c as IncomeCategory;
+  if (VALID_CATEGORIES.includes(c)) return c as IncomeCategory;
   if (c === 'transport' || c === 'bus') return 'bus_fee';
-  if (c === 'tuition' || c === 'fee') return 'student_fee';
-  return 'student_fee';
+  if (!c || c === 'tuition' || c === 'fee') return 'student_fee';
+  return 'other_fee';
 }
 
 function normalizeMethod(m?: string): PaymentMethod {
@@ -80,6 +81,18 @@ function parseScope(scope: StudentRow['scope']): Record<string, string> {
     }
   }
   return scope as Record<string, string>;
+}
+
+/** Splits a receipt by the kind of fee it paid; money paid in advance goes under `fallback`. */
+function receiptParts(p: FeePaymentRow, fallback: IncomeCategory): NonNullable<IncomeRecord['parts']> {
+  const parts = (p.allocations || []).map((a) => ({
+    category: normalizeCategory(a.category || fallback),
+    title: a.title,
+    amount: toNumber(a.amount),
+  }));
+  const left = Math.round((toNumber(p.amount) - parts.reduce((sum, a) => sum + a.amount, 0)) * 100) / 100;
+  if (left > 0) parts.push({ category: fallback, title: parts.length ? 'Paid in advance' : '', amount: left });
+  return parts;
 }
 
 /**
@@ -122,6 +135,7 @@ export function mapFeeData(
       feeStructureId: p.feeStructureId,
       paymentId: p.id,
       online: Boolean(p.paymentOrderId),
+      parts: receiptParts(p, normalizeCategory(fee?.category)),
     });
   }
 

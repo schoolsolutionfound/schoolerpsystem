@@ -1,66 +1,61 @@
 /**
  * @file AccountsTallyView.tsx
- * @description Accounts & Tally: the school's cash book for a period, with
- * opening and closing balances, debits, credits and a running balance. All
- * figures are computed by the server from fees, income, expenses and payroll.
+ * @description Accounts & Tally: opening balance, money in, money out and
+ * closing balance for a period. All entries and the breakdown by type open on
+ * their own pages. Every figure is computed by the server.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { FontFamily } from '../../../constants/fonts';
-import { fetchAccountStatementApi, setOpeningBalanceApi, type AccountStatement } from '../../../api/accounts';
+import { fetchAccountStatementApi, setOpeningBalanceApi, type AccountStatement, type CashBookEntry } from '../../../api/accounts';
 import { formatRupees } from '../../../api/fees';
-import { useFinanceStore } from '../store/useFinanceStore';
-import { getExpenseCategoryLabel, getIncomeCategoryLabel } from '../utils/financeUtils';
-import { generateIncomeExpenseStatementPdf } from '../utils/financePdfGenerator';
+import { ChoiceChips, parseAmount } from '../../shared/components/fees/feeUi';
+import {
+  BottomSheet,
+  EmptyNote,
+  MenuCard,
+  MoneyButton,
+  MoneyCard,
+  MonthNav,
+  SearchField,
+  TONES,
+  dayLabel,
+  moneyStyles,
+  plural,
+} from '../../shared/components/fees/moneyUi';
 import { showAlert } from '../../shared/utils/showAlert';
-import { parseAmount } from '../../shared/components/fees/feeUi';
-import { toLocalYMD } from '../../../utils/localDate';
-import { sharedFinanceStyles } from './financeStyles';
+import { useFinanceStore } from '../store/useFinanceStore';
+import { generateIncomeExpenseStatementPdf } from '../utils/financePdfGenerator';
+import { getExpenseCategoryLabel, getIncomeCategoryLabel } from '../utils/financeUtils';
+import { periodFor, type PeriodKind } from '../utils/period';
 
-type TimeRange = 'month' | 'year' | 'all';
+const PAGE = 60;
 
-const RANGES: { key: TimeRange; label: string }[] = [
-  { key: 'month', label: 'Month' },
-  { key: 'year', label: 'Financial Year' },
-  { key: 'all', label: 'All Time' },
-];
-
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const PAGE = 50;
-
-/** The period `offset` steps back from today; financial years run April to March. */
-function periodFor(range: TimeRange, offset: number): { from?: string; to?: string; label: string } {
-  const now = new Date();
-  if (range === 'all') return { label: 'All recorded entries' };
-  if (range === 'month') {
-    const first = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-    return {
-      from: toLocalYMD(first),
-      to: toLocalYMD(new Date(first.getFullYear(), first.getMonth() + 1, 0)),
-      label: `${MONTHS[first.getMonth()]} ${first.getFullYear()}`,
-    };
-  }
-  const start = (now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1) - offset;
-  return { from: `${start}-04-01`, to: `${start + 1}-03-31`, label: `April ${start} – March ${start + 1}` };
+export interface AccountsPeriod {
+  kind: PeriodKind;
+  offset: number;
 }
 
-export const AccountsTallyView: React.FC = () => {
+interface Props {
+  section?: string;
+  period: AccountsPeriod;
+  onPeriodChange: (period: AccountsPeriod) => void;
+  onOpen: (tab: string) => void;
+}
+
+export function AccountsTallyView({ section, period: chosen, onPeriodChange, onOpen }: Props) {
   // Reload whenever a payment, income or expense changes elsewhere.
   const accounts = useFinanceStore((s) => s.accounts);
   const loadFees = useFinanceStore((s) => s.loadFees);
-  const feeTotals = useFinanceStore((s) => s.feeTotals);
 
-  const [range, setRange] = useState<TimeRange>('month');
-  const [offset, setOffset] = useState(0);
   const [result, setResult] = useState<{ key: string; statement?: AccountStatement; error?: string } | null>(null);
-  const [shown, setShown] = useState(PAGE);
   const [exporting, setExporting] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [openingText, setOpeningText] = useState<string | null>(null);
   const [savingOpening, setSavingOpening] = useState(false);
 
-  const period = useMemo(() => periodFor(range, offset), [range, offset]);
+  const period = useMemo(() => periodFor(chosen.kind, chosen.offset), [chosen]);
   const { from, to } = period;
   const key = `${from}|${to}`;
 
@@ -76,16 +71,6 @@ export const AccountsTallyView: React.FC = () => {
 
   const statement = result?.key === key ? result.statement : undefined;
   const error = result?.key === key ? result.error : undefined;
-
-  const pickRange = (next: TimeRange) => {
-    setRange(next);
-    setOffset(0);
-    setShown(PAGE);
-  };
-  const step = (by: number) => {
-    setOffset((o) => Math.max(0, o + by));
-    setShown(PAGE);
-  };
 
   const exportPdf = async () => {
     if (!statement || exporting) return;
@@ -117,172 +102,188 @@ export const AccountsTallyView: React.FC = () => {
     }
   };
 
+  const nav =
+    chosen.kind === 'all' ? (
+      <Text style={styles.allTime}>{period.label}</Text>
+    ) : (
+      <MonthNav offset={chosen.offset} label={period.label} onChange={(offset) => onPeriodChange({ ...chosen, offset })} />
+    );
+  const waiting = error ? <Text style={styles.error}>{error}</Text> : !statement ? <ActivityIndicator style={styles.loader} color="#111827" /> : null;
+
+  if (section === 'entries') {
+    return (
+      <View style={moneyStyles.page}>
+        {nav}
+        {waiting}
+        {statement ? <Entries key={key} statement={statement} /> : null}
+      </View>
+    );
+  }
+  if (section === 'breakdown') {
+    return (
+      <View style={moneyStyles.page}>
+        {nav}
+        {waiting}
+        {statement ? (
+          <>
+            <Breakdown title="Money in" total={statement.totalIn} rows={statement.incomeByCategory} label={getIncomeCategoryLabel} />
+            <Breakdown title="Money out" total={statement.totalOut} rows={statement.expenseByCategory} label={getExpenseCategoryLabel} />
+          </>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
-    <View style={sharedFinanceStyles.container}>
-      <View style={sharedFinanceStyles.pageHeader}>
-        <Text style={sharedFinanceStyles.pageTitle}>Accounts & Tally</Text>
-      </View>
-
-      <View style={styles.tabsBar}>
-        {RANGES.map((r) => (
-          <TouchableOpacity key={r.key} style={[styles.tabBtn, range === r.key && styles.tabBtnActive]} onPress={() => pickRange(r.key)}>
-            <Text style={[styles.tabText, range === r.key && styles.tabTextActive]}>{r.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <View style={styles.periodRow}>
-        {range !== 'all' ? (
-          <TouchableOpacity style={styles.arrow} onPress={() => step(1)} accessibilityLabel="Previous period">
-            <MaterialCommunityIcons name="chevron-left" size={20} color="#111827" />
-          </TouchableOpacity>
-        ) : null}
-        <Text style={styles.periodText}>{period.label}</Text>
-        {range !== 'all' ? (
-          <TouchableOpacity
-            style={[styles.arrow, offset === 0 && styles.arrowOff]}
-            onPress={() => step(-1)}
-            disabled={offset === 0}
-            accessibilityLabel="Next period"
-          >
-            <MaterialCommunityIcons name="chevron-right" size={20} color="#111827" />
-          </TouchableOpacity>
-        ) : null}
-      </View>
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {!statement && !error ? <ActivityIndicator style={styles.loader} color="#111827" /> : null}
-
+    <View style={moneyStyles.page}>
+      <Text style={moneyStyles.title}>Accounts</Text>
+      {nav}
+      {waiting}
       {statement ? (
-        <>
-          <View style={styles.card}>
-            <View style={styles.tallyRow}>
-              <Text style={styles.tallyLabel}>Opening balance</Text>
-              <Text style={styles.tallyValue}>{formatRupees(statement.openingBalance)}</Text>
+        <View style={moneyStyles.card}>
+          {[
+            { label: 'Opening balance', value: formatRupees(statement.openingBalance) },
+            { label: 'Money in', value: `+ ${formatRupees(statement.totalIn)}`, color: TONES.green },
+            { label: 'Money out', value: `− ${formatRupees(statement.totalOut)}`, color: TONES.red },
+          ].map((r) => (
+            <View key={r.label} style={styles.tallyRow}>
+              <Text style={styles.tallyLabel}>{r.label}</Text>
+              <Text style={[styles.tallyValue, r.color ? { color: r.color } : null]}>{r.value}</Text>
             </View>
-            <View style={styles.tallyRow}>
-              <Text style={styles.tallyLabel}>Money in (debit)</Text>
-              <Text style={[styles.tallyValue, styles.in]}>+ {formatRupees(statement.totalIn)}</Text>
-            </View>
-            <View style={styles.tallyRow}>
-              <Text style={styles.tallyLabel}>Money out (credit)</Text>
-              <Text style={[styles.tallyValue, styles.out]}>− {formatRupees(statement.totalOut)}</Text>
-            </View>
-            <View style={[styles.tallyRow, styles.closingRow]}>
-              <Text style={styles.closingLabel}>Closing balance</Text>
-              <Text style={styles.closingValue}>{formatRupees(statement.closingBalance)}</Text>
-            </View>
-          </View>
-
-          <View style={styles.actions}>
-            <TouchableOpacity style={[styles.btn, styles.btnPrimary, exporting && styles.dim]} onPress={exportPdf} disabled={exporting}>
-              {exporting ? (
-                <ActivityIndicator size="small" color="#111827" />
-              ) : (
-                <MaterialCommunityIcons name="download" size={17} color="#111827" />
-              )}
-              <Text style={styles.btnText}>Download PDF</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.btn} onPress={() => setOpeningText(String(statement.recordedOpeningBalance || ''))}>
-              <Text style={styles.btnText}>Set Opening Balance</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={[styles.card, styles.statRow]}>
-            {[
-              { label: 'Fees', value: statement.feeCollections },
-              { label: 'Other income', value: statement.otherIncome },
-              { label: 'Dues today', value: feeTotals?.pending },
-            ].map((s, i) => (
-              <React.Fragment key={s.label}>
-                {i > 0 ? <View style={styles.statDivider} /> : null}
-                <View style={styles.stat}>
-                  <Text style={styles.statLabel}>{s.label}</Text>
-                  <Text style={styles.statValue}>{s.value === undefined ? '—' : formatRupees(s.value)}</Text>
-                </View>
-              </React.Fragment>
-            ))}
-          </View>
-
-          <Breakdown title="Income" total={statement.totalIn} rows={statement.incomeByCategory} label={getIncomeCategoryLabel} />
-          <Breakdown title="Expenses" total={statement.totalOut} rows={statement.expenseByCategory} label={getExpenseCategoryLabel} />
-
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Ledger entries ({statement.entries.length})</Text>
-            {statement.entries.length === 0 ? (
-              <Text style={styles.empty}>No money in or out in this period.</Text>
-            ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tableScroll}>
-                <View style={styles.table}>
-                  <View style={[styles.tr, styles.th]}>
-                    <Text style={[styles.cellDate, styles.thText]}>Date</Text>
-                    <Text style={[styles.cellMain, styles.thText]}>Particulars</Text>
-                    <Text style={[styles.cellNum, styles.thText]}>Debit (in)</Text>
-                    <Text style={[styles.cellNum, styles.thText]}>Credit (out)</Text>
-                    <Text style={[styles.cellNum, styles.thText]}>Balance</Text>
-                  </View>
-                  {/* Newest first; each balance is the one right after that entry. */}
-                  {[...statement.entries]
-                    .reverse()
-                    .slice(0, shown)
-                    .map((e) => (
-                      <View key={`${e.kind}-${e.id}`} style={styles.tr}>
-                        <Text style={[styles.cellDate, styles.td]}>{e.date}</Text>
-                        <View style={styles.cellMain}>
-                          <Text style={styles.tdStrong} numberOfLines={2}>
-                            {e.title}
-                          </Text>
-                          <Text style={styles.tdSub} numberOfLines={1}>
-                            {[e.party, e.voucherNo].filter(Boolean).join(' · ')}
-                          </Text>
-                        </View>
-                        <Text style={[styles.cellNum, styles.td, styles.in]}>{e.debit ? formatRupees(e.debit) : ''}</Text>
-                        <Text style={[styles.cellNum, styles.td, styles.out]}>{e.credit ? formatRupees(e.credit) : ''}</Text>
-                        <Text style={[styles.cellNum, styles.tdStrong]}>{formatRupees(e.balance)}</Text>
-                      </View>
-                    ))}
-                </View>
-              </ScrollView>
-            )}
-            {statement.entries.length > shown ? (
-              <TouchableOpacity style={[styles.btn, styles.more]} onPress={() => setShown((n) => n + PAGE)}>
-                <Text style={styles.btnText}>Show more</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        </>
-      ) : null}
-
-      <Modal visible={openingText !== null} transparent animationType="fade" onRequestClose={() => setOpeningText(null)}>
-        <View style={sharedFinanceStyles.modalOverlay}>
-          <View style={sharedFinanceStyles.modalContent}>
-            <Text style={sharedFinanceStyles.modalTitle}>Opening Balance</Text>
-            <Text style={sharedFinanceStyles.hint}>
-              Cash and bank money the school already had before the first entry in this app. It is added to every balance.
-            </Text>
-            <Text style={sharedFinanceStyles.label}>Amount (₹)</Text>
-            <TextInput
-              style={sharedFinanceStyles.input}
-              value={openingText ?? ''}
-              onChangeText={setOpeningText}
-              keyboardType="decimal-pad"
-              placeholder="0"
-              placeholderTextColor="#9CA3AF"
-            />
-            <View style={sharedFinanceStyles.modalFooter}>
-              <TouchableOpacity style={sharedFinanceStyles.cancelBtn} onPress={() => setOpeningText(null)} disabled={savingOpening}>
-                <Text style={sharedFinanceStyles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[sharedFinanceStyles.submitBtn, savingOpening && styles.dim]} onPress={saveOpening} disabled={savingOpening}>
-                <Text style={sharedFinanceStyles.submitBtnText}>{savingOpening ? 'Saving…' : 'Save'}</Text>
-              </TouchableOpacity>
-            </View>
+          ))}
+          <View style={[styles.tallyRow, styles.closingRow]}>
+            <Text style={styles.closingLabel}>Closing balance</Text>
+            <Text style={styles.closingValue}>{formatRupees(statement.closingBalance)}</Text>
           </View>
         </View>
-      </Modal>
+      ) : null}
+
+      <MenuCard
+        items={[
+          {
+            key: 'entries',
+            icon: 'format-list-bulleted',
+            title: 'All entries',
+            sub: statement ? `${plural(statement.entries.length, 'debit or credit', 'debits and credits')}, with balance` : 'Debits and credits, with balance',
+            onPress: () => onOpen('accounts-entries'),
+          },
+          { key: 'breakdown', icon: 'chart-donut', title: 'Income & expense breakdown', sub: 'By type', onPress: () => onOpen('accounts-breakdown') },
+          { key: 'period', icon: 'calendar-range', title: 'Change period', sub: 'Month, financial year or all time', onPress: () => setChoosing(true) },
+          {
+            key: 'opening',
+            icon: 'bank-outline',
+            title: 'Opening balance',
+            sub: statement?.recordedOpeningBalance ? `Set to ${formatRupees(statement.recordedOpeningBalance)}` : 'Set the starting amount',
+            onPress: () => setOpeningText(String(statement?.recordedOpeningBalance || '')),
+          },
+        ]}
+      />
+      <MoneyButton icon="download" label="Download PDF" busy={exporting} onPress={() => void exportPdf()} />
+
+      {choosing ? (
+        <BottomSheet title="Change period" onClose={() => setChoosing(false)}>
+          <ChoiceChips
+            options={[
+              { value: 'month', label: 'Month' },
+              { value: 'year', label: 'Financial year' },
+              { value: 'all', label: 'All time' },
+            ]}
+            value={chosen.kind}
+            onChange={(kind) => {
+              onPeriodChange({ kind, offset: 0 });
+              setChoosing(false);
+            }}
+          />
+          <Text style={styles.hint}>Then use the arrows on the page to go to earlier months or years.</Text>
+        </BottomSheet>
+      ) : null}
+
+      {openingText !== null ? (
+        <BottomSheet title="Opening balance" onClose={() => setOpeningText(null)}>
+          <Text style={styles.hint}>
+            Cash and bank money the school already had before the first entry in this app. It is added to every balance.
+          </Text>
+          <TextInput
+            style={styles.input}
+            value={openingText}
+            onChangeText={setOpeningText}
+            keyboardType="decimal-pad"
+            placeholder="Amount (₹)"
+            placeholderTextColor="#9CA3AF"
+            accessibilityLabel="Opening balance amount"
+          />
+          <View style={styles.save}>
+            <MoneyButton label="Save" busy={savingOpening} onPress={() => void saveOpening()} />
+          </View>
+        </BottomSheet>
+      ) : null}
     </View>
   );
-};
+}
+
+/** Newest first; each balance is the one right after that entry. Cards on a phone, a table on wide screens. */
+function Entries({ statement }: { statement: AccountStatement }) {
+  const { width } = useWindowDimensions();
+  const [query, setQuery] = useState('');
+  const [shown, setShown] = useState(PAGE);
+
+  const q = query.trim().toLowerCase();
+  const found = [...statement.entries]
+    .reverse()
+    .filter((e) => !q || `${e.title} ${e.party} ${e.voucherNo} ${e.date}`.toLowerCase().includes(q));
+  const list = found.slice(0, shown);
+  const id = (e: CashBookEntry) => `${e.kind}-${e.id}`;
+
+  return (
+    <View>
+      <SearchField value={query} onChange={setQuery} placeholder="Search name or voucher no." />
+      {found.length === 0 ? (
+        <EmptyNote text={q ? 'Nothing matches your search.' : 'No money in or out in this period.'} />
+      ) : width >= 760 ? (
+        <View style={[moneyStyles.card, styles.table]}>
+          <View style={[styles.tr, styles.th]}>
+            <Text style={[styles.cellDate, styles.thText]}>Date</Text>
+            <Text style={[styles.cellMain, styles.thText]}>Particulars</Text>
+            <Text style={[styles.cellNum, styles.thText]}>Debit (in)</Text>
+            <Text style={[styles.cellNum, styles.thText]}>Credit (out)</Text>
+            <Text style={[styles.cellNum, styles.thText]}>Balance</Text>
+          </View>
+          {list.map((e) => (
+            <View key={id(e)} style={styles.tr}>
+              <Text style={[styles.cellDate, styles.td]}>{e.date}</Text>
+              <View style={styles.cellMain}>
+                <Text style={styles.tdStrong} numberOfLines={1}>
+                  {e.party || e.title}
+                </Text>
+                <Text style={styles.tdSub} numberOfLines={1}>
+                  {[e.party ? e.title : '', e.voucherNo].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+              <Text style={[styles.cellNum, styles.td, { color: TONES.green }]}>{e.debit ? formatRupees(e.debit) : ''}</Text>
+              <Text style={[styles.cellNum, styles.td, { color: TONES.red }]}>{e.credit ? formatRupees(e.credit) : ''}</Text>
+              <Text style={[styles.cellNum, styles.tdStrong]}>{formatRupees(e.balance)}</Text>
+            </View>
+          ))}
+        </View>
+      ) : (
+        list.map((e, i) => (
+          <React.Fragment key={id(e)}>
+            {i === 0 || list[i - 1].date !== e.date ? <Text style={styles.day}>{dayLabel(e.date)}</Text> : null}
+            <MoneyCard
+              title={e.party || e.title}
+              amount={e.debit ? `+ ${formatRupees(e.debit)}` : `− ${formatRupees(e.credit)}`}
+              amountTone={e.debit ? 'green' : 'red'}
+              meta={[e.party ? e.title : '', e.voucherNo].filter(Boolean).join(' · ')}
+              status={`Balance ${formatRupees(e.balance)}`}
+              tone="grey"
+            />
+          </React.Fragment>
+        ))
+      )}
+      {found.length > shown ? <MoneyButton kind="plain" label="Show more" onPress={() => setShown((n) => n + PAGE)} /> : null}
+    </View>
+  );
+}
 
 function Breakdown({
   title,
@@ -296,7 +297,7 @@ function Breakdown({
   label: (category: string) => string;
 }) {
   return (
-    <View style={styles.card}>
+    <View style={moneyStyles.card}>
       <View style={styles.tallyRow}>
         <Text style={styles.cardTitle}>{title}</Text>
         <Text style={styles.tdStrong}>{formatRupees(total)}</Text>
@@ -323,34 +324,24 @@ function Breakdown({
 }
 
 const styles = StyleSheet.create({
-  tabsBar: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+  allTime: { fontSize: 14, fontFamily: FontFamily.bold, color: '#111827', textAlign: 'center', marginBottom: 12, lineHeight: 28 },
+  day: { fontSize: 12.5, fontFamily: FontFamily.semibold, color: '#6B7280', marginTop: 8, marginBottom: 8 },
+  hint: { fontSize: 13, fontFamily: FontFamily.medium, color: '#6B7280', marginTop: 12 },
+  input: {
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
     borderRadius: 5,
-    borderWidth: 1,
-    borderColor: '#F3EFE8',
-    padding: 3,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontSize: 15,
+    color: '#111827',
+    fontFamily: FontFamily.medium,
   },
-  tabBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 5 },
-  tabBtnActive: { backgroundColor: '#FDC836' },
-  tabText: { fontSize: 13, fontFamily: FontFamily.medium, color: '#6B7280', textAlign: 'center' },
-  tabTextActive: { fontFamily: FontFamily.bold, color: '#111827' },
-  periodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginVertical: 12, minHeight: 34 },
-  periodText: { flexShrink: 1, fontSize: 14, fontFamily: FontFamily.bold, color: '#111827', textAlign: 'center' },
-  arrow: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: '#EFE7D8',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  arrowOff: { opacity: 0.35 },
+  save: { marginTop: 16, flexDirection: 'row' },
+  table: { padding: 0, overflow: 'hidden' },
   error: { fontSize: 13, fontFamily: FontFamily.semibold, color: '#B91C1C', textAlign: 'center', marginVertical: 16 },
   loader: { marginVertical: 40 },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 5, borderWidth: 1, borderColor: '#F3EFE8', padding: 16, marginBottom: 12 },
   cardTitle: { fontSize: 16, fontFamily: FontFamily.bold, color: '#111827' },
   tallyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 5 },
   tallyLabel: { flexShrink: 1, fontSize: 13, fontFamily: FontFamily.medium, color: '#6B7280' },
@@ -358,31 +349,6 @@ const styles = StyleSheet.create({
   closingRow: { borderTopWidth: 1, borderTopColor: '#EFE7D8', marginTop: 6, paddingTop: 11 },
   closingLabel: { flexShrink: 1, fontSize: 14, fontFamily: FontFamily.bold, color: '#111827' },
   closingValue: { fontSize: 20, fontFamily: FontFamily.bold, color: '#111827' },
-  in: { color: '#15803D' },
-  out: { color: '#B91C1C' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
-  btn: {
-    flexGrow: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: '#F3EFE8',
-    backgroundColor: '#FFFFFF',
-  },
-  btnPrimary: { backgroundColor: '#FDC836', borderColor: '#FDC836' },
-  btnText: { fontSize: 13, fontFamily: FontFamily.bold, color: '#111827' },
-  dim: { opacity: 0.6 },
-  more: { marginTop: 12 },
-  statRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
-  stat: { flex: 1, alignItems: 'center' },
-  statDivider: { width: 1, height: 30, backgroundColor: '#EFE7D8' },
-  statLabel: { fontSize: 11, fontFamily: FontFamily.medium, color: '#6B7280', marginBottom: 4 },
-  statValue: { fontSize: 15, fontFamily: FontFamily.bold, color: '#111827' },
   barRow: { marginTop: 10 },
   barTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginBottom: 5 },
   barLabel: { flexShrink: 1, fontSize: 12, fontFamily: FontFamily.medium, color: '#6B7280' },
@@ -390,8 +356,6 @@ const styles = StyleSheet.create({
   track: { height: 6, borderRadius: 3, backgroundColor: '#F3EFE8', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3, backgroundColor: '#FDC836' },
   empty: { fontSize: 13, fontFamily: FontFamily.regular, color: '#6B7280', marginTop: 8 },
-  tableScroll: { flexGrow: 1 },
-  table: { flexGrow: 1, minWidth: 590, marginTop: 10 },
   tr: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: '#F3EFE8' },
   th: { backgroundColor: '#FFF8E7' },
   thText: { fontSize: 12, fontFamily: FontFamily.bold, color: '#111827' },

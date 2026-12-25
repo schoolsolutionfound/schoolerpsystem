@@ -115,7 +115,7 @@ export interface FeeReceipt {
   cancelReason: string | null;
   cancelledAt: string | null;
   createdAt: string;
-  allocations: { chargeId: string; feeStructureId: string; title: string; amount: string }[];
+  allocations: { chargeId: string; feeStructureId: string; title: string; category?: string; amount: string }[];
 }
 
 export interface LedgerTotals {
@@ -153,6 +153,10 @@ export interface DuesStudent extends LedgerTotals {
 /** GET /admin/fees/summary: institution-wide totals from the fee ledger. */
 export interface FeeSummary {
   studentCount: number;
+  /** Students who still owe something. */
+  pendingStudentCount?: number;
+  /** Concession requests waiting for the principal. */
+  pendingApprovals?: number;
   totals: { expected: number; collected: number; pending: number; collectionRate: number; overdue: number };
 }
 

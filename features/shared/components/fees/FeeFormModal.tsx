@@ -23,14 +23,8 @@ import {
   type LateFeeType,
 } from '../../../../api/fees';
 import { ChoiceChips, feeUiStyles, isIsoDate, parseAmount } from './feeUi';
+import { FEE_CATEGORIES } from './feeCategories';
 import { StudentPickerModal } from './StudentPickerModal';
-
-const CATEGORIES = [
-  { value: 'student_fee', label: 'Tuition' },
-  { value: 'bus_fee', label: 'Transport' },
-  { value: 'hostel_fee', label: 'Hostel' },
-  { value: 'misc', label: 'Other' },
-];
 
 const LATE_TYPES: { value: LateFeeType; label: string }[] = [
   { value: 'none', label: 'No late fee' },
@@ -223,7 +217,7 @@ export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSav
           />
 
           <Text style={styles.label}>Type</Text>
-          <ChoiceChips options={CATEGORIES} value={form.category} onChange={(v) => set('category', v)} />
+          <ChoiceChips options={FEE_CATEGORIES} value={form.category} onChange={(v) => set('category', v)} />
 
           <Text style={styles.label}>Applies to</Text>
           {student ? (

@@ -7,6 +7,11 @@ export type IncomeCategory =
   | 'student_fee'
   | 'bus_fee'
   | 'hostel_fee'
+  | 'uniform_fee'
+  | 'books_fee'
+  | 'exam_fee'
+  | 'admission_fee'
+  | 'other_fee'
   | 'misc'
   | 'donation'
   | 'grant'
@@ -52,6 +57,8 @@ export interface IncomeRecord {
   paymentId?: string | null;
   /** Set for income that is not a student fee (income_records). */
   otherIncome?: boolean;
+  /** What a receipt paid, by kind of fee. The parts add up to `amount`. */
+  parts?: { category: IncomeCategory; title: string; amount: number }[];
   /** Paid through the gateway: reversed with a refund, not cancelled. */
   online?: boolean;
 }
