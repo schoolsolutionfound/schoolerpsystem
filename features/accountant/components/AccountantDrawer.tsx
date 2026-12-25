@@ -18,7 +18,7 @@ const PRIMARY = [
   { key: 'overview', label: 'Overview', icon: 'view-dashboard-outline', tab: 'overview' },
   { key: 'fees', label: 'Student Fees', icon: 'school-outline', tab: 'fees' },
   { key: 'setup', label: 'Fee Setup', icon: 'file-cog-outline', tab: 'setup' },
-  { key: 'dues', label: 'Pending Dues', icon: 'clock-alert-outline', tab: 'dues' },
+  { key: 'dues', label: 'Pending Fees', icon: 'clock-alert-outline', tab: 'dues' },
   { key: 'approvals', label: 'Concessions', icon: 'ticket-percent-outline', tab: 'approvals' },
   { key: 'income', label: 'Income Ledger', icon: 'cash-plus', tab: 'income' },
   { key: 'payments', label: 'Online Payments', icon: 'credit-card-outline', tab: 'payments' },

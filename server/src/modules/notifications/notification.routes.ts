@@ -4,6 +4,8 @@ import {
   getUnreadCountHandler,
   markAsReadHandler,
   markAllAsReadHandler,
+  clearNotificationsHandler,
+  getDismissedItemsHandler,
   registerTokenHandler,
   unregisterTokenHandler,
   sendToUserHandler,
@@ -29,6 +31,9 @@ export async function notificationRoutes(fastify: FastifyInstance) {
   fastify.get('/unread-count', { preHandler: [authenticate] }, getUnreadCountHandler);
   fastify.put('/:id/read', { preHandler: [authenticate] }, markAsReadHandler);
   fastify.put('/read-all', { preHandler: [authenticate] }, markAllAsReadHandler);
+
+  fastify.post('/clear', { preHandler: [authenticate], config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, clearNotificationsHandler);
+  fastify.get('/dismissed', { preHandler: [authenticate] }, getDismissedItemsHandler);
 
   // Preferences
   fastify.get('/preferences', { preHandler: [authenticate] }, getPreferencesHandler);

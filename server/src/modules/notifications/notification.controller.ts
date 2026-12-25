@@ -1,6 +1,7 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { parseBody } from '../shared/utils/validation.js';
 import {
+  ClearNotificationsSchema,
   CreateCampaignSchema,
   RegisterTokenSchema,
   SendBatchSchema,
@@ -79,6 +80,26 @@ export async function markAllAsReadHandler(req: FastifyRequest, reply: FastifyRe
     const userId = extractUserId(req);
     const count = await notificationService.markAllAsRead(userId);
     return reply.send({ success: true, data: { marked: count } });
+  } catch (err: any) {
+    return errorResponse(reply, err);
+  }
+}
+
+export async function clearNotificationsHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const userId = extractUserId(req);
+    const body = parseBody(ClearNotificationsSchema, req.body);
+    const data = await notificationService.clear(userId, body);
+    return reply.send({ success: true, data });
+  } catch (err: any) {
+    return errorResponse(reply, err);
+  }
+}
+
+export async function getDismissedItemsHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const itemKeys = await notificationService.getDismissedItems(extractUserId(req));
+    return reply.send({ success: true, data: { itemKeys } });
   } catch (err: any) {
     return errorResponse(reply, err);
   }

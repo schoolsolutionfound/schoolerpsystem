@@ -134,7 +134,7 @@ export default function AccountantHomeScreen() {
               refreshing={refreshing}
               onRefresh={handlePullRefresh}
               tintColor="#171717"
-              colors={['#F4C430']}
+              colors={['#FDC836']}
               progressBackgroundColor="#FFFFFF"
             />
           }
@@ -175,7 +175,7 @@ export default function AccountantHomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: '#FAF8F5' },
   safe: { width: '100%', maxWidth: 1200, alignSelf: 'center', flex: 1 },
   contentScroll: { flex: 1 },
   content: { paddingBottom: 16 },
@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: '#FEE2E2',
   },
-  errorText: { fontSize: 12, color: '#991B1B', flex: 1 },
+  errorText: { fontSize: 12, fontFamily: FontFamily.regular, color: '#991B1B', flex: 1 },
   loadingText: {
     textAlign: 'center',
     fontSize: 12,
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
     width: '94%',
     maxWidth: 420,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabIconBgActive: {
-    backgroundColor: '#F4C430',
+    backgroundColor: '#FDC836',
     shadowColor: '#171717',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,

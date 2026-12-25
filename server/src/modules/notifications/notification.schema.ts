@@ -27,6 +27,14 @@ export const RegisterTokenSchema = z.object({
   deviceName: z.string().max(200).optional().default(''),
 });
 
+export const ClearNotificationsSchema = z.object({
+  /** Inbox notification ids. */
+  ids: z.array(z.string().min(1).max(100)).max(200).optional(),
+  /** Announcements (feed_<id>) and class cover alerts (transfer_...) shown in the same list. */
+  itemKeys: z.array(z.string().regex(/^(feed|transfer)_[\w-]+$/).max(200)).max(500).optional(),
+  all: z.boolean().optional(),
+});
+
 export const UnregisterTokenSchema = z.object({
   token: requiredText(500),
 });

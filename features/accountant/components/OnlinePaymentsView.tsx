@@ -34,7 +34,7 @@ type StatusFilter = 'all' | 'paid' | 'failed' | 'created' | 'expired' | 'refunde
 const PAGE_SIZE = 25;
 
 const STATUS_META: Record<string, { label: string; fg: string; bg: string; icon: string }> = {
-  paid: { label: 'PAID', fg: '#171717', bg: '#F4C430', icon: 'check-circle' },
+  paid: { label: 'PAID', fg: '#171717', bg: '#FDC836', icon: 'check-circle' },
   partially_refunded: { label: 'PART REFUND', fg: '#171717', bg: '#FFF4C7', icon: 'swap-horizontal' },
   refunded: { label: 'REFUNDED', fg: '#6B6B6B', bg: '#F7F5EE', icon: 'undo-variant' },
   authorized: { label: 'AUTHORIZED', fg: '#6B6B6B', bg: '#F7F5EE', icon: 'shield-check-outline' },
@@ -54,14 +54,14 @@ const FILTERS: { key: StatusFilter; label: string }[] = [
 ];
 
 const STATUS_ACCENT: Record<string, string> = {
-  paid: '#F4C430',
-  partially_refunded: '#F4C430',
-  refunded: '#E8E5DC',
-  authorized: '#E8E5DC',
-  created: '#E8E5DC',
+  paid: '#FDC836',
+  partially_refunded: '#FDC836',
+  refunded: '#F3EFE8',
+  authorized: '#F3EFE8',
+  created: '#F3EFE8',
   failed: '#171717',
-  expired: '#E8E5DC',
-  cancelled: '#E8E5DC',
+  expired: '#F3EFE8',
+  cancelled: '#F3EFE8',
 };
 
 const METHOD_LABELS: Record<string, string> = {
@@ -195,7 +195,7 @@ export const OnlinePaymentsView: React.FC = () => {
     return (
       <View
         key={order.orderId}
-        style={[styles.row, { borderLeftWidth: 3, borderLeftColor: STATUS_ACCENT[order.status] || '#E8E5DC' }]}
+        style={[styles.row, { borderLeftWidth: 3, borderLeftColor: STATUS_ACCENT[order.status] || '#F3EFE8' }]}
       >
         <View style={styles.rowLeft}>
           <View style={styles.rowTop}>
@@ -331,9 +331,8 @@ const styles = StyleSheet.create({
   container: { paddingHorizontal: 16, paddingTop: 6 },
   headerTitle: {
     fontSize: 20,
-    fontWeight: '800',
     color: '#111827',
-    fontFamily: FontFamily.extrabold,
+    fontFamily: FontFamily.bold,
     letterSpacing: -0.2,
   },
   headerSub: {
@@ -345,43 +344,43 @@ const styles = StyleSheet.create({
   },
   heroCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     padding: 16,
     marginBottom: 12,
   },
   heroLabel: {
     fontSize: 10,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#B8860B',
     letterSpacing: 1.2,
   },
-  heroAmount: { fontSize: 26, fontWeight: '900', color: '#111827', marginTop: 3 },
+  heroAmount: { fontSize: 26, fontFamily: FontFamily.bold, color: '#111827', marginTop: 3 },
   heroStatsRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   heroStatBox: {
     flex: 1,
     backgroundColor: '#F9FAFB',
-    borderRadius: 10,
+    borderRadius: 5,
     borderWidth: 1,
     borderColor: '#F3F4F6',
     paddingVertical: 8,
     alignItems: 'center',
   },
-  heroStatValue: { fontSize: 15, fontWeight: '800', color: '#111827' },
-  heroStatLabel: { fontSize: 9, color: '#6B7280', marginTop: 2 },
+  heroStatValue: { fontSize: 15, fontFamily: FontFamily.bold, color: '#111827' },
+  heroStatLabel: { fontSize: 9, fontFamily: FontFamily.regular, color: '#6B7280', marginTop: 2 },
   chipRow: { flexGrow: 0, marginBottom: 10 },
   chip: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 5,
     marginRight: 8,
   },
-  chipActive: { backgroundColor: '#F4C430', borderColor: '#F4C430' },
-  chipText: { fontSize: 12, fontWeight: '700', color: '#6B6B6B', fontFamily: FontFamily.bold },
+  chipActive: { backgroundColor: '#FDC836', borderColor: '#FDC836' },
+  chipText: { fontSize: 12, color: '#6B6B6B', fontFamily: FontFamily.bold },
   chipTextActive: { color: '#171717' },
   centerBox: { alignItems: 'center', paddingVertical: 40, gap: 8 },
   centerText: {
@@ -391,22 +390,22 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: 30,
   },
-  emptyTitle: { fontSize: 15, fontWeight: '800', color: '#171717', fontFamily: FontFamily.extrabold },
-  retryBtn: { backgroundColor: '#F4C430', paddingHorizontal: 22, paddingVertical: 9, borderRadius: 5 },
-  retryBtnText: { fontSize: 13, fontWeight: '800', color: '#171717', fontFamily: FontFamily.extrabold },
+  emptyTitle: { fontSize: 15, color: '#171717', fontFamily: FontFamily.bold },
+  retryBtn: { backgroundColor: '#FDC836', paddingHorizontal: 22, paddingVertical: 9, borderRadius: 5 },
+  retryBtnText: { fontSize: 13, color: '#171717', fontFamily: FontFamily.bold },
   list: { paddingBottom: 24, gap: 10 },
   countText: { fontSize: 11, color: '#6B6B6B', fontFamily: FontFamily.regular },
   row: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 5,
     borderWidth: 1,
     borderColor: '#E5E7EB',
     padding: 14,
   },
   rowLeft: { gap: 4 },
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
-  studentName: { flex: 1, fontSize: 14, fontWeight: '700', color: '#171717', fontFamily: FontFamily.bold },
-  amount: { fontSize: 15, fontWeight: '800', color: '#171717', fontFamily: FontFamily.extrabold },
+  studentName: { flex: 1, fontSize: 14, color: '#171717', fontFamily: FontFamily.bold },
+  amount: { fontSize: 15, color: '#171717', fontFamily: FontFamily.bold },
   rowMeta: { fontSize: 11, color: '#6B6B6B', fontFamily: FontFamily.regular },
   rowBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   statusTag: {
@@ -417,7 +416,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 5,
   },
-  statusTagText: { fontSize: 9, fontWeight: '800', fontFamily: FontFamily.extrabold, letterSpacing: 0.3 },
+  statusTagText: { fontSize: 9, fontFamily: FontFamily.bold, letterSpacing: 0.3 },
   dateText: { fontSize: 10.5, color: '#6B6B6B', fontFamily: FontFamily.regular },
   failureText: { fontSize: 11, color: '#171717', fontFamily: FontFamily.regular, marginTop: 2, fontStyle: 'italic' },
   gatewayId: { fontSize: 10, color: '#9A9A9A', fontFamily: FontFamily.regular, marginTop: 2 },
@@ -430,20 +429,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#171717',
     backgroundColor: '#F9FAFB',
-    borderRadius: 10,
+    borderRadius: 5,
     paddingVertical: 8,
     alignSelf: 'flex-start',
     paddingHorizontal: 14,
   },
-  refundBtnText: { fontSize: 12, fontWeight: '800', color: '#171717', fontFamily: FontFamily.extrabold },
+  refundBtnText: { fontSize: 12, color: '#171717', fontFamily: FontFamily.bold },
   loadMoreBtn: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E8E5DC',
-    borderRadius: 10,
+    borderColor: '#F3EFE8',
+    borderRadius: 5,
     paddingVertical: 12,
     alignItems: 'center',
     marginTop: 4,
   },
-  loadMoreText: { fontSize: 13, fontWeight: '700', color: '#171717', fontFamily: FontFamily.bold },
+  loadMoreText: { fontSize: 13, color: '#171717', fontFamily: FontFamily.bold },
 });

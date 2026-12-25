@@ -24,7 +24,7 @@ import {
 } from '../shared/db/index.js';
 import { feeService, type FeeActor } from '../fees/fee.service.js';
 import { studentClasses, users, studentDocuments, expenseRecords, placementMembers, busRoutes, busVehicles } from '../shared/db/schema.js';
-import { and as andSql, eq as eqSql, ne as neSql, desc as descSql, inArray as inArraySql } from 'drizzle-orm';
+import { and as andSql, eq as eqSql, ne as neSql, desc as descSql, inArray as inArraySql, sql as sqlTag } from 'drizzle-orm';
 import { admin, isFirebaseAdminInitialized } from '../shared/config/firebase.js';
 import { invalidateVerifiedTokensForUid } from '../shared/middleware/verifiedTokenCache.js';
 import { resolveProvisionPassword, validatePasswordStrength } from '../shared/utils/password.js';
@@ -2504,7 +2504,29 @@ export class AdminService {
     if (!db) throw Object.assign(new Error('Database not available'), { statusCode: 500 });
     const id = `exp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const invoiceNo = `EXP-${Date.now().toString().slice(-6)}`;
-    const [result] = await db.insert(expenseRecords).values({
+    return withTransaction(async (tx: any) => {
+      // Serialise per institution so a double tap cannot record the bill twice.
+      await tx.execute(sqlTag`SELECT pg_advisory_xact_lock(hashtext(${`expense:${institutionCode}`}))`);
+      const [repeat] = await tx
+        .select({ invoiceNo: expenseRecords.invoiceNo })
+        .from(expenseRecords)
+        .where(
+          andSql(
+            eqSql(expenseRecords.institutionCode, institutionCode),
+            eqSql(expenseRecords.title, data.title),
+            eqSql(expenseRecords.payeeName, data.payeeName),
+            sqlTag`${expenseRecords.amount} = ${String(data.amount)}::numeric`,
+            sqlTag`${expenseRecords.createdAt} > now() - interval '20 seconds'`
+          )
+        )
+        .limit(1);
+      if (repeat) {
+        throw Object.assign(new Error(`This expense was just recorded as ${repeat.invoiceNo}.`), {
+          statusCode: 409,
+          code: 'DUPLICATE_EXPENSE',
+        });
+      }
+    const [result] = await tx.insert(expenseRecords).values({
       id,
       institutionCode,
       title: data.title,
@@ -2523,13 +2545,29 @@ export class AdminService {
       createdBy: data.createdBy,
     }).returning();
     return result;
+    });
   }
 
   async updateExpense(id: string, institutionCode: string, data: any) {
     if (!db) throw Object.assign(new Error('Database not available'), { statusCode: 500 });
+    const patch: Record<string, any> = { ...data, updatedAt: new Date() };
+    if (data.status !== undefined || data.amount !== undefined) {
+      const [existing] = await db
+        .select()
+        .from(expenseRecords)
+        .where(andSql(eqSql(expenseRecords.id, id), eqSql(expenseRecords.institutionCode, institutionCode)));
+      if (!existing) throw Object.assign(new Error('Expense not found'), { statusCode: 404 });
+      // Payroll balances and the accounts read paid_amount, so it has to
+      // follow the status: paid in full, or (when un-paid) nothing.
+      if (existing.scheduleId) {
+        const status = data.status ?? existing.status;
+        if (status === 'paid') patch.paidAmount = String(data.amount ?? existing.amount);
+        else if (existing.status === 'paid') patch.paidAmount = '0';
+      }
+    }
     const [result] = await db
       .update(expenseRecords)
-      .set(data)
+      .set(patch)
       .where(andSql(eqSql(expenseRecords.id, id), eqSql(expenseRecords.institutionCode, institutionCode)))
       .returning();
     if (!result) throw Object.assign(new Error('Expense not found'), { statusCode: 404 });

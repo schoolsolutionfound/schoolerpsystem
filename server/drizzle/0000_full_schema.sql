@@ -1,6 +1,31 @@
 -- Full schema baseline for an empty PostgreSQL database.
 -- Generated from src/modules/shared/db/schema.ts.
 -- Idempotent DDL, but db:bootstrap refuses to run on a non-empty public schema.
+CREATE TABLE IF NOT EXISTS "income_records" (
+	"id" text PRIMARY KEY NOT NULL,
+	"institution_code" varchar(100) NOT NULL,
+	"title" varchar(255) NOT NULL,
+	"category" varchar(50) DEFAULT 'misc' NOT NULL,
+	"payer_name" varchar(255) DEFAULT '' NOT NULL,
+	"amount" numeric(12, 2) NOT NULL,
+	"payment_method" varchar(30) DEFAULT 'cash' NOT NULL,
+	"payment_date" date NOT NULL,
+	"status" varchar(20) DEFAULT 'paid' NOT NULL,
+	"voucher_no" varchar(50) DEFAULT '' NOT NULL,
+	"notes" text,
+	"cancelled_at" timestamp,
+	"cancelled_by" text,
+	"cancel_reason" text,
+	"created_by" text,
+	"created_at" timestamp DEFAULT now(),
+	"updated_at" timestamp DEFAULT now()
+);--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "notification_dismissals" (
+	"id" text PRIMARY KEY NOT NULL,
+	"user_id" text NOT NULL,
+	"item_key" varchar(200) NOT NULL,
+	"created_at" timestamp DEFAULT now()
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "academic_sessions" (
 	"id" text PRIMARY KEY NOT NULL,
 	"institution_code" varchar(100) NOT NULL,
@@ -716,6 +741,7 @@ CREATE TABLE IF NOT EXISTS "notifications" (
 	"failed_at" timestamp,
 	"error_message" text DEFAULT '',
 	"retry_count" integer DEFAULT 0 NOT NULL,
+	"cleared_at" timestamp,
 	"created_at" timestamp DEFAULT now()
 );
 --> statement-breakpoint
@@ -1033,8 +1059,11 @@ CREATE TABLE IF NOT EXISTS "users" (
 	CONSTRAINT "users_email_unique" UNIQUE("email")
 );
 --> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "idx_income_records_inst_date" ON "income_records" USING btree ("institution_code","payment_date");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "idx_academic_sessions_inst" ON "academic_sessions" USING btree ("institution_code");
 --> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "uq_income_records_opening_balance" ON "income_records" USING btree ("institution_code") WHERE category = 'opening_balance' AND status = 'paid';--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "uq_notification_dismissals_user_item" ON "notification_dismissals" USING btree ("user_id","item_key");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_academic_sessions_inst_name" ON "academic_sessions" USING btree ("institution_code","name");
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "idx_admission_apps_inst" ON "admission_applications" USING btree ("institution_code");
@@ -1466,6 +1495,17 @@ CREATE INDEX IF NOT EXISTS "idx_users_admin_role" ON "users" USING btree ("role"
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_users_inst_id" ON "users" USING btree ("institution_code","id");
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_users_inst_uid" ON "users" USING btree ("institution_code","firebase_uid");
+--> statement-breakpoint
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'fk_notification_dismissals_user'
+      AND conrelid = 'public."notification_dismissals"'::regclass
+  ) THEN
+    ALTER TABLE "notification_dismissals" ADD CONSTRAINT "fk_notification_dismissals_user" FOREIGN KEY ("user_id") REFERENCES "public"."users"("firebase_uid") ON DELETE cascade ON UPDATE no action;
+  END IF;
+END $$;
 --> statement-breakpoint
 DO $$
 BEGIN

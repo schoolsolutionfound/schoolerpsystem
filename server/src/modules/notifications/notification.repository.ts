@@ -84,7 +84,7 @@ export async function getNotificationsByRecipient(
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
 
-  const conditions = [eq(schema.notifications.recipientId, recipientId)];
+  const conditions = [eq(schema.notifications.recipientId, recipientId), isNull(schema.notifications.clearedAt)];
   if (opts.unreadOnly) {
     conditions.push(isNull(schema.notifications.readAt));
   }
@@ -115,8 +115,54 @@ export async function getUnreadCount(recipientId: string): Promise<number> {
   const rows = await d
     .select({ total: count() })
     .from(schema.notifications)
-    .where(and(eq(schema.notifications.recipientId, recipientId), isNull(schema.notifications.readAt)));
+    .where(
+      and(
+        eq(schema.notifications.recipientId, recipientId),
+        isNull(schema.notifications.readAt),
+        isNull(schema.notifications.clearedAt)
+      )
+    );
   return rows[0]?.total ?? 0;
+}
+
+/**
+ * Clears notifications for good. `ids` clears those; `all` clears every
+ * one, including older pages the app never loaded.
+ */
+export async function clearNotifications(
+  recipientId: string,
+  opts: { ids?: string[]; all?: boolean }
+): Promise<number> {
+  const d = requireDb();
+  const conditions = [eq(schema.notifications.recipientId, recipientId), isNull(schema.notifications.clearedAt)];
+  if (!opts.all) {
+    if (!opts.ids?.length) return 0;
+    conditions.push(inArray(schema.notifications.id, opts.ids));
+  }
+  const rows = await d
+    .update(schema.notifications)
+    .set({ clearedAt: new Date(), readAt: sql`COALESCE(${schema.notifications.readAt}, now())` })
+    .where(and(...conditions))
+    .returning({ id: schema.notifications.id });
+  return rows.length;
+}
+
+export async function dismissItems(userId: string, itemKeys: string[]): Promise<void> {
+  if (itemKeys.length === 0) return;
+  const d = requireDb();
+  await d
+    .insert(schema.notificationDismissals)
+    .values(itemKeys.map((itemKey) => ({ userId, itemKey })))
+    .onConflictDoNothing();
+}
+
+export async function getDismissedItems(userId: string): Promise<string[]> {
+  const d = requireDb();
+  const rows = await d
+    .select({ itemKey: schema.notificationDismissals.itemKey })
+    .from(schema.notificationDismissals)
+    .where(eq(schema.notificationDismissals.userId, userId));
+  return rows.map((r) => r.itemKey);
 }
 
 export async function markAsRead(id: string, recipientId: string): Promise<void> {
