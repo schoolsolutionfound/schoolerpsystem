@@ -21,7 +21,9 @@ export const getIncomeCategoryLabel = (cat: string): string => {
     case 'student_fee': return 'Student Fee';
     case 'bus_fee':     return 'Bus Fee';
     case 'hostel_fee':  return 'Hostel Fee';
-    case 'misc':        return 'Misc Income';
+    case 'misc':        return 'Other Income';
+    case 'sale':        return 'Sales';
+    case 'fee_refund':  return 'Fee Refunds';
     default:            return cat ? humanizeCategory(cat) : 'Unspecified';
   }
 };
@@ -70,6 +72,10 @@ export const getExpenseCategoryColor = (
     default:                return { bg: '#F1F5F9', text: '#475569' };
   }
 };
+
+/** Money actually paid out so far: part-paid salaries count for the part paid. */
+export const expensePaidAmount = (r: { status: string; amount: number; paidAmount?: number }): number =>
+  r.status === 'paid' ? r.amount : Math.min(r.paidAmount || 0, r.amount);
 
 /** Sums the `amount` field of all paid records matching a category key */
 export function getCategoryTotal<

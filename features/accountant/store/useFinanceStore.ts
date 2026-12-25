@@ -26,12 +26,9 @@ import {
   fetchFeesApi,
   fetchFeePaymentsApi,
   fetchExpensesApi,
-  createFeePaymentApi,
   createExpenseApi,
   updateFeePaymentApi,
-  updateFeeApi,
   updateExpenseApi,
-  deleteFeeApi,
   deleteExpenseApi,
 } from '../../../api/admin';
 import {
@@ -44,7 +41,17 @@ import {
   addPayrollBonusApi,
   generateDuePayrollApi,
 } from '../../../api/payroll';
-import { mapFeeData, mapExpenseRecords } from '../utils/feeMappers';
+import { mapFeeData, mapExpenseRecords, mapOtherIncome } from '../utils/feeMappers';
+import { expensePaidAmount } from '../utils/financeUtils';
+import {
+  cancelOtherIncomeApi,
+  createOtherIncomeApi,
+  fetchAccountStatementApi,
+  fetchOtherIncomeApi,
+  updateOtherIncomeApi,
+  type AccountStatement,
+  type OtherIncomeInput,
+} from '../../../api/accounts';
 import { cancelReceiptApi, fetchFeeSummaryApi, type FeeSummary } from '../../../api/fees';
 import { toLocalYMD } from '../../../utils/localDate';
 
@@ -80,6 +87,8 @@ interface FinanceState {
   expenseRecords: ExpenseRecord[];
   /** Server-computed dues totals. Receipts alone cannot say what is unpaid. */
   feeTotals: FeeSummary['totals'] | null;
+  /** All-time cash book: the one source for money in, money out and balance. */
+  accounts: AccountStatement | null;
   loaded: boolean;
   loading: boolean;
   error: string | null;
@@ -90,17 +99,16 @@ interface FinanceState {
   setIncomeRecords: (records: IncomeRecord[]) => void;
   setExpenseRecords: (records: ExpenseRecord[]) => void;
 
-  addIncome: (record: Omit<IncomeRecord, 'id' | 'receiptNo'>) => void;
+  /** Saves income that is not a student fee; returns its voucher number. */
+  addIncome: (input: OtherIncomeInput) => Promise<string>;
   addExpense: (record: Omit<ExpenseRecord, 'id' | 'invoiceNo'>) => Promise<void>;
   updateIncomeRecord: (id: string, updates: Partial<IncomeRecord>) => Promise<void>;
   updateExpenseRecord: (id: string, updates: Partial<ExpenseRecord>) => Promise<void>;
-  updateIncomeStatus: (id: string, status: PaymentStatus) => void;
   updateExpenseStatus: (id: string, status: PaymentStatus) => Promise<void>;
-  /** Cancels a receipt (with a reason) or deletes an unpaid fee. */
-  deleteIncome: (id: string, reason?: string) => Promise<void>;
+  /** Cancels a receipt or income entry. It stays on record with the reason. */
+  deleteIncome: (id: string, reason: string) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
 
-  collectStudentFee: (id: string, paymentMethod: PaymentMethod) => Promise<void>;
   disburseSalary: (id: string, paymentMethod: PaymentMethod) => Promise<void>;
 
   payrollSchedules: PayrollSchedule[];
@@ -149,10 +157,14 @@ interface FinanceState {
   getBusMaintenanceTotal: () => number;
 }
 
+let feesLoad: Promise<void> | null = null;
+let nextFeesLoad: Promise<void> | null = null;
+
 export const useFinanceStore = create<FinanceState>((set, get) => ({
   incomeRecords: [],
   expenseRecords: [],
   feeTotals: null,
+  accounts: null,
   loaded: false,
   loading: false,
   error: null,
@@ -164,14 +176,24 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   payrollDetail: null,
   payrollLoading: false,
 
-  loadFees: async () => {
-    if (get().loading) return;
+  loadFees: () => {
+    // A save that lands during a load must still show, so queue one more load.
+    if (feesLoad) {
+      nextFeesLoad ??= feesLoad.then(() => {
+        nextFeesLoad = null;
+        return get().loadFees();
+      });
+      return nextFeesLoad;
+    }
+    const load = async () => {
     set({ loading: true, error: null });
     try {
-      const [feesRes, paymentsRes, expensesRes, summaryRes] = await Promise.all([
+      const [feesRes, paymentsRes, expensesRes, otherIncome, accounts, summaryRes] = await Promise.all([
         fetchFeesApi(),
         fetchFeePaymentsApi(),
         fetchExpensesApi(),
+        fetchOtherIncomeApi(),
+        fetchAccountStatementApi(),
         // Ledger totals are supplementary: never fail the whole load on them.
         fetchFeeSummaryApi().catch(() => null),
       ]);
@@ -182,7 +204,10 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       const students: any[] = [];
       const expenses = Array.isArray(expensesRes) ? expensesRes : [];
       set({
-        incomeRecords: mapFeeData(fees, payments, students),
+        incomeRecords: [...mapFeeData(fees, payments, students), ...mapOtherIncome(otherIncome)].sort((a, b) =>
+          b.paymentDate.localeCompare(a.paymentDate)
+        ),
+        accounts,
         expenseRecords: mapExpenseRecords(expenses),
         feeTotals: summaryRes?.totals ?? null,
         loaded: true,
@@ -191,22 +216,23 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     } catch (err: any) {
       set({ loading: false, loaded: true, error: err?.message || 'Failed to load fees' });
     }
+    };
+    feesLoad = load().finally(() => {
+      feesLoad = null;
+    });
+    return feesLoad;
   },
 
   setIncomeRecords: (records) => set({ incomeRecords: records, loaded: true, loading: false }),
   setExpenseRecords: (records) => set({ expenseRecords: records, loaded: true }),
 
-  addIncome: (record) => {
-    const newId = `inc-${Date.now()}`;
-    // Manual income is a client-side entry (no fee structure to attach).
-    // Never fabricate a receipt number — real receipts (REC-YYYYMM-NNNN) are
-    // issued by the server inside the payment transaction (webhook / collect).
-    set((state) => ({
-      incomeRecords: [{ ...record, id: newId, receiptNo: '' }, ...state.incomeRecords],
-    }));
+  addIncome: async (input) => {
+    const created = await createOtherIncomeApi(input);
+    await get().loadFees();
+    return created.voucherNo;
   },
 
-  addExpense: async (record) => {
+    addExpense: async (record) => {
     const newId = `exp-${Date.now()}`;
     const prev = get().expenseRecords;
     set({ expenseRecords: [{ ...record, id: newId, invoiceNo: '' }, ...prev], error: null });
@@ -233,32 +259,19 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   },
 
   updateIncomeRecord: async (id, updates) => {
-    const prev = get().incomeRecords;
-    set({ incomeRecords: prev.map((item) => (item.id === id ? { ...item, ...updates } : item)) });
-    const target = prev.find((item) => item.id === id);
-    if (!target) return;
-    try {
-      if (target.paymentId) {
-        await updateFeePaymentApi(target.paymentId, {
-          amount: updates.amount ?? target.amount,
-          status: updates.status ?? target.status,
-          paymentMethod: updates.paymentMethod ?? target.paymentMethod,
-          paymentDate: updates.paymentDate ?? target.paymentDate,
-          notes: updates.notes ?? target.notes,
-        });
-      } else if (target.feeStructureId) {
-        await updateFeeApi(target.feeStructureId, {
-          amount: updates.amount ?? target.amount,
-          dueDate: updates.dueDate ?? target.dueDate,
-        });
-      }
-      await get().loadFees();
-    } catch (err: any) {
-      set({ incomeRecords: prev, error: err?.message || 'Failed to update fee record' });
-    }
+    const target = get().incomeRecords.find((item) => item.id === id);
+    if (!target) throw new Error('This receipt is no longer in the list. Refresh and try again.');
+    const patch = {
+      paymentMethod: updates.paymentMethod === 'unknown' ? undefined : updates.paymentMethod,
+      paymentDate: updates.paymentDate || undefined,
+      notes: updates.notes,
+    };
+    if (target.otherIncome) await updateOtherIncomeApi(target.id, patch);
+    else await updateFeePaymentApi(target.paymentId || target.id, patch);
+    await get().loadFees();
   },
 
-  updateExpenseRecord: async (id, updates) => {
+    updateExpenseRecord: async (id, updates) => {
     const prev = get().expenseRecords;
     set({
       expenseRecords: prev.map((item) => (item.id === id ? { ...item, ...updates } : item)),
@@ -285,14 +298,6 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     }
   },
 
-  updateIncomeStatus: (id, status) => {
-    set((state) => ({
-      incomeRecords: state.incomeRecords.map((item) =>
-        item.id === id ? { ...item, status } : item
-      ),
-    }));
-  },
-
   updateExpenseStatus: async (id, status) => {
     const prev = get().expenseRecords;
     set({
@@ -303,52 +308,6 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       await get().loadFees();
     } catch (err: any) {
       set({ expenseRecords: prev, error: err?.message || 'Failed to update expense status' });
-      throw err;
-    }
-  },
-
-  collectStudentFee: async (id, paymentMethod) => {
-    const prev = get().incomeRecords;
-    const target = prev.find((item) => item.id === id);
-    if (!target) return;
-    const today = toLocalYMD();
-    try {
-      if (target.paymentId) {
-        await updateFeePaymentApi(target.paymentId, {
-          status: 'paid',
-          paymentMethod,
-          paymentDate: today,
-          amount: target.amount,
-        });
-      } else if (target.feeStructureId && target.studentId) {
-        await createFeePaymentApi({
-          feeStructureId: target.feeStructureId,
-          studentId: target.studentId,
-          amount: target.amount,
-          paymentMethod,
-          paymentDate: today,
-          status: 'paid',
-          notes: 'Collected by Accountant',
-        });
-      } else {
-        set({
-          incomeRecords: prev.map((item) =>
-            item.id === id
-              ? {
-                  ...item,
-                  status: 'paid',
-                  paymentMethod,
-                  paymentDate: today,
-                  notes: (item.notes ? item.notes + ' • ' : '') + 'Collected by Accountant',
-                }
-              : item
-          ),
-        });
-        return;
-      }
-      await get().loadFees();
-    } catch (err: any) {
-      set({ error: err?.message || 'Failed to collect fee' });
       throw err;
     }
   },
@@ -511,24 +470,16 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   },
 
   deleteIncome: async (id, reason) => {
-    const prev = get().incomeRecords;
-    const target = prev.find((item) => item.id === id);
+    const target = get().incomeRecords.find((item) => item.id === id);
     if (!target) return;
-    try {
-      if (target.paymentId) {
-        // Receipts are never deleted: they are cancelled with a reason and
-        // stay on record; the fees they paid become due again.
-        await cancelReceiptApi(target.paymentId, reason?.trim() || 'Cancelled from the fee records screen');
-      } else if (target.feeStructureId) {
-        await deleteFeeApi(target.feeStructureId);
-      }
-      await get().loadFees();
-    } catch (err: any) {
-      set({ error: err?.message || 'Failed to cancel fee record' });
-    }
+    // Cancelled entries keep their reason and stay on record; the fees a
+    // receipt paid become due again.
+    if (target.otherIncome) await cancelOtherIncomeApi(target.id, reason);
+    else await cancelReceiptApi(target.paymentId || target.id, reason);
+    await get().loadFees();
   },
 
-  deleteExpense: async (id) => {
+    deleteExpense: async (id) => {
     const prev = get().expenseRecords;
     set({ expenseRecords: prev.filter((item) => item.id !== id) });
     try {
@@ -547,12 +498,10 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   },
 
   getTotalExpenses: () => {
-    return get()
-      .expenseRecords.filter((r) => r.status === 'paid')
-      .reduce((sum, r) => sum + r.amount, 0);
+    return get().expenseRecords.reduce((sum, r) => sum + expensePaidAmount(r), 0);
   },
 
-  getNetTally: () => {
+    getNetTally: () => {
     return get().getTotalIncome() - get().getTotalExpenses();
   },
 
@@ -563,12 +512,10 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   },
 
   getPendingExpenseTotal: () => {
-    return get()
-      .expenseRecords.filter((r) => r.status !== 'paid')
-      .reduce((sum, r) => sum + r.amount, 0);
+    return get().expenseRecords.reduce((sum, r) => sum + r.amount - expensePaidAmount(r), 0);
   },
 
-  getPendingStudentFees: () => {
+    getPendingStudentFees: () => {
     return get().incomeRecords.filter(
       (r) => r.status !== 'paid' && (r.category === 'student_fee' || r.category === 'hostel_fee' || r.category === 'bus_fee')
     );

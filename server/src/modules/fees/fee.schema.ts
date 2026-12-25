@@ -37,6 +37,8 @@ export const DuesQuerySchema = z.object({
     .transform((v) => v === true || v === 'true' || v === '1'),
 });
 
+export const StudentSearchQuerySchema = z.object({ q: z.string().trim().max(100).optional() });
+
 export const CollectionsQuerySchema = z
   .object({
     from: z.string().regex(dateRegex, 'from must be YYYY-MM-DD'),

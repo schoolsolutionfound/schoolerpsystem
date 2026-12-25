@@ -3,7 +3,19 @@
  * @description Data models and types for the School Finance & Accounting module.
  */
 
-export type IncomeCategory = 'student_fee' | 'bus_fee' | 'hostel_fee' | 'misc';
+export type IncomeCategory =
+  | 'student_fee'
+  | 'bus_fee'
+  | 'hostel_fee'
+  | 'misc'
+  | 'donation'
+  | 'grant'
+  | 'rent'
+  | 'interest'
+  | 'sale';
+
+/** Categories for income that is not a student fee. */
+export const OTHER_INCOME_CATEGORIES: IncomeCategory[] = ['donation', 'grant', 'rent', 'interest', 'sale', 'misc'];
 
 export type ExpenseCategory =
   | 'salary'
@@ -38,6 +50,10 @@ export interface IncomeRecord {
   notes?: string;
   feeStructureId?: string;
   paymentId?: string | null;
+  /** Set for income that is not a student fee (income_records). */
+  otherIncome?: boolean;
+  /** Paid through the gateway: reversed with a refund, not cancelled. */
+  online?: boolean;
 }
 
 export interface ExpenseRecord {

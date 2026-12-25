@@ -113,6 +113,8 @@ export interface AdjustmentInput {
 
 export interface LedgerRow {
   charge: typeof studentFeeCharges.$inferSelect;
+  /** The fee was assigned to this student alone, not to a class. */
+  individual: boolean;
   lateRule: LateFeeRule;
   balance: ChargeBalance;
   lastPayment: { id: string; receiptNo: string | null; paymentDate: string; paymentMethod: string } | null;
@@ -131,6 +133,19 @@ function dateOnly(value: unknown): string {
   if (!value) return '';
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   return String(value).slice(0, 10);
+}
+
+/** Class label stored on the student's own record. */
+function scopeClassName(scope: unknown): string {
+  let value: any = scope;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return '';
+    }
+  }
+  return String(value?.classSectionName || '');
 }
 
 export class FeeService {
@@ -243,6 +258,7 @@ export class FeeService {
     const chargeRows = await exec
       .select({
         charge: studentFeeCharges,
+        structureStudentId: feeStructures.studentId,
         lateFeeType: feeStructures.lateFeeType,
         lateFeeAmount: feeStructures.lateFeeAmount,
         lateFeeGraceDays: feeStructures.lateFeeGraceDays,
@@ -351,6 +367,7 @@ export class FeeService {
       const last = [...alloc].sort((a, b) => b.date.localeCompare(a.date))[0];
       return {
         charge,
+        individual: Boolean(r.structureStudentId),
         lateRule,
         balance,
         lastPayment: last
@@ -480,6 +497,18 @@ export class FeeService {
       const amountChanged = input.amount !== undefined && toPaise(input.amount) !== toPaise(existing.amount);
       const replaceInstallments = Boolean(input.installments && input.installments.length > 0);
       const inUse = await this.structureInUse(tx, institutionCode, id);
+
+      if (amountChanged && inUse && !replaceInstallments) {
+        const charges = await this.loadLedger(institutionCode, { feeStructureId: id }, await institutionToday(institutionCode), tx);
+        const settled = Math.max(0, ...charges.map((r) => r.balance.paidPaise + r.balance.deductionsPaise));
+        if (toPaise(amount) < settled) {
+          throw httpError(
+            409,
+            'AMOUNT_BELOW_PAID',
+            `${fromPaise(settled)} is already paid or waived on this fee, so its amount cannot be lower than that.`
+          );
+        }
+      }
 
       if (targetChanged || replaceInstallments) {
         if (inUse) {
@@ -622,7 +651,7 @@ export class FeeService {
         )
       );
     const people = await d
-      .select({ id: users.id, fullName: users.fullName, rollNo: users.rollNoOrUSN })
+      .select({ id: users.id, fullName: users.fullName, rollNo: users.rollNoOrUSN, scope: users.scope })
       .from(users)
       .where(
         and(
@@ -643,6 +672,7 @@ export class FeeService {
         ...p,
         studentName: personById.get(p.studentId)?.fullName || '',
         rollNo: personById.get(p.studentId)?.rollNo || '',
+        className: scopeClassName(personById.get(p.studentId)?.scope),
         // Older app builds read one fee per receipt; give them the first.
         feeStructureId: p.feeStructureId || allocs[0]?.feeStructureId || null,
         allocations: allocs,
@@ -707,6 +737,29 @@ export class FeeService {
           400,
           'PAYMENT_EXCEEDS_BALANCE',
           `Payment of ${fromPaise(amountPaise)} exceeds the outstanding balance of ${fromPaise(open)}.`
+        );
+      }
+
+      // A double tap would otherwise issue two receipts for one part payment.
+      const [repeat] = await tx
+        .select({ receiptNo: feePayments.receiptNo })
+        .from(feePayments)
+        .where(
+          and(
+            eq(feePayments.institutionCode, institutionCode),
+            eq(feePayments.studentId, student.id),
+            eq(feePayments.amount, money(amountPaise)),
+            eq(feePayments.status, 'paid'),
+            sql`${feePayments.createdBy} IS NOT DISTINCT FROM ${actorUid ?? null}`,
+            sql`${feePayments.createdAt} > now() - interval '20 seconds'`
+          )
+        )
+        .limit(1);
+      if (repeat) {
+        throw httpError(
+          409,
+          'DUPLICATE_PAYMENT',
+          `This payment was just recorded as ${repeat.receiptNo || 'a receipt'}. Wait a few seconds if the student really paid the same amount again.`
         );
       }
 
@@ -1041,6 +1094,35 @@ export class FeeService {
       });
     }
     return result;
+  }
+
+  /** Current students, for picking who an individual fee is for. */
+  async searchStudents(institutionCode: string, search?: string) {
+    const d = requireDb();
+    const conditions = [
+      eq(users.institutionCode, institutionCode),
+      sql`lower(${users.role}) = 'student'`,
+      sql`${users.graduatedAt} IS NULL`,
+    ];
+    const q = search?.trim();
+    if (q) {
+      const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      conditions.push(
+        sql`(${users.fullName} ILIKE ${like} OR ${users.rollNoOrUSN} ILIKE ${like} OR ${users.scope}->>'classSectionName' ILIKE ${like})`
+      );
+    }
+    const list = await d
+      .select({ id: users.id, fullName: users.fullName, rollNo: users.rollNoOrUSN, scope: users.scope })
+      .from(users)
+      .where(and(...conditions))
+      .orderBy(asc(users.fullName))
+      .limit(50);
+    return list.map((s) => ({
+      id: s.id,
+      fullName: s.fullName || '',
+      rollNo: s.rollNo || '',
+      className: scopeClassName(s.scope),
+    }));
   }
 
   /** Students with money owed (optionally only overdue), worst first. */
@@ -1396,6 +1478,7 @@ function chargeView(row: LedgerRow) {
     classSectionId: row.charge.classSectionId,
     dueDate: row.charge.dueDate ? dateOnly(row.charge.dueDate) : '',
     chargeStatus: row.charge.status,
+    individual: row.individual,
     status: b.status,
     amount: fromPaise(b.amountPaise),
     concession: fromPaise(b.deductionsPaise),

@@ -171,7 +171,7 @@ export function ReasonModal({
               {busy ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
-                <Text style={styles.primaryBtnText}>{confirmLabel}</Text>
+                <Text style={[styles.primaryBtnText, destructive && styles.dangerBtnText]}>{confirmLabel}</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -193,11 +193,11 @@ export const isIsoDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !
 export const feeUiStyles = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 5,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#F0EDE8',
+    borderColor: '#F3EFE8',
   },
   cardTitle: { fontSize: 14, fontFamily: FontFamily.bold, color: '#111827' },
   cardMeta: { fontSize: 12, fontFamily: FontFamily.regular, color: '#6B7280', marginTop: 2 },
@@ -206,38 +206,38 @@ export const feeUiStyles = StyleSheet.create({
   smallBtn: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 5,
     backgroundColor: '#F3F4F6',
   },
   smallBtnText: { fontSize: 12, fontFamily: FontFamily.bold, color: '#374151' },
-  primarySmallBtn: { backgroundColor: '#F4C430' },
+  primarySmallBtn: { backgroundColor: '#FDC836' },
   dangerSmallBtn: { backgroundColor: '#FEE2E2' },
   dangerText: { color: '#B91C1C' },
   error: { color: '#B91C1C', fontSize: 12, fontFamily: FontFamily.semibold, marginTop: 6 },
 });
 
 const styles = StyleSheet.create({
-  pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' },
-  pillText: { fontSize: 10, fontFamily: FontFamily.extrabold, letterSpacing: 0.3 },
+  pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5, alignSelf: 'flex-start' },
+  pillText: { fontSize: 10, fontFamily: FontFamily.bold, letterSpacing: 0.3 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#F3F4F6' },
-  chipActive: { backgroundColor: '#171717' },
+  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 5, backgroundColor: '#F3F4F6' },
+  chipActive: { backgroundColor: '#FDC836' },
   chipText: { fontSize: 12, fontFamily: FontFamily.semibold, color: '#4B5563' },
-  chipTextActive: { color: '#FFFFFF', fontFamily: FontFamily.bold },
+  chipTextActive: { color: '#111827', fontFamily: FontFamily.bold },
   moneyRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 },
   moneyLabel: { fontSize: 13, fontFamily: FontFamily.regular, color: '#4B5563' },
   moneyValue: { fontSize: 13, fontFamily: FontFamily.semibold },
-  strong: { fontFamily: FontFamily.extrabold, fontSize: 14, color: '#111827' },
+  strong: { fontFamily: FontFamily.bold, fontSize: 14, color: '#111827' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 },
-  dialog: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 18 },
-  dialogTitle: { fontSize: 17, fontFamily: FontFamily.extrabold, color: '#111827' },
+  dialog: { width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: '#FFFFFF', borderRadius: 5, padding: 18 },
+  dialogTitle: { fontSize: 17, fontFamily: FontFamily.bold, color: '#111827' },
   dialogMessage: { fontSize: 13, fontFamily: FontFamily.regular, color: '#4B5563', marginTop: 6 },
   input: {
     marginTop: 12,
     minHeight: 70,
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    borderRadius: 10,
+    borderRadius: 5,
     padding: 10,
     fontSize: 14,
     color: '#111827',
@@ -245,10 +245,11 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
   },
   dialogButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 14 },
-  secondaryBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: '#F3F4F6' },
+  secondaryBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 5, backgroundColor: '#F3F4F6' },
   secondaryBtnText: { fontSize: 13, fontFamily: FontFamily.semibold, color: '#374151' },
-  primaryBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: '#171717', minWidth: 90, alignItems: 'center' },
+  primaryBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 5, backgroundColor: '#FDC836', minWidth: 90, alignItems: 'center' },
   dangerBtn: { backgroundColor: '#DC2626' },
-  primaryBtnText: { fontSize: 13, fontFamily: FontFamily.bold, color: '#FFFFFF' },
+  primaryBtnText: { fontSize: 13, fontFamily: FontFamily.bold, color: '#111827' },
+  dangerBtnText: { color: '#FFFFFF' },
   disabled: { opacity: 0.4 },
 });

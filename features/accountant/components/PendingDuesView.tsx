@@ -6,6 +6,7 @@
  */
 
 import React, { useState } from 'react';
+import { FontFamily } from '../../../constants/fonts';
 import {
   View,
   Text,
@@ -17,13 +18,16 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFinanceStore } from '../store/useFinanceStore';
-import { IncomeRecord, ExpenseRecord, PaymentMethod } from '../types/finance';
-import { formatINR } from '../utils/financeUtils';
+import { ExpenseRecord, PaymentMethod } from '../types/finance';
+import { expensePaidAmount, formatINR } from '../utils/financeUtils';
 import { showAlert } from '../../shared/utils/showAlert';
 import { sharedFinanceStyles } from './financeStyles';
 import { FeeDuesView } from '../../shared/components/fees/FeeDuesView';
 import { feePermissionsFor } from '../../shared/components/fees/StudentLedgerModal';
 import { useUserStore } from '../../../store/useUserStore';
+
+/** What is still owed on a salary after any part payments. */
+const unpaid = (r: ExpenseRecord) => r.amount - expensePaidAmount(r);
 
 export const PendingDuesView: React.FC = () => {
   const [subTab, setSubTab] = useState<'student_fees' | 'pending_salaries'>('student_fees');
@@ -34,11 +38,11 @@ export const PendingDuesView: React.FC = () => {
   const userRole = useUserStore((s) => s.userRole);
   const feePermissions = feePermissionsFor(String(userRole));
   const expenseRecords = useFinanceStore((s) => s.expenseRecords);
-  const collectStudentFee = useFinanceStore((s) => s.collectStudentFee);
+  const loadFees = useFinanceStore((s) => s.loadFees);
+  const [paying, setPaying] = useState(false);
   const disburseSalary = useFinanceStore((s) => s.disburseSalary);
 
   // Selected item for modal action
-  const [selectedFee, setSelectedFee] = useState<IncomeRecord | null>(null);
   const [selectedSalary, setSelectedSalary] = useState<ExpenseRecord | null>(null);
   const [payMethod, setPayMethod] = useState<PaymentMethod>('upi');
 
@@ -54,34 +58,29 @@ export const PendingDuesView: React.FC = () => {
     return isPendingSalary && matchesSearch;
   });
 
-  const totalPendingSalaries = pendingSalaries.reduce((sum, r) => sum + r.amount, 0);
+  const totalPendingSalaries = pendingSalaries.reduce((sum, r) => sum + unpaid(r), 0);
 
 
   // Handlers
-  const handleConfirmCollectFee = async () => {
-    if (!selectedFee) return;
+  const handleConfirmDisburseSalary = async () => {
+    if (!selectedSalary || paying) return;
+    setPaying(true);
     try {
-      await collectStudentFee(selectedFee.id, payMethod);
-      showAlert('Fee Collected', `Successfully collected ${formatINR(selectedFee.amount)} from ${selectedFee.payerName}.`);
-    } catch {
-      showAlert('Collection Failed', 'Could not record payment. Please try again.');
+      await disburseSalary(selectedSalary.id, payMethod);
+      setSelectedSalary(null);
+      showAlert('Salary Paid', `${formatINR(unpaid(selectedSalary))} paid to ${selectedSalary.payeeName}.`);
+    } catch (err: any) {
+      showAlert('Payment Not Recorded', err?.message || 'Could not record this salary payment. Please try again.');
+    } finally {
+      setPaying(false);
     }
-    setSelectedFee(null);
   };
-
-  const handleConfirmDisburseSalary = () => {
-    if (!selectedSalary) return;
-    disburseSalary(selectedSalary.id, payMethod);
-    showAlert('Salary Disbursed', `Successfully disbursed ${formatINR(selectedSalary.amount)} to ${selectedSalary.payeeName}.`);
-    setSelectedSalary(null);
-  };
-
 
   return (
     <View style={styles.container}>
       <View style={sharedFinanceStyles.pageHeader}>
-        <Text style={sharedFinanceStyles.pageTitle}>Pending Dues</Text>
-        <Text style={sharedFinanceStyles.pageSubtitle}>Track outstanding receivables and payroll.</Text>
+        <Text style={sharedFinanceStyles.pageTitle}>Pending Fees</Text>
+        <Text style={sharedFinanceStyles.pageSubtitle}>Students with fees due, and salaries still to be paid.</Text>
       </View>
 
       {/* Sub-tab Pill Switcher */}
@@ -118,7 +117,7 @@ export const PendingDuesView: React.FC = () => {
       {subTab === 'student_fees' ? (
         // Balances come from the server's fee ledger (installments, late fees,
         // concessions); tap a student to collect or request a concession.
-        <FeeDuesView permissions={feePermissions} refreshKey={refreshTick} />
+        <FeeDuesView permissions={feePermissions} refreshKey={refreshTick} onChanged={loadFees} />
       ) : (
       <>
       {/* Summary KPI Banner for Active Sub-tab */}
@@ -158,10 +157,10 @@ export const PendingDuesView: React.FC = () => {
             </View>
           ) : (
             pendingSalaries.map((sal) => (
-              <View key={sal.id} style={[styles.duesCard, styles.cardAccentCharcoal]}>
+              <View key={sal.id} style={[styles.duesCard]}>
                 <View style={styles.cardHeader}>
-                  <View style={[styles.studentAvatar, { backgroundColor: '#171717' }]}>
-                    <MaterialCommunityIcons name="account-tie-outline" size={22} color="#F4C430" />
+                  <View style={styles.studentAvatar}>
+                    <MaterialCommunityIcons name="account-tie-outline" size={22} color="#92400E" />
                   </View>
                   <View style={styles.studentMainInfo}>
                     <Text style={styles.studentName}>{sal.payeeName}</Text>
@@ -170,9 +169,9 @@ export const PendingDuesView: React.FC = () => {
                     </Text>
                   </View>
                   <View style={styles.dueAmountBox}>
-                    <Text style={styles.dueAmountVal}>{formatINR(sal.amount)}</Text>
+                    <Text style={styles.dueAmountVal}>{formatINR(unpaid(sal))}</Text>
                     <View style={[styles.overdueTag, styles.overdueTagRed]}>
-                      <Text style={[styles.overdueTagText, styles.overdueTagTextRed]}>UNPAID</Text>
+                      <Text style={[styles.overdueTagText, styles.overdueTagTextRed]}>{sal.paidAmount ? 'PART PAID' : 'UNPAID'}</Text>
                     </View>
                   </View>
                 </View>
@@ -193,10 +192,10 @@ export const PendingDuesView: React.FC = () => {
 
                 <View style={styles.actionRow}>
                   <TouchableOpacity
-                    style={[styles.collectBtn, { backgroundColor: '#171717', flex: 1 }]}
+                    style={styles.collectBtn}
                     onPress={() => setSelectedSalary(sal)}
                   >
-                    <MaterialCommunityIcons name="send-outline" size={16} color="#FFFFFF" />
+                    <MaterialCommunityIcons name="send-outline" size={16} color="#111827" />
                     <Text style={styles.collectBtnText}>Disburse Salary Now</Text>
                   </TouchableOpacity>
                 </View>
@@ -205,68 +204,6 @@ export const PendingDuesView: React.FC = () => {
           )}
       </ScrollView>
       </>
-      )}
-
-      {/* Collect Fee Modal */}
-      {selectedFee && (
-        <Modal visible={!!selectedFee} transparent animationType="fade">
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Collect Student Fee</Text>
-                <TouchableOpacity onPress={() => setSelectedFee(null)}>
-                  <MaterialCommunityIcons name="close" size={24} color="#6B6B6B" />
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.modalBody}>
-                <View style={styles.modalInfoRow}>
-                  <Text style={styles.modalLabel}>Student:</Text>
-                  <Text style={styles.modalVal}>{selectedFee.payerName} ({selectedFee.classSection})</Text>
-                </View>
-                <View style={styles.modalInfoRow}>
-                  <Text style={styles.modalLabel}>Fee Title:</Text>
-                  <Text style={styles.modalVal}>{selectedFee.title}</Text>
-                </View>
-                <View style={styles.modalInfoRow}>
-                  <Text style={styles.modalLabel}>Amount to Collect:</Text>
-                  <Text style={[styles.modalVal, { color: '#171717', fontWeight: '800', fontSize: 18 }]}>
-                    {formatINR(selectedFee.amount)}
-                  </Text>
-                </View>
-
-                <Text style={[styles.modalLabel, { marginTop: 12, marginBottom: 8 }]}>Select Payment Mode:</Text>
-                <View style={styles.methodSelectorRow}>
-                  {[
-                    { key: 'upi', label: 'UPI / QR' },
-                    { key: 'cash', label: 'Cash' },
-                    { key: 'card', label: 'Card' },
-                    { key: 'bank_transfer', label: 'Net Banking' },
-                  ].map((m) => (
-                    <TouchableOpacity
-                      key={m.key}
-                      style={[styles.methodBtn, payMethod === m.key && styles.methodBtnActive]}
-                      onPress={() => setPayMethod(m.key as PaymentMethod)}
-                    >
-                      <Text style={[styles.methodBtnText, payMethod === m.key && styles.methodBtnTextActive]}>
-                        {m.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-
-              <View style={styles.modalFooter}>
-                <TouchableOpacity style={styles.cancelBtn} onPress={() => setSelectedFee(null)}>
-                  <Text style={styles.cancelBtnText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.confirmCollectBtn} onPress={handleConfirmCollectFee}>
-                  <Text style={styles.confirmCollectBtnText}>Confirm Payment</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </Modal>
       )}
 
       {/* Disburse Salary Modal */}
@@ -293,7 +230,7 @@ export const PendingDuesView: React.FC = () => {
                 <View style={styles.modalInfoRow}>
                   <Text style={styles.modalLabel}>Disbursement Amount:</Text>
                   <Text style={[styles.modalVal, { color: '#171717', fontWeight: '800', fontSize: 18 }]}>
-                    {formatINR(selectedSalary.amount)}
+                    {formatINR(unpaid(selectedSalary))}
                   </Text>
                 </View>
 
@@ -322,8 +259,8 @@ export const PendingDuesView: React.FC = () => {
                 <TouchableOpacity style={styles.cancelBtn} onPress={() => setSelectedSalary(null)}>
                   <Text style={styles.cancelBtnText}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.confirmCollectBtn, { backgroundColor: '#171717' }]} onPress={handleConfirmDisburseSalary}>
-                  <Text style={styles.confirmCollectBtnText}>Confirm Disbursal</Text>
+                <TouchableOpacity style={styles.confirmCollectBtn} onPress={handleConfirmDisburseSalary}>
+                  <Text style={styles.confirmCollectBtnText}>{paying ? 'Saving…' : 'Confirm Payment'}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -339,10 +276,10 @@ const styles = StyleSheet.create({
   subTabRow: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
-    borderRadius: 10,
+    borderRadius: 5,
     padding: 4,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     marginBottom: 10,
     gap: 6,
   },
@@ -352,30 +289,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 5,
     gap: 6,
   },
-  subTabBtnActiveFee: { backgroundColor: '#F4C430' },
-  subTabBtnActiveSal: { backgroundColor: '#F4C430' },
-  subTabBtnText: { fontSize: 13, fontWeight: '600', color: '#6B6B6B' },
-  subTabBtnTextActiveFee: { color: '#171717', fontWeight: '800' },
-  subTabBtnTextActiveSal: { color: '#171717', fontWeight: '800' },
+  subTabBtnActiveFee: { backgroundColor: '#FDC836' },
+  subTabBtnActiveSal: { backgroundColor: '#FDC836' },
+  subTabBtnText: { fontSize: 13, fontFamily: FontFamily.semibold, color: '#6B6B6B' },
+  subTabBtnTextActiveFee: { color: '#171717', fontFamily: FontFamily.bold },
+  subTabBtnTextActiveSal: { color: '#171717', fontFamily: FontFamily.bold },
 
   summaryBanner: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 16,
-    borderRadius: 14,
+    borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     marginBottom: 12,
     backgroundColor: '#FFFFFF',
   },
   bannerInfo: { flex: 1 },
-  bannerSubtitle: { fontSize: 12, color: '#6B7280', fontWeight: '600' },
-  bannerAmount: { fontSize: 22, fontWeight: '800', marginTop: 2, color: '#111827' },
-  bannerCount: { fontSize: 11, fontWeight: '700', color: '#6B7280' },
+  bannerSubtitle: { fontSize: 12, color: '#6B7280', fontFamily: FontFamily.semibold },
+  bannerAmount: { fontSize: 22, fontFamily: FontFamily.bold, marginTop: 2, color: '#111827' },
+  bannerCount: { fontSize: 11, fontFamily: FontFamily.bold, color: '#6B7280' },
 
   searchBox: {
     flexDirection: 'row',
@@ -383,39 +320,37 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     paddingHorizontal: 12,
     height: 42,
     marginBottom: 12,
     gap: 8,
   },
-  searchInput: { flex: 1, fontSize: 13, color: '#171717' },
+  searchInput: { flex: 1, fontSize: 13, fontFamily: FontFamily.regular, color: '#171717' },
 
   listContainer: { flex: 1 },
   duesCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 5,
     padding: 14,
     borderWidth: 1,
     borderColor: '#E5E7EB',
     marginBottom: 10,
   },
-  cardAccentGold: { borderLeftWidth: 3, borderLeftColor: '#F4C430' },
-  cardAccentCharcoal: { borderLeftWidth: 3, borderLeftColor: '#171717' },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   studentAvatar: {
     width: 38,
     height: 38,
-    borderRadius: 10,
+    borderRadius: 5,
     backgroundColor: '#FFF4C7',
     justifyContent: 'center',
     alignItems: 'center',
   },
   studentMainInfo: { flex: 1 },
-  studentName: { fontSize: 15, fontWeight: '700', color: '#171717' },
-  studentMeta: { fontSize: 12, color: '#6B6B6B', marginTop: 2 },
+  studentName: { fontSize: 15, fontFamily: FontFamily.bold, color: '#171717' },
+  studentMeta: { fontSize: 12, fontFamily: FontFamily.regular, color: '#6B6B6B', marginTop: 2 },
   dueAmountBox: { alignItems: 'flex-end' },
-  dueAmountVal: { fontSize: 16, fontWeight: '800', color: '#171717' },
+  dueAmountVal: { fontSize: 16, fontFamily: FontFamily.bold, color: '#171717' },
   overdueTag: {
     backgroundColor: '#FFF4C7',
     paddingHorizontal: 6,
@@ -423,9 +358,9 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     marginTop: 2,
   },
-  overdueTagText: { fontSize: 9, fontWeight: '800', color: '#171717' },
-  overdueTagRed: { backgroundColor: '#171717' },
-  overdueTagTextRed: { color: '#FFFFFF' },
+  overdueTagText: { fontSize: 9, fontFamily: FontFamily.bold, color: '#171717' },
+  overdueTagRed: { backgroundColor: '#FEE2E2' },
+  overdueTagTextRed: { color: '#B91C1C' },
 
   detailsRow: {
     flexDirection: 'row',
@@ -436,8 +371,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#F7F5EE',
   },
-  feeTitle: { fontSize: 13, color: '#171717', fontWeight: '600' },
-  dueDateText: { fontSize: 12, color: '#6B6B6B' },
+  feeTitle: { fontSize: 13, color: '#171717', fontFamily: FontFamily.semibold },
+  dueDateText: { fontSize: 12, fontFamily: FontFamily.regular, color: '#6B6B6B' },
 
   notesBox: {
     flexDirection: 'row',
@@ -445,46 +380,35 @@ const styles = StyleSheet.create({
     gap: 6,
     backgroundColor: '#F9FAFB',
     padding: 8,
-    borderRadius: 8,
+    borderRadius: 5,
     marginTop: 8,
   },
-  notesText: { fontSize: 11, color: '#6B6B6B', flex: 1 },
+  notesText: { fontSize: 11, fontFamily: FontFamily.regular, color: '#6B6B6B', flex: 1 },
 
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  reminderBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F9FAFB',
-    paddingVertical: 9,
-    borderRadius: 10,
-    gap: 6,
-  },
-  reminderBtnText: { fontSize: 12, fontWeight: '700', color: '#171717' },
   collectBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1A1B1C',
+    backgroundColor: '#FDC836',
     paddingVertical: 9,
-    borderRadius: 10,
+    borderRadius: 5,
     gap: 6,
   },
-  collectBtnText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
+  collectBtnText: { fontSize: 12, fontFamily: FontFamily.bold, color: '#111827' },
 
   emptyBox: {
     alignItems: 'center',
     justifyContent: 'center',
     padding: 40,
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
   },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#171717', marginTop: 12 },
-  emptySubtitle: { fontSize: 12, color: '#6B6B6B', textAlign: 'center', marginTop: 4 },
+  emptyTitle: { fontSize: 16, fontFamily: FontFamily.bold, color: '#171717', marginTop: 12 },
+  emptySubtitle: { fontSize: 12, fontFamily: FontFamily.regular, color: '#6B6B6B', textAlign: 'center', marginTop: 4 },
 
   modalOverlay: {
     flex: 1,
@@ -497,7 +421,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 5,
     padding: 20,
   },
   modalHeader: {
@@ -506,11 +430,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 16,
   },
-  modalTitle: { fontSize: 17, fontWeight: '800', color: '#171717' },
+  modalTitle: { fontSize: 17, fontFamily: FontFamily.bold, color: '#171717' },
   modalBody: { marginBottom: 16 },
   modalInfoRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  modalLabel: { fontSize: 13, color: '#6B6B6B', fontWeight: '600' },
-  modalVal: { fontSize: 13, color: '#171717', fontWeight: '700' },
+  modalLabel: { fontSize: 13, color: '#6B6B6B', fontFamily: FontFamily.semibold },
+  modalVal: { fontSize: 13, color: '#171717', fontFamily: FontFamily.bold },
   methodSelectorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   methodBtn: {
     paddingHorizontal: 12,
@@ -518,12 +442,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#F7F5EE',
     borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
   },
-  methodBtnActive: { backgroundColor: '#171717', borderColor: '#171717' },
-  methodBtnActiveSal: { backgroundColor: '#171717', borderColor: '#171717' },
-  methodBtnText: { fontSize: 12, fontWeight: '600', color: '#6B6B6B' },
-  methodBtnTextActive: { color: '#FFFFFF', fontWeight: '700' },
+  methodBtnActiveSal: { backgroundColor: '#FDC836', borderColor: '#FDC836' },
+  methodBtnText: { fontSize: 12, fontFamily: FontFamily.semibold, color: '#6B6B6B' },
+  methodBtnTextActive: { color: '#111827', fontFamily: FontFamily.bold },
   modalFooter: { flexDirection: 'row', gap: 8, marginTop: 8 },
   cancelBtn: {
     flex: 1,
@@ -532,13 +455,13 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: '#F7F5EE',
   },
-  cancelBtnText: { color: '#6B6B6B', fontWeight: '700' },
+  cancelBtnText: { color: '#6B6B6B', fontFamily: FontFamily.bold },
   confirmCollectBtn: {
     flex: 2,
     alignItems: 'center',
     paddingVertical: 10,
     borderRadius: 5,
-    backgroundColor: '#171717',
+    backgroundColor: '#FDC836',
   },
-  confirmCollectBtnText: { color: '#FFFFFF', fontWeight: '700' },
+  confirmCollectBtnText: { color: '#111827', fontFamily: FontFamily.bold },
 });

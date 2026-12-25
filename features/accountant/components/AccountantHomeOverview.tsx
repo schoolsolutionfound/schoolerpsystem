@@ -24,7 +24,7 @@ interface AccountantHomeOverviewProps {
 const QUICK_ACTIONS: { tab: NavTab; title: string }[] = [
   { tab: 'fees', title: 'Student Fees' },
   { tab: 'payments', title: 'Online Payments' },
-  { tab: 'dues', title: 'Pending Dues' },
+  { tab: 'dues', title: 'Pending Fees' },
   { tab: 'accounts', title: 'Accounts' },
 ];
 
@@ -32,39 +32,24 @@ export const AccountantHomeOverview: React.FC<AccountantHomeOverviewProps> = ({
   onNavigateTab,
   userName,
 }) => {
-  const incomeRecords = useFinanceStore((s) => s.incomeRecords);
-  const expenseRecords = useFinanceStore((s) => s.expenseRecords);
-
-  const totalIncome = incomeRecords
-    .filter((r) => r.status === 'paid')
-    .reduce((sum, r) => sum + r.amount, 0);
-  const totalExpense = expenseRecords
-    .filter((r) => r.status === 'paid')
-    .reduce((sum, r) => sum + r.amount, 0);
+  // Same cash book as Accounts & Tally, so the two always agree.
+  const accounts = useFinanceStore((s) => s.accounts);
+  const totalIncome = accounts?.totalIn ?? 0;
+  const totalExpense = accounts?.totalOut ?? 0;
   const pendingDues = useFinanceStore((s) => s.feeTotals?.pending);
-  const net = totalIncome - totalExpense;
-  const isSurplus = net >= 0;
+  const net = accounts?.closingBalance ?? 0;
   const firstName = (userName || 'Accountant').split(' ')[0];
 
-  const recent = [
-    ...incomeRecords.map((r) => ({
-      id: r.id,
-      dir: 'in' as const,
-      title: r.title,
-      who: r.payerName,
-      amount: r.amount,
-      date: r.paymentDate,
-    })),
-    ...expenseRecords.map((r) => ({
-      id: r.id,
-      dir: 'out' as const,
-      title: r.title,
-      who: r.payeeName,
-      amount: r.amount,
-      date: r.paymentDate,
-    })),
-  ]
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+  const recent = [...(accounts?.entries ?? [])]
+    .reverse()
+    .map((e) => ({
+      id: e.id,
+      dir: e.debit > 0 ? ('in' as const) : ('out' as const),
+      title: e.title,
+      who: e.party,
+      amount: e.debit || e.credit,
+      date: e.date,
+    }))
     .slice(0, 5);
 
   return (
@@ -78,14 +63,14 @@ export const AccountantHomeOverview: React.FC<AccountantHomeOverviewProps> = ({
       <View style={styles.balanceCard}>
         <View style={styles.balanceTopRow}>
           <View style={styles.balanceInfo}>
-            <Text style={styles.balanceLabel}>NET BALANCE</Text>
+            <Text style={styles.balanceLabel}>CASH & BANK BALANCE</Text>
             <Text
               style={styles.balanceAmount}
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.7}
             >
-              {isSurplus ? '+' : '-'}{formatINR(Math.abs(net))}
+              {net < 0 ? '-' : ''}{formatINR(net)}
             </Text>
           </View>
         </View>
@@ -158,7 +143,7 @@ export const AccountantHomeOverview: React.FC<AccountantHomeOverviewProps> = ({
             <Text style={styles.sectionTitle}>Recent Activity</Text>
             <View style={styles.sectionUnderline} />
           </View>
-          <TouchableOpacity onPress={() => onNavigateTab('income')} activeOpacity={0.7}>
+          <TouchableOpacity onPress={() => onNavigateTab('accounts')} activeOpacity={0.7}>
             <Text style={styles.viewAll}>View all</Text>
           </TouchableOpacity>
         </View>
@@ -174,7 +159,7 @@ export const AccountantHomeOverview: React.FC<AccountantHomeOverviewProps> = ({
               <View style={{ flex: 1 }}>
                 <Text style={styles.activityTitle} numberOfLines={1}>{item.title}</Text>
                 <Text style={styles.activityMeta} numberOfLines={1}>
-                  {item.who} · {item.date}
+                  {[item.who, item.date].filter(Boolean).join(' · ')}
                 </Text>
               </View>
               <Text style={[styles.activityAmount, { color: item.dir === 'in' ? '#16A34A' : '#DC3545' }]}>
@@ -194,23 +179,18 @@ const styles = StyleSheet.create({
   headerRow: { gap: 2 },
   greeting: {
     fontSize: 20,
-    fontFamily: FontFamily.extrabold,
+    fontFamily: FontFamily.bold,
     color: '#111827',
     letterSpacing: -0.2,
-  },
-  greetingSub: {
-    fontSize: 12,
-    fontFamily: FontFamily.regular,
-    color: '#6B7280',
   },
 
   // ── Net Balance ───────────────────────────────────────────────────────────
   balanceCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 5,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
   },
   balanceTopRow: {
     marginBottom: 14,
@@ -224,7 +204,7 @@ const styles = StyleSheet.create({
   },
   balanceAmount: {
     fontSize: 28,
-    fontFamily: FontFamily.extrabold,
+    fontFamily: FontFamily.bold,
     color: '#171717',
     letterSpacing: -0.5,
     marginTop: 2,
@@ -233,20 +213,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
     backgroundColor: '#F9FAFB',
-    borderRadius: 10,
+    borderRadius: 5,
     borderWidth: 1,
     borderColor: '#F3F4F6',
     paddingVertical: 10,
   },
   statCell: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  statNum: { fontSize: 15, fontFamily: FontFamily.extrabold, marginTop: 3, maxWidth: '100%' },
+  statNum: { fontSize: 15, fontFamily: FontFamily.bold, marginTop: 3, maxWidth: '100%' },
   statLabel: {
     fontSize: 11,
     fontFamily: FontFamily.bold,
     color: '#9CA3AF',
     letterSpacing: 0.5,
   },
-  statDivider: { width: 1, backgroundColor: '#E8E5DC', marginVertical: 4 },
+  statDivider: { width: 1, backgroundColor: '#F3EFE8', marginVertical: 4 },
 
   // ── Section headings ───────────────────────────────────────────────────────
   sectionHeader: {
@@ -260,7 +240,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 2,
     borderRadius: 2,
-    backgroundColor: '#F4C430',
+    backgroundColor: '#FDC836',
     marginTop: 4,
   },
 
@@ -270,9 +250,9 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: '45%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     padding: 12,
     gap: 3,
   },
@@ -281,9 +261,9 @@ const styles = StyleSheet.create({
   // ── Recent Activity ───────────────────────────────────────────────────────
   activityCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     paddingHorizontal: 14,
     paddingTop: 14,
     paddingBottom: 6,

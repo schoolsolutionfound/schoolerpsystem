@@ -1,10 +1,13 @@
-import { IncomeRecord, ExpenseRecord } from '../types/finance';
+import type { AccountStatement } from '../../../api/accounts';
+import { formatRupees } from '../../../api/fees';
+import { getExpenseCategoryLabel, getIncomeCategoryLabel } from './financeUtils';
 import {
   escapeHtml,
   formatINR,
   getInstitutionName,
   formatGeneratedDate,
   buildHtmlDocument,
+  baseReportCss,
   sharePdf,
 } from '../../shared/utils/pdf/pdfShared';
 
@@ -19,14 +22,6 @@ export interface FeeReceiptInput {
   classSection?: string;
   rollNo?: string;
   paymentMethod?: string;
-}
-
-export interface StatementInput {
-  totalIncome: number;
-  totalExpense: number;
-  netTally: number;
-  incomeRecords: IncomeRecord[];
-  expenseRecords: ExpenseRecord[];
 }
 
 /**
@@ -70,7 +65,7 @@ export async function generateStudentFeeReceiptPdf(receipt: FeeReceiptInput): Pr
     }
     .header {
       text-align: center;
-      border-bottom: 2px solid #10B981;
+      border-bottom: 2px solid #FDC836;
       padding-bottom: 16px;
       margin-bottom: 20px;
     }
@@ -82,7 +77,7 @@ export async function generateStudentFeeReceiptPdf(receipt: FeeReceiptInput): Pr
     .receipt-title {
       font-size: 14px;
       font-weight: 700;
-      color: #059669;
+      color: #111827;
       text-transform: uppercase;
       letter-spacing: 1px;
       margin-top: 4px;
@@ -109,8 +104,8 @@ export async function generateStudentFeeReceiptPdf(receipt: FeeReceiptInput): Pr
       margin-top: 2px;
     }
     .student-card {
-      background: #ECFDF5;
-      border: 1px solid #A7F3D0;
+      background: #FFF8E1;
+      border: 1px solid #FDE68A;
       border-radius: 8px;
       padding: 12px 16px;
       margin-bottom: 20px;
@@ -118,11 +113,11 @@ export async function generateStudentFeeReceiptPdf(receipt: FeeReceiptInput): Pr
     .student-name {
       font-size: 14px;
       font-weight: 800;
-      color: #065F46;
+      color: #111827;
     }
     .student-details {
       font-size: 11px;
-      color: #047857;
+      color: #6B7280;
       margin-top: 2px;
     }
     table {
@@ -147,14 +142,14 @@ export async function generateStudentFeeReceiptPdf(receipt: FeeReceiptInput): Pr
       word-break: break-word;
     }
     .total-row {
-      background: #ECFDF5;
+      background: #FFF8E1;
       font-weight: 800;
     }
     .total-row td {
-      color: #065F46;
+      color: #111827;
       font-size: 14px;
-      border-top: 2px solid #A7F3D0;
-      border-bottom: 2px solid #A7F3D0;
+      border-top: 2px solid #FDE68A;
+      border-bottom: 2px solid #FDE68A;
     }
     .footer {
       text-align: center;
@@ -166,7 +161,7 @@ export async function generateStudentFeeReceiptPdf(receipt: FeeReceiptInput): Pr
     }
     .verified-badge {
       display: inline-block;
-      color: #059669;
+      color: #111827;
       font-weight: 700;
       font-size: 11px;
       margin-bottom: 6px;
@@ -231,328 +226,70 @@ export async function generateStudentFeeReceiptPdf(receipt: FeeReceiptInput): Pr
   await sharePdf(html, `Download Fee Receipt - ${receiptNo}`);
 }
 
-/**
- * Generates and shares a PDF for Accountant Financial Tally & Income/Expense Statement.
- */
-export async function generateIncomeExpenseStatementPdf(data: StatementInput): Promise<void> {
-  const institutionName = getInstitutionName();
-
-  const { incomeRecords = [], expenseRecords = [] } = data;
-
-  // B8: Ensure summary totals use the SAME record set as displayed in the tables
-  const totalIncome = incomeRecords.reduce((sum, inc) => sum + (Number(inc.amount) || 0), 0);
-  const totalExpense = expenseRecords.reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0);
-  const netTally = totalIncome - totalExpense;
-
+/** Cash book for a period: opening balance, every entry, closing balance. */
+export function accountStatementHtml(data: AccountStatement, periodLabel: string): string {
   const generatedDate = formatGeneratedDate();
-
-  const auditCss = `
-    @page { size: A4 portrait; margin: 12mm; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      color: #111827;
-      background: #FFFFFF;
-      font-size: 11px;
-      line-height: 1.45;
-      margin: 0;
-      padding: 0;
-    }
-    .statement-box {
-      border: 2px solid #E5E7EB;
-      border-radius: 8px;
-      padding: 22px;
-    }
-    .header {
-      text-align: center;
-      border-bottom: 2px solid #FDC836;
-      padding-bottom: 14px;
-      margin-bottom: 16px;
-    }
-    .institution-name {
-      font-size: 22px;
-      font-weight: 800;
-      color: #111827;
-    }
-    .statement-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: #111827;
-      background: #FDC836;
-      display: inline-block;
-      padding: 4px 14px;
-      border-radius: 4px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      margin-top: 8px;
-    }
-    .meta-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      background: #F9FAFB;
-      border-radius: 6px;
-      padding: 10px 14px;
-      margin-bottom: 16px;
-    }
-    .meta-label {
-      color: #6B7280;
-      font-weight: 600;
-      font-size: 9px;
-      text-transform: uppercase;
-    }
-    .meta-val {
-      font-weight: 700;
-      color: #111827;
-      font-size: 11px;
-      margin-top: 2px;
-    }
-    .summary-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-bottom: 18px;
-    }
-    .summary-card {
-      background: #FFFDF0;
-      border: 1px solid #FDE68A;
-      border-radius: 6px;
-      padding: 10px 12px;
-    }
-    .summary-card.expense {
-      background: #FAF8F5;
-      border-color: #E5E7EB;
-    }
-    .summary-card.net {
-      background: #1A1B1C;
-      border-color: #1A1B1C;
-    }
-    .summary-label {
-      font-size: 8px;
-      font-weight: 700;
-      color: #6B7280;
-      text-transform: uppercase;
-      letter-spacing: 0.3px;
-    }
-    .summary-val {
-      font-size: 15px;
-      font-weight: 800;
-      color: #111827;
-      margin-top: 4px;
-    }
-    .summary-card.net .summary-label,
-    .summary-card.net .summary-val {
-      color: #F4C430;
-    }
-    .section-title {
-      font-size: 12px;
-      font-weight: 800;
-      color: #111827;
-      margin-top: 16px;
-      margin-bottom: 8px;
-      border-left: 4px solid #FDC836;
-      padding-left: 8px;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-bottom: 14px;
-    }
-    thead {
-      display: table-header-group;
-    }
-    th {
-      background: #F3F4F6;
-      color: #111827;
-      font-weight: 700;
-      text-align: left;
-      padding: 8px;
-      border-bottom: 2px solid #E5E7EB;
-      font-size: 8px;
-      text-transform: uppercase;
-      letter-spacing: 0.3px;
-    }
-    td {
-      padding: 8px;
-      border-bottom: 1px solid #E5E7EB;
-      font-size: 10px;
-      word-break: break-word;
-    }
-    tbody tr:nth-child(even) td {
-      background: #FAFAFA;
-    }
-    tr {
-      page-break-inside: avoid;
-      break-inside: avoid;
-    }
-    .sub {
-      color: #6B7280;
-      font-size: 9px;
-    }
-    .amount-income {
-      color: #166534;
-      font-weight: 800;
-    }
-    .amount-expense {
-      color: #B91C1C;
-      font-weight: 800;
-    }
-    .empty-row {
-      text-align: center;
-      color: #6B7280;
-      padding: 12px;
-    }
-    .footer {
-      text-align: center;
-      margin-top: 18px;
-      border-top: 1px solid #E5E7EB;
-      padding-top: 14px;
-      font-size: 9px;
-      color: #6B7280;
-      line-height: 1.6;
-    }
-    .verified-badge {
-      display: inline-block;
-      background: #DCFCE7;
-      color: #166534;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 9999px;
-      margin-bottom: 8px;
-    }
-  `;
-
-  const html = buildHtmlDocument({
-    title: 'Income & Expense Audit Statement',
-    css: auditCss,
+  const categoryRows = (list: { category: string; amount: number }[], label: (c: string) => string) =>
+    list.length
+      ? list.map((c) => `<tr><td>${escapeHtml(label(c.category))}</td><td class="n">${formatRupees(c.amount)}</td></tr>`).join('')
+      : '<tr><td colspan="2">Nothing in this period</td></tr>';
+  const entryRows = data.entries
+    .map(
+      (e) => `<tr>
+        <td class="d">${escapeHtml(e.date)}</td>
+        <td><strong>${escapeHtml(e.title)}</strong>${e.party ? `<br/><span class="sub">${escapeHtml(e.party)}</span>` : ''}</td>
+        <td>${escapeHtml(e.voucherNo || '—')}</td>
+        <td class="n">${e.debit ? formatRupees(e.debit) : ''}</td>
+        <td class="n">${e.credit ? formatRupees(e.credit) : ''}</td>
+        <td class="n"><strong>${formatRupees(e.balance)}</strong></td>
+      </tr>`
+    )
+    .join('');
+  return buildHtmlDocument({
+    title: `Accounts ${periodLabel}`,
+    css: `${baseReportCss('#FDC836')}
+      .title { color: #111827; }
+      thead { display: table-header-group; }
+      .n { text-align: right; white-space: nowrap; }
+      th.n { text-align: right; }
+      .d { white-space: nowrap; }
+      .sub { color: #6B7280; font-size: 9px; }
+      .split { display: flex; gap: 14px; }
+      .split > div { flex: 1; }
+      .balance td { background: #FFF8E1; font-weight: 800; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }`,
     content: `
-  <div class="statement-box">
-    <div class="header">
-      <div class="institution-name">${escapeHtml(institutionName)}</div>
-      <div class="statement-title">Income &amp; Expense Audit Statement</div>
-    </div>
-
-    <div class="meta-grid">
-      <div class="meta-item">
-        <div class="meta-label">Audit Scope</div>
-        <div class="meta-val">All displayed income &amp; expense records</div>
+      <div class="header">
+        <div>
+          <div class="brand">${escapeHtml(getInstitutionName())}</div>
+          <div class="title">Accounts &amp; Tally</div>
+        </div>
+        <div class="meta"><div>${escapeHtml(periodLabel)}</div><div>Generated ${escapeHtml(generatedDate)}</div></div>
       </div>
-      <div class="meta-item">
-        <div class="meta-label">Generated On</div>
-        <div class="meta-val">${escapeHtml(generatedDate)}</div>
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label">Opening balance</div><div class="kpi-val">${formatRupees(data.openingBalance)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Money in (debit)</div><div class="kpi-val">${formatRupees(data.totalIn)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Money out (credit)</div><div class="kpi-val">${formatRupees(data.totalOut)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Closing balance</div><div class="kpi-val">${formatRupees(data.closingBalance)}</div></div>
       </div>
-    </div>
-
-    <div class="summary-grid">
-      <div class="summary-card">
-        <div class="summary-label">Total Income</div>
-        <div class="summary-val">${formatINR(totalIncome)}</div>
+      <div class="split">
+        <div><div class="section-title">Income</div><table><tbody>${categoryRows(data.incomeByCategory, getIncomeCategoryLabel)}
+          <tr class="balance"><td>Total</td><td class="n">${formatRupees(data.totalIn)}</td></tr></tbody></table></div>
+        <div><div class="section-title">Expenses</div><table><tbody>${categoryRows(data.expenseByCategory, getExpenseCategoryLabel)}
+          <tr class="balance"><td>Total</td><td class="n">${formatRupees(data.totalOut)}</td></tr></tbody></table></div>
       </div>
-      <div class="summary-card expense">
-        <div class="summary-label">Total Expenditure</div>
-        <div class="summary-val">${formatINR(totalExpense)}</div>
-      </div>
-      <div class="summary-card net">
-        <div class="summary-label">Net Balance</div>
-        <div class="summary-val">${formatINR(netTally)}</div>
-      </div>
-    </div>
-
-    <div class="section-title">Income Collections Summary (${incomeRecords.length} Records)</div>
-    <table>
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Date</th>
-          <th>Particulars / Title</th>
-          <th>Category</th>
-          <th>Payment Mode</th>
-          <th style="text-align: right;">Amount</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${
-          incomeRecords.length === 0
-            ? `<tr><td colspan="6" class="empty-row">No income records registered for this period.</td></tr>`
-            : incomeRecords
-                .map(
-                  (inc, idx) => {
-                    // B10: Safe null / undefined category check
-                    const categoryDisplay = inc.category
-                      ? String(inc.category).replace(/_/g, ' ').toUpperCase()
-                      : '—';
-                    const dateDisplay = inc.paymentDate || inc.dueDate || '—';
-                    const titleDisplay = inc.title || 'Income Record';
-                    const payerDisplay = inc.payerName || '—';
-
-                    return `
-          <tr>
-            <td>${idx + 1}</td>
-            <td>${escapeHtml(dateDisplay)}</td>
-            <td><strong>${escapeHtml(titleDisplay)}</strong><br/><small class="sub">${escapeHtml(payerDisplay)}</small></td>
-            <td>${escapeHtml(categoryDisplay)}</td>
-            <td>${escapeHtml((inc.paymentMethod || 'unknown').toUpperCase())}</td>
-            <td style="text-align: right;" class="amount-income">${formatINR(inc.amount)}</td>
-          </tr>
-        `;
-                  }
-                )
-                .join('')
-        }
-      </tbody>
-    </table>
-
-    <div class="section-title">Expenses &amp; Disbursements Summary (${expenseRecords.length} Records)</div>
-    <table>
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Date</th>
-          <th>Title / Vendor</th>
-          <th>Category</th>
-          <th>Mode</th>
-          <th style="text-align: right;">Amount</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${
-          expenseRecords.length === 0
-            ? `<tr><td colspan="6" class="empty-row">No expense records registered for this period.</td></tr>`
-            : expenseRecords
-                .map(
-                  (exp, idx) => {
-                    // B10: Safe null / undefined category check
-                    const categoryDisplay = exp.category
-                      ? String(exp.category).replace(/_/g, ' ').toUpperCase()
-                      : '—';
-                    const dateDisplay = exp.paymentDate || exp.dueDate || '—';
-                    const titleDisplay = exp.title || 'Expense Record';
-                    const payeeDisplay = exp.payeeName || 'N/A';
-
-                    return `
-          <tr>
-            <td>${idx + 1}</td>
-            <td>${escapeHtml(dateDisplay)}</td>
-            <td><strong>${escapeHtml(titleDisplay)}</strong><br/><small class="sub">${escapeHtml(payeeDisplay)}</small></td>
-            <td>${escapeHtml(categoryDisplay)}</td>
-            <td>${escapeHtml((exp.paymentMethod || 'unknown').toUpperCase())}</td>
-            <td style="text-align: right;" class="amount-expense">${formatINR(exp.amount)}</td>
-          </tr>
-        `;
-                  }
-                )
-                .join('')
-        }
-      </tbody>
-    </table>
-
-    <div class="footer">
-      <div>${escapeHtml(institutionName)} &bull; Official Income &amp; Expense Statement</div>
-      <div>Generated on ${escapeHtml(generatedDate)} &bull; For internal financial review</div>
-    </div>
-  </div>
-    `,
+      <div class="section-title">Ledger entries (${data.entries.length})</div>
+      <table>
+        <thead><tr><th>Date</th><th>Particulars</th><th>Voucher no.</th><th class="n">Debit (in)</th><th class="n">Credit (out)</th><th class="n">Balance</th></tr></thead>
+        <tbody>
+          <tr class="balance"><td colspan="5">Opening balance</td><td class="n">${formatRupees(data.openingBalance)}</td></tr>
+          ${entryRows}
+          <tr class="balance"><td colspan="3">Closing balance</td><td class="n">${formatRupees(data.totalIn)}</td><td class="n">${formatRupees(data.totalOut)}</td><td class="n">${formatRupees(data.closingBalance)}</td></tr>
+        </tbody>
+      </table>`,
   });
-
-  await sharePdf(html, 'Download Audit Statement');
 }
 
+export async function generateIncomeExpenseStatementPdf(data: AccountStatement, periodLabel: string): Promise<void> {
+  await sharePdf(accountStatementHtml(data, periodLabel), 'Download Accounts Statement');
+}

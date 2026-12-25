@@ -1,3 +1,4 @@
+import type { OtherIncomeRow } from '../../../api/accounts';
 import { IncomeCategory, IncomeRecord, PaymentMethod, PaymentStatus, ExpenseCategory, ExpenseRecord } from '../types/finance';
 
 export interface FeeStructureRow {
@@ -20,6 +21,9 @@ export interface FeePaymentRow {
   studentId: string;
   studentName?: string;
   rollNo?: string;
+  className?: string;
+  paymentOrderId?: string | null;
+  allocations?: { title: string }[];
   amount: string | number;
   paymentMethod?: string;
   paymentDate?: string | null;
@@ -100,12 +104,12 @@ export function mapFeeData(
     const scope = parseScope(student?.scope);
     records.push({
       id: p.id,
-      title: fee?.title || 'Fee Payment',
+      title: [...new Set((p.allocations || []).map((a) => a.title).filter(Boolean))].join(', ') || fee?.title || 'Fee Payment',
       category: normalizeCategory(fee?.category),
       payerName: student?.fullName || p.studentName || p.studentId,
       studentId: p.studentId,
       rollNo: student?.rollNoOrUSN || p.rollNo || scope.rollNo || '',
-      classSection: scope.classSectionName || scope.section || '',
+      classSection: p.className || scope.classSectionName || scope.section || '',
       totalFee: fee ? toNumber(fee.amount) : undefined,
       amount: toNumber(p.amount),
       dueDate: fee?.dueDate || undefined,
@@ -117,10 +121,30 @@ export function mapFeeData(
       notes: p.notes || undefined,
       feeStructureId: p.feeStructureId,
       paymentId: p.id,
+      online: Boolean(p.paymentOrderId),
     });
   }
 
   return records;
+}
+
+/** Donations, rent, interest and other income that is not a student fee. */
+export function mapOtherIncome(rows: OtherIncomeRow[]): IncomeRecord[] {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((r) => r.status === 'paid')
+    .map((r) => ({
+      id: r.id,
+      title: r.title,
+      category: r.category as IncomeCategory,
+      payerName: r.payerName,
+      amount: toNumber(r.amount),
+      paymentMethod: normalizeMethod(r.paymentMethod),
+      paymentDate: (r.paymentDate || '').slice(0, 10),
+      status: 'paid',
+      receiptNo: r.voucherNo,
+      notes: r.notes || undefined,
+      otherIncome: true,
+    }));
 }
 
 /** Map parent fee-statement rows (GET /admin/fees/parent) → IncomeRecord[]. */

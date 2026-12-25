@@ -154,6 +154,9 @@ const queryClientOptions = {
   idle_timeout: 0,
   max_lifetime: positiveNumber(process.env.DB_MAX_LIFETIME_SECONDS, 30 * 60),
   connect_timeout: positiveNumber(process.env.DB_CONNECT_TIMEOUT_SECONDS, 10),
+  // If the network drops mid-transaction, Postgres keeps its row locks and every
+  // fee page waits on them. Have it roll back abandoned transactions instead.
+  connection: { idle_in_transaction_session_timeout: 30_000 },
 };
 
 export const queryClient = connectionString ? postgres(connectionString, queryClientOptions) : null;

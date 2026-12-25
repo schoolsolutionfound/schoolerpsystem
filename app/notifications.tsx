@@ -8,7 +8,6 @@ import {
   TextInput,
   RefreshControl,
   Alert,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -21,6 +20,8 @@ import { useClassTransfers, ClassTransferRequest, isRequestForTeacher, isRequest
 import { NotificationsSkeleton } from '../features/shared/components/skeletons/SharedSkeletons';
 import { markAnnouncementReadApi } from '../api/announcements';
 import {
+  clearNotificationsApi,
+  getDismissedNotificationsApi,
   getMyNotificationsApi,
   markAllNotificationsReadApi,
   markNotificationReadApi,
@@ -99,12 +100,26 @@ export default function NotificationsScreen() {
     }
   }, []);
 
+  // Items cleared earlier, on any device, stay cleared.
+  const [dismissedLoaded, setDismissedLoaded] = useState(false);
+  const loadDismissed = useCallback(async () => {
+    try {
+      const { itemKeys } = await getDismissedNotificationsApi();
+      setDeletedIds((prev) => new Set([...prev, ...(itemKeys || [])]));
+    } catch {
+      // Without the list, show everything rather than hide a real alert.
+    } finally {
+      setDismissedLoaded(true);
+    }
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       void loadInAppNotifications();
+      void loadDismissed();
     }, 0);
     return () => clearTimeout(timer);
-  }, [loadInAppNotifications]);
+  }, [loadInAppNotifications, loadDismissed]);
 
   // Combine default system alerts with server announcements and class transfer requests
   const allNotifications: NotificationItem[] = useMemo(() => {
@@ -238,7 +253,7 @@ export default function NotificationsScreen() {
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([refetch?.(), loadInAppNotifications(), refetchTransfers()]);
+      await Promise.all([refetch?.(), loadInAppNotifications(), loadDismissed(), refetchTransfers()]);
     } catch {}
     setRefreshing(false);
   };
@@ -299,26 +314,31 @@ export default function NotificationsScreen() {
     setReadIds(newRead);
   };
 
-  const handleDeleteNotification = (id: string) => {
-    const newDeleted = new Set(deletedIds);
-    newDeleted.add(id);
-    setDeletedIds(newDeleted);
+  const clearItems = async (items: NotificationItem[], everything: boolean) => {
+    const inbox = items.filter((n) => n.id.startsWith('notif_'));
+    const others = items.filter((n) => !n.id.startsWith('notif_'));
+    try {
+      await clearNotificationsApi({
+        ids: everything ? undefined : inbox.map((n) => n.id.replace(/^notif_/, '')),
+        itemKeys: others.map((n) => n.id),
+        all: everything || undefined,
+      });
+      setDeletedIds((prev) => new Set([...prev, ...items.map((n) => n.id)]));
+    } catch (error: any) {
+      Alert.alert('Not Cleared', error?.message || 'Could not clear notifications. Please try again.');
+    }
   };
 
   const handleClearAll = () => {
     Alert.alert(
       'Clear Notifications',
-      'Are you sure you want to dismiss all current notifications?',
+      'All current notifications will be removed from your list for good.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Clear All',
           style: 'destructive',
-          onPress: () => {
-            const newDeleted = new Set(deletedIds);
-            allNotifications.forEach((n) => newDeleted.add(n.id));
-            setDeletedIds(newDeleted);
-          },
+          onPress: () => void clearItems(allNotifications, true),
         },
       ]
     );
@@ -464,7 +484,7 @@ export default function NotificationsScreen() {
             />
           }
         >
-          {feedLoading && allNotifications.length === 0 ? (
+          {!dismissedLoaded || (feedLoading && allNotifications.length === 0) ? (
             <NotificationsSkeleton />
           ) : filteredNotifications.length === 0 ? (
             <View style={styles.emptyState}>
@@ -505,7 +525,17 @@ export default function NotificationsScreen() {
                       <Text style={styles.categoryTagText}>
                         {cfg.label}
                       </Text>
-                      <Text style={styles.timestampText}>{notif.timestamp}</Text>
+                      <View style={styles.notifTopRight}>
+                        <Text style={styles.timestampText}>{notif.timestamp}</Text>
+                        <TouchableOpacity
+                          onPress={() => void clearItems([notif], false)}
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Clear ${notif.title}`}
+                        >
+                          <Feather name="x" size={15} color="#9CA3AF" />
+                        </TouchableOpacity>
+                      </View>
                     </View>
 
                     <Text style={[styles.notifTitle, !notif.isRead && styles.notifTitleUnread]}>
@@ -584,6 +614,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F3F4F6',
     backgroundColor: '#FFFDF7',
   },
+  notifTopRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   backBtn: {
     width: 38,
     height: 38,

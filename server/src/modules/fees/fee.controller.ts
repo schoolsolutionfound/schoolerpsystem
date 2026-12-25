@@ -8,6 +8,7 @@ import {
   DecideAdjustmentSchema,
   DuesQuerySchema,
   ListAdjustmentsQuerySchema,
+  StudentSearchQuerySchema,
 } from './fee.schema.js';
 
 function instCodeOf(req: FastifyRequest): string {
@@ -87,6 +88,10 @@ export const cancelReceiptHandler = handle((req) =>
 );
 
 export const studentLedgerHandler = handle((req) => feeService.getStudentLedger(instCodeOf(req), param(req, 'studentId')));
+
+export const searchStudentsHandler = handle((req) =>
+  feeService.searchStudents(instCodeOf(req), StudentSearchQuerySchema.parse(req.query || {}).q)
+);
 
 export const duesReportHandler = handle((req) => feeService.duesReport(instCodeOf(req), DuesQuerySchema.parse(req.query || {})));
 

@@ -9,6 +9,7 @@ import {
   duesReportHandler,
   listAdjustmentsHandler,
   rejectAdjustmentHandler,
+  searchStudentsHandler,
   studentLedgerHandler,
   syncChargesHandler,
 } from './fee.controller.js';
@@ -38,6 +39,7 @@ export async function feeRoutes(fastify: FastifyInstance) {
     cancelReceiptHandler
   );
 
+  fastify.get('/students', { preHandler: [requireFinance] }, searchStudentsHandler);
   fastify.get('/students/:studentId/ledger', { preHandler: [requireFinanceOrPrincipal] }, studentLedgerHandler);
   fastify.get('/reports/dues', { preHandler: [requireFinanceOrPrincipal] }, duesReportHandler);
   fastify.get('/reports/collections', { preHandler: [requireFinanceOrPrincipal] }, collectionsReportHandler);

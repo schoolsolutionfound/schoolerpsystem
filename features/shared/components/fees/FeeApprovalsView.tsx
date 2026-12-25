@@ -191,7 +191,7 @@ export function FeeApprovalsView({
 }
 
 const styles = StyleSheet.create({
-  amount: { fontSize: 15, fontFamily: FontFamily.extrabold, color: '#111827', marginTop: 8 },
+  amount: { fontSize: 15, fontFamily: FontFamily.bold, color: '#111827', marginTop: 8 },
   reason: { fontSize: 13, fontFamily: FontFamily.regular, color: '#374151', marginTop: 4, fontStyle: 'italic' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   empty: { alignItems: 'center', paddingVertical: 40, gap: 8 },

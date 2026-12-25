@@ -39,6 +39,7 @@ import { campusRoutes } from './modules/campus/campus.routes.js';
 import { announcementRoutes } from './modules/announcements/announcement.routes.js';
 import { startAnnouncementScheduler, stopAnnouncementScheduler } from './modules/announcements/announcement.scheduler.js';
 import { payrollRoutes } from './modules/payroll/payroll.routes.js';
+import { accountsRoutes } from './modules/accounts/accounts.routes.js';
 import { startPayrollScheduler, stopPayrollScheduler } from './modules/payroll/payroll.scheduler.js';
 import { admissionsRoutes } from './modules/admissions/admissions.routes.js';
 import { paymentRoutes } from './modules/payments/payment.routes.js';
@@ -226,6 +227,7 @@ async function main() {
         await apiV1.register(paymentRoutes, { prefix: '/payments' });
         await apiV1.register(feeRoutes, { prefix: '/fees' });
         await apiV1.register(payrollRoutes, { prefix: '/payroll' });
+        await apiV1.register(accountsRoutes, { prefix: '/accounts' });
         await apiV1.register(transportRoutes, { prefix: '/transport' });
         await apiV1.register(principalNoticesRoutes, { prefix: '/principal-notices' });
         await apiV1.register(counselingRoutes, { prefix: '/admin/counseling' });

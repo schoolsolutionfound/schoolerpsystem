@@ -13,6 +13,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { FontFamily } from '../../../constants/fonts';
 import {
   View,
   Text,
@@ -35,9 +36,11 @@ import {
 } from '../types/finance';
 import {
   getExpenseCategoryLabel,
+  expensePaidAmount,
   formatINR,
 } from '../utils/financeUtils';
 import { showAlert } from '../../shared/utils/showAlert';
+import { isIsoDate } from '../../shared/components/fees/feeUi';
 import { sharedFinanceStyles } from './financeStyles';
 import {
   capitalize,
@@ -101,6 +104,7 @@ export const ExpenseManagementView: React.FC = () => {
   const [weekday, setWeekday] = useState(String(new Date().getDay()));
   const [daysOfMonth, setDaysOfMonth] = useState<string[]>(['1']);
   const [submittingSchedule, setSubmittingSchedule] = useState(false);
+  const [savingExpense, setSavingExpense] = useState(false);
 
   // Edit / Update Payment Modal State
   const [editingItem, setEditingItem] = useState<ExpenseRecord | null>(null);
@@ -122,6 +126,7 @@ export const ExpenseManagementView: React.FC = () => {
     { label: 'Hostel Ops', value: 'hostel_expense' },
     { label: 'Campus Utilities', value: 'utility' },
     { label: 'Maintenance', value: 'maintenance' },
+    { label: 'Other', value: 'other' },
   ];
   const filterLabel = categories.find((c) => c.value === selectedCategory)?.label || 'All Expenses';
 
@@ -147,9 +152,9 @@ export const ExpenseManagementView: React.FC = () => {
 
   // Summary strip values
   const totalDisbursed = expenseRecords.reduce((sum, r) => sum + r.amount, 0);
-  const paidTotal = expenseRecords.filter((r) => r.status === 'paid').reduce((sum, r) => sum + r.amount, 0);
+  const paidTotal = expenseRecords.reduce((sum, r) => sum + expensePaidAmount(r), 0);
   const pendingRecords = expenseRecords.filter((r) => r.status !== 'paid');
-  const pendingTotal = pendingRecords.reduce((sum, r) => sum + r.amount, 0);
+  const pendingTotal = totalDisbursed - paidTotal;
 
   // Keep schedules + freshly-due salary rows in sync whenever this view mounts.
   useEffect(() => {
@@ -243,6 +248,25 @@ export const ExpenseManagementView: React.FC = () => {
     }
   };
 
+  const confirmDelete = (item: ExpenseRecord) => {
+    showAlert(
+      'Delete this expense?',
+      `${item.title} (${formatINR(item.amount)}) will be removed from the accounts. This cannot be undone.`,
+      [
+        { text: 'Back', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteExpense(item.id).catch((err: any) =>
+              showAlert('Not Deleted', err?.message || 'Could not delete this expense. Please try again.')
+            );
+          },
+        },
+      ]
+    );
+  };
+
   const handleOpenEdit = (item: ExpenseRecord) => {
     setEditingItem(item);
     setEditAmount(item.amount.toString());
@@ -257,6 +281,11 @@ export const ExpenseManagementView: React.FC = () => {
     const numAmount = parseFloat(editAmount);
     if (isNaN(numAmount) || numAmount <= 0) {
       showAlert('Invalid Amount', 'Please enter a valid amount.');
+      return;
+    }
+
+    if (editDate && !isIsoDate(editDate)) {
+      showAlert('Check the Date', 'Enter the payment date as YYYY-MM-DD.');
       return;
     }
 
@@ -276,6 +305,7 @@ export const ExpenseManagementView: React.FC = () => {
   };
 
   const handleAddSubmit = async () => {
+    if (savingExpense) return;
     if (!title.trim() || !payeeName.trim() || !amount.trim()) {
       showAlert('Missing Fields', 'Please fill in all required fields (Title, Payee/Vendor, Amount).');
       return;
@@ -287,6 +317,7 @@ export const ExpenseManagementView: React.FC = () => {
       return;
     }
 
+    setSavingExpense(true);
     try {
       await addExpense({
         title: title.trim(),
@@ -303,6 +334,8 @@ export const ExpenseManagementView: React.FC = () => {
     } catch (err: any) {
       showAlert('Failed to Record Expense', err?.message || 'Please try again.');
       return;
+    } finally {
+      setSavingExpense(false);
     }
 
     // Reset form
@@ -546,7 +579,7 @@ export const ExpenseManagementView: React.FC = () => {
 
                   <TouchableOpacity
                     style={[styles.expActionBtn, styles.expActionBtnDanger]}
-                    onPress={() => deleteExpense(item.id).catch(() => {})}
+                    onPress={() => confirmDelete(item)}
                   >
                     <MaterialCommunityIcons name="trash-can-outline" size={15} color="#DC2626" />
                   </TouchableOpacity>
@@ -702,6 +735,7 @@ export const ExpenseManagementView: React.FC = () => {
                         'hostel_expense',
                         'utility',
                         'maintenance',
+                        'other',
                       ] as ExpenseCategory[]
                     ).map((cat) => {
                       const active = category === cat;
@@ -1114,22 +1148,22 @@ export const ExpenseManagementView: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  addBtnExpense: { backgroundColor: '#F4C430' },
-  submitBtnExpense: { backgroundColor: '#171717' },
-  radioBtnActiveExpense: { backgroundColor: '#171717', borderColor: '#171717' },
+  addBtnExpense: { backgroundColor: '#FDC836' },
+  submitBtnExpense: { backgroundColor: '#FDC836' },
+  radioBtnActiveExpense: { backgroundColor: '#FDC836', borderColor: '#FDC836' },
   radioBtnActivePending: { backgroundColor: '#D97706', borderColor: '#D97706' },
   invoiceTotalBox: { backgroundColor: '#FEE2E2' },
   invoiceTotalVal: { color: '#DC3545' },
-  closeInvoiceBtn: { backgroundColor: '#171717' },
+  closeInvoiceBtn: { backgroundColor: '#FDC836' },
 
   // Expense list card (librarian list-card language)
   expCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 5,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     gap: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
@@ -1145,10 +1179,10 @@ const styles = StyleSheet.create({
   },
   expHeaderLeft: { flex: 1, gap: 2 },
   expHeaderRight: { alignItems: 'flex-end', gap: 4 },
-  expTitle: { fontSize: 14, fontWeight: '800', color: '#171717' },
-  expSub: { fontSize: 11, color: '#6B7280' },
-  expSubBold: { fontWeight: '700', color: '#171717' },
-  expAmount: { fontSize: 18, fontWeight: '800', color: '#DC3545' },
+  expTitle: { fontSize: 14, fontFamily: FontFamily.bold, color: '#171717' },
+  expSub: { fontSize: 11, fontFamily: FontFamily.regular, color: '#6B7280' },
+  expSubBold: { fontFamily: FontFamily.bold, color: '#171717' },
+  expAmount: { fontSize: 18, fontFamily: FontFamily.bold, color: '#DC3545' },
   expStatusBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1157,7 +1191,7 @@ const styles = StyleSheet.create({
   },
   expBadgeGreen: { backgroundColor: '#D1FAE5', borderColor: '#026440' },
   expBadgeRed: { backgroundColor: '#FEE2E2', borderColor: '#FECACA' },
-  expStatusText: { fontSize: 10, fontWeight: '800' },
+  expStatusText: { fontSize: 10, fontFamily: FontFamily.bold },
   expStatusTextGreen: { color: '#026440' },
   expStatusTextRed: { color: '#DC2626' },
   expMetaRow: {
@@ -1168,7 +1202,7 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   expMetaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  expMetaText: { fontSize: 11, color: '#6B7280' },
+  expMetaText: { fontSize: 11, fontFamily: FontFamily.regular, color: '#6B7280' },
   expActionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1186,10 +1220,10 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     backgroundColor: '#FFFFFF',
   },
-  expActionBtnText: { fontSize: 12, fontWeight: '700', color: '#171717' },
+  expActionBtnText: { fontSize: 12, fontFamily: FontFamily.bold, color: '#171717' },
   expActionBtnDanger: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
 
   // Summary strip
@@ -1197,22 +1231,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     paddingVertical: 14,
     marginBottom: 12,
   },
   summaryCell: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
-  summaryNum: { fontSize: 14, fontWeight: '800', color: '#171717' },
+  summaryNum: { fontSize: 14, fontFamily: FontFamily.bold, color: '#171717' },
   summaryLabel: {
     fontSize: 9,
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     color: '#6B6B6B',
     marginTop: 3,
     letterSpacing: 0.5,
   },
-  summaryDivider: { width: 1, height: 28, backgroundColor: '#E8E5DC' },
+  summaryDivider: { width: 1, height: 28, backgroundColor: '#F3EFE8' },
 
   // Category filter dropdown
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
@@ -1223,12 +1257,12 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E8E5DC',
-    borderRadius: 10,
+    borderColor: '#F3EFE8',
+    borderRadius: 5,
     paddingHorizontal: 12,
     height: 42,
   },
-  dropdownText: { flex: 1, fontSize: 13, fontWeight: '700', color: '#171717' },
+  dropdownText: { flex: 1, fontSize: 13, fontFamily: FontFamily.bold, color: '#171717' },
   dropdownMenu: {
     position: 'absolute',
     top: 46,
@@ -1236,8 +1270,8 @@ const styles = StyleSheet.create({
     right: 0,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E8E5DC',
-    borderRadius: 10,
+    borderColor: '#F3EFE8',
+    borderRadius: 5,
     paddingVertical: 4,
     shadowColor: '#171717',
     shadowOffset: { width: 0, height: 6 },
@@ -1254,15 +1288,15 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   dropdownItemActive: { backgroundColor: '#FFF4C7' },
-  dropdownItemText: { fontSize: 13, fontWeight: '600', color: '#171717' },
-  dropdownItemTextActive: { fontWeight: '800', color: '#171717' },
-  resultCount: { fontSize: 11, fontWeight: '700', color: '#6B6B6B' },
+  dropdownItemText: { fontSize: 13, fontFamily: FontFamily.semibold, color: '#171717' },
+  dropdownItemTextActive: { fontFamily: FontFamily.bold, color: '#171717' },
+  resultCount: { fontSize: 11, fontFamily: FontFamily.bold, color: '#6B6B6B' },
 
   // Recurring payroll strip
   payrollSection: { marginBottom: 12 },
   sectionLabel: {
     fontSize: 10,
-    fontWeight: '800',
+    fontFamily: FontFamily.bold,
     color: '#6B6B6B',
     letterSpacing: 0.8,
     marginBottom: 8,
@@ -1272,8 +1306,8 @@ const styles = StyleSheet.create({
     width: 178,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E8E5DC',
-    borderRadius: 12,
+    borderColor: '#F3EFE8',
+    borderRadius: 5,
     padding: 12,
     gap: 3,
     shadowColor: '#000',
@@ -1282,13 +1316,13 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 1,
   },
-  payrollName: { fontSize: 14, fontWeight: '800', color: '#171717' },
-  payrollRole: { fontSize: 11, color: '#6B7280', fontWeight: '500' },
-  payrollAmount: { fontSize: 16, fontWeight: '800', color: '#171717', marginTop: 4 },
+  payrollName: { fontSize: 14, fontFamily: FontFamily.bold, color: '#171717' },
+  payrollRole: { fontSize: 11, color: '#6B7280', fontFamily: FontFamily.medium },
+  payrollAmount: { fontSize: 16, fontFamily: FontFamily.bold, color: '#171717', marginTop: 4 },
   payrollDue: {
     fontSize: 11,
     color: '#D97706',
-    fontWeight: '700',
+    fontFamily: FontFamily.bold,
     marginTop: 2,
     paddingTop: 6,
     borderTopWidth: 1,
@@ -1302,18 +1336,18 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     borderRadius: 5,
     paddingHorizontal: 10,
     height: 38,
     marginBottom: 8,
   },
-  staffSearchInput: { flex: 1, fontSize: 13, color: '#171717', paddingVertical: 0 },
+  staffSearchInput: { flex: 1, fontSize: 13, fontFamily: FontFamily.regular, color: '#171717', paddingVertical: 0 },
   staffList: {
     maxHeight: 180,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     borderRadius: 5,
     marginBottom: 12,
   },
@@ -1334,10 +1368,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  staffAvatarText: { fontSize: 11, fontWeight: '800', color: '#6B6B6B' },
+  staffAvatarText: { fontSize: 11, fontFamily: FontFamily.bold, color: '#6B6B6B' },
   staffInfo: { flex: 1 },
-  staffName: { fontSize: 13, fontWeight: '700', color: '#171717' },
-  staffRole: { fontSize: 10, color: '#6B6B6B', fontWeight: '600', marginTop: 1 },
+  staffName: { fontSize: 13, fontFamily: FontFamily.bold, color: '#171717' },
+  staffRole: { fontSize: 10, color: '#6B6B6B', fontFamily: FontFamily.semibold, marginTop: 1 },
   staffCheck: {
     width: 20,
     height: 20,
@@ -1350,7 +1384,7 @@ const styles = StyleSheet.create({
   staffCheckActive: { backgroundColor: '#171717', borderColor: '#171717' },
   staffEmpty: {
     textAlign: 'center',
-    fontSize: 12,
+    fontSize: 12, fontFamily: FontFamily.regular,
     color: '#6B6B6B',
     paddingVertical: 18,
     paddingHorizontal: 12,
@@ -1366,13 +1400,13 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
   },
-  dayChipActive: { backgroundColor: '#F4C430', borderColor: '#F4C430' },
-  dayChipText: { fontSize: 12, fontWeight: '700', color: '#171717' },
+  dayChipActive: { backgroundColor: '#FDC836', borderColor: '#FDC836' },
+  dayChipText: { fontSize: 12, fontFamily: FontFamily.bold, color: '#171717' },
   dayChipTextActive: { color: '#171717' },
   hintText: {
-    fontSize: 11,
+    fontSize: 11, fontFamily: FontFamily.regular,
     color: '#6B6B6B',
     lineHeight: 16,
     backgroundColor: '#FFF4C7',

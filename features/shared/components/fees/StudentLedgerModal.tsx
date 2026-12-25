@@ -18,7 +18,9 @@ import {
   ADJUSTMENT_LABELS,
   cancelReceiptApi,
   collectFeeApi,
+  deleteFeeStructureApi,
   decideFeeAdjustmentApi,
+  fetchFeeStructuresApi,
   fetchStudentLedgerApi,
   formatRupees,
   requestFeeAdjustmentApi,
@@ -26,9 +28,11 @@ import {
   type AdjustmentType,
   type FeeAdjustment,
   type FeeReceipt,
+  type FeeStructure,
   type LedgerCharge,
   type StudentLedger,
 } from '../../../../api/fees';
+import { FeeFormModal } from './FeeFormModal';
 import { ChoiceChips, MoneyRow, ReasonModal, StatusPill, ADJUSTMENT_STATUS_LABELS, canWithdrawAdjustment, localDay, feeUiStyles, parseAmount } from './feeUi';
 
 export interface FeeLedgerPermissions {
@@ -92,6 +96,9 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
   const [adjustReason, setAdjustReason] = useState('');
   const [adjusting, setAdjusting] = useState(false);
 
+  // Individual fee form
+  const [feeForm, setFeeForm] = useState<FeeStructure | 'new' | null>(null);
+
   // Reason prompts
   const [cancelReceipt, setCancelReceipt] = useState<FeeReceipt | null>(null);
   const [decision, setDecision] = useState<{ adj: FeeAdjustment; kind: 'approve' | 'reject' } | null>(null);
@@ -119,6 +126,7 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
     setError(null);
     setCollectFor(null);
     setAdjustFor(null);
+    setFeeForm(null);
     onClose();
   };
 
@@ -171,6 +179,34 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
     } finally {
       setCollecting(false);
     }
+  };
+
+  const editIndividualFee = async (charge: LedgerCharge) => {
+    try {
+      const structure = (await fetchFeeStructuresApi()).find((s) => s.id === charge.feeStructureId);
+      if (!structure) throw new Error('This fee no longer exists.');
+      setFeeForm(structure);
+    } catch (e: any) {
+      showAlert('Could not open fee', e?.message || 'Please try again.');
+    }
+  };
+
+  const deleteIndividualFee = (charge: LedgerCharge) => {
+    showAlert('Delete this fee?', `${charge.title} will be removed from this student. Other students are not affected.`, [
+      { text: 'Back', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await deleteFeeStructureApi(charge.feeStructureId);
+            await changed();
+          } catch (e: any) {
+            showAlert('Could not delete fee', e?.message || 'Please try again.');
+          }
+        },
+      },
+    ]);
   };
 
   const openAdjust = (charge: LedgerCharge) => {
@@ -260,6 +296,7 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
           <Text style={feeUiStyles.cardMeta}>
             {c.dueDate ? `Due ${c.dueDate}` : 'No due date'}
             {c.academicYear ? ` · ${c.academicYear}` : ''}
+            {c.individual ? ' · This student only' : ''}
           </Text>
         </View>
         <StatusPill status={c.chargeStatus === 'cancelled' ? 'cancelled' : c.status} />
@@ -293,6 +330,16 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
           {permissions.canRequest && (c.balance > 0 || c.lateFee > 0) ? (
             <TouchableOpacity style={feeUiStyles.smallBtn} onPress={() => openAdjust(c)}>
               <Text style={feeUiStyles.smallBtnText}>Concession / waiver</Text>
+            </TouchableOpacity>
+          ) : null}
+          {permissions.canCollect && c.individual ? (
+            <TouchableOpacity style={feeUiStyles.smallBtn} onPress={() => editIndividualFee(c)}>
+              <Text style={feeUiStyles.smallBtnText}>Edit fee</Text>
+            </TouchableOpacity>
+          ) : null}
+          {permissions.canCollect && c.individual && c.paid === 0 ? (
+            <TouchableOpacity style={[feeUiStyles.smallBtn, feeUiStyles.dangerSmallBtn]} onPress={() => deleteIndividualFee(c)}>
+              <Text style={[feeUiStyles.smallBtnText, feeUiStyles.dangerText]}>Delete fee</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -426,7 +473,14 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
               ) : null}
             </View>
 
-            <Text style={feeUiStyles.sectionTitle}>Fees</Text>
+            <View style={feeUiStyles.row}>
+              <Text style={feeUiStyles.sectionTitle}>Fees</Text>
+              {permissions.canCollect ? (
+                <TouchableOpacity style={[feeUiStyles.smallBtn, feeUiStyles.primarySmallBtn]} onPress={() => setFeeForm('new')}>
+                  <Text style={feeUiStyles.smallBtnText}>Add fee</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
             {activeCharges.length === 0 ? <Text style={feeUiStyles.cardMeta}>No fees assigned yet.</Text> : null}
             {current.charges.map(renderCharge)}
 
@@ -436,6 +490,19 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
             {current.receipts.length ? <Text style={feeUiStyles.sectionTitle}>Receipts</Text> : null}
             {current.receipts.map(renderReceipt)}
           </ScrollView>
+        ) : null}
+
+        {feeForm && current ? (
+          <FeeFormModal
+            key={feeForm === 'new' ? 'new' : feeForm.id}
+            editing={feeForm}
+            forStudent={{ id: current.student.id, fullName: current.student.fullName }}
+            onClose={() => setFeeForm(null)}
+            onSaved={async () => {
+              setFeeForm(null);
+              await changed();
+            }}
+          />
         ) : null}
 
         {/* Collect payment */}
@@ -482,7 +549,7 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
                   disabled={!!collectError || !collectAmount || collecting}
                 >
                   {collecting ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
+                    <ActivityIndicator color="#111827" size="small" />
                   ) : (
                     <Text style={styles.primaryText}>Record {collectAmount ? formatRupees(collectValue || 0) : ''}</Text>
                   )}
@@ -537,7 +604,7 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
                   disabled={!adjustValid || adjusting}
                 >
                   {adjusting ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
+                    <ActivityIndicator color="#111827" size="small" />
                   ) : (
                     <Text style={styles.primaryText}>{permissions.canDecide ? 'Apply' : 'Send for approval'}</Text>
                   )}
@@ -591,15 +658,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0EDE8',
+    borderBottomColor: '#F3EFE8',
     backgroundColor: '#FFFFFF',
   },
-  headerTitle: { fontSize: 17, fontFamily: FontFamily.extrabold, color: '#111827' },
+  headerTitle: { fontSize: 17, fontFamily: FontFamily.bold, color: '#111827' },
   headerSub: { fontSize: 12, fontFamily: FontFamily.regular, color: '#6B7280' },
   body: { padding: 16, paddingBottom: 40 },
-  totals: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#F0EDE8' },
+  totals: { backgroundColor: '#FFFFFF', borderRadius: 5, padding: 16, borderWidth: 1, borderColor: '#F3EFE8' },
   totalsLabel: { fontSize: 12, fontFamily: FontFamily.semibold, color: '#6B7280' },
-  totalsValue: { fontSize: 26, fontFamily: FontFamily.extrabold, marginTop: 2, marginBottom: 8 },
+  totalsValue: { fontSize: 26, fontFamily: FontFamily.bold, marginTop: 2, marginBottom: 8 },
   totalsGrid: { borderTopWidth: 1, borderTopColor: '#F3F4F6', paddingTop: 8 },
   collectAllBtn: {
     marginTop: 12,
@@ -607,8 +674,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#F4C430',
-    borderRadius: 12,
+    backgroundColor: '#FDC836',
+    borderRadius: 5,
     paddingVertical: 11,
   },
   collectAllText: { fontSize: 14, fontFamily: FontFamily.bold, color: '#171717' },
@@ -618,13 +685,13 @@ const styles = StyleSheet.create({
   reason: { fontSize: 12, fontFamily: FontFamily.regular, color: '#374151', marginTop: 6, fontStyle: 'italic' },
   faded: { opacity: 0.6 },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 },
-  sheet: { width: '100%', maxWidth: 640, alignSelf: 'center', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 18 },
-  sheetTitle: { fontSize: 17, fontFamily: FontFamily.extrabold, color: '#111827', marginBottom: 4 },
+  sheet: { width: '100%', maxWidth: 640, alignSelf: 'center', backgroundColor: '#FFFFFF', borderRadius: 5, padding: 18 },
+  sheetTitle: { fontSize: 17, fontFamily: FontFamily.bold, color: '#111827', marginBottom: 4 },
   label: { fontSize: 12, fontFamily: FontFamily.bold, color: '#6B7280', marginTop: 12, marginBottom: 6 },
   input: {
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    borderRadius: 10,
+    borderRadius: 5,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
@@ -634,13 +701,13 @@ const styles = StyleSheet.create({
   },
   sheetButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 16 },
   primary: {
-    backgroundColor: '#171717',
+    backgroundColor: '#FDC836',
     paddingHorizontal: 16,
     paddingVertical: 9,
-    borderRadius: 10,
+    borderRadius: 5,
     minWidth: 100,
     alignItems: 'center',
   },
-  primaryText: { color: '#FFFFFF', fontSize: 13, fontFamily: FontFamily.bold },
+  primaryText: { color: '#111827', fontSize: 13, fontFamily: FontFamily.bold },
   disabled: { opacity: 0.4 },
 });

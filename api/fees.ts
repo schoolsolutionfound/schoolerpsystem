@@ -51,6 +51,8 @@ export interface FeeStructureInput {
   lateFeeAmount?: number;
   lateFeeGraceDays?: number;
   lateFeeCap?: number | null;
+  /** For a fee with a single installment. */
+  dueDate?: string | null;
   installments?: { label: string; amount: number; dueDate?: string | null }[];
 }
 
@@ -65,6 +67,8 @@ export interface LedgerCharge {
   classSectionId: string | null;
   dueDate: string;
   chargeStatus: 'active' | 'cancelled';
+  /** Assigned to this student alone, not to a class. */
+  individual: boolean;
   status: ChargeStatus;
   amount: number;
   concession: number;
@@ -217,6 +221,19 @@ export function cancelReceiptApi(paymentId: string, reason: string): Promise<Fee
     method: 'POST',
     body: JSON.stringify({ reason }),
   });
+}
+
+// ── Individual fees ─────────────────────────────────────────────────────────
+
+export interface FeeStudent {
+  id: string;
+  fullName: string;
+  rollNo: string;
+  className: string;
+}
+
+export function searchFeeStudentsApi(search?: string): Promise<FeeStudent[]> {
+  return apiClient(`/fees/students${qs({ q: search?.trim() })}`);
 }
 
 // ── Ledger & reports ────────────────────────────────────────────────────────

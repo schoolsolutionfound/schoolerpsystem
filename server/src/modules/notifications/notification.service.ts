@@ -371,6 +371,17 @@ export class NotificationService {
     return repo.markAllAsRead(userId);
   }
 
+  /** Clear inbox notifications and dismiss feed/transfer items, for good. */
+  async clear(userId: string, input: { ids?: string[]; itemKeys?: string[]; all?: boolean }) {
+    const cleared = await repo.clearNotifications(userId, { ids: input.ids, all: input.all });
+    await repo.dismissItems(userId, [...new Set(input.itemKeys || [])]);
+    return { cleared };
+  }
+
+  async getDismissedItems(userId: string): Promise<string[]> {
+    return repo.getDismissedItems(userId);
+  }
+
   // ============================================================================
   // Admin queries
   // ============================================================================

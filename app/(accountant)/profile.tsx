@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { FontFamily } from '../../constants/fonts';
 import { View, StyleSheet, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -100,7 +101,7 @@ export default function AccountantProfileScreen() {
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Account</Text>
             <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/change-password')}>
-              <MaterialCommunityIcons name="lock-reset" size={20} color="#F4C430" />
+              <MaterialCommunityIcons name="lock-reset" size={20} color="#FDC836" />
               <Text style={styles.menuText}>Change Password</Text>
               <MaterialCommunityIcons name="chevron-right" size={20} color="#6B6B6B" style={{ marginLeft: 'auto' }} />
             </TouchableOpacity>
@@ -125,7 +126,7 @@ export default function AccountantProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: '#FAF8F5' },
   safe: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -133,19 +134,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#E8E5DC',
+    borderBottomColor: '#F3EFE8',
     backgroundColor: '#FFFEFE',
   },
   backBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: '#111827', textAlign: 'center' },
+  headerTitle: { flex: 1, fontSize: 16, fontFamily: FontFamily.bold, color: '#111827', textAlign: 'center' },
   headerSpacer: { width: 36 },
   scroll: { padding: 16, gap: 14, paddingBottom: 40 },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 5,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#E8E5DC',
+    borderColor: '#F3EFE8',
     gap: 6,
   },
   avatarWrap: { alignSelf: 'center', marginBottom: 6 },
@@ -157,16 +158,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#FFF4C7',
     borderWidth: 2,
-    borderColor: '#F4C430',
+    borderColor: '#FDC836',
   },
-  avatarText: { fontSize: 24, fontWeight: '800', color: '#171717' },
-  nameText: { fontSize: 20, fontWeight: '800', color: '#111827', textAlign: 'center' },
-  emailText: { fontSize: 12, color: '#6B7280', marginTop: 2, textAlign: 'center' },
-  roleText: { fontSize: 11, fontWeight: '700', color: '#B8860B', textAlign: 'center', marginTop: 6 },
-  sectionTitle: { fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 4 },
+  avatarText: { fontSize: 24, fontFamily: FontFamily.bold, color: '#171717' },
+  nameText: { fontSize: 20, fontFamily: FontFamily.bold, color: '#111827', textAlign: 'center' },
+  emailText: { fontSize: 12, fontFamily: FontFamily.regular, color: '#6B7280', marginTop: 2, textAlign: 'center' },
+  roleText: { fontSize: 11, fontFamily: FontFamily.bold, color: '#B8860B', textAlign: 'center', marginTop: 6 },
+  sectionTitle: { fontSize: 15, fontFamily: FontFamily.bold, color: '#111827', marginBottom: 4 },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 28 },
-  infoLabel: { fontSize: 13, color: '#6B7280', fontWeight: '500', flexShrink: 1 },
-  infoValue: { fontSize: 13, fontWeight: '700', color: '#111827', flexShrink: 1, textAlign: 'right' },
+  infoLabel: { fontSize: 13, color: '#6B7280', fontFamily: FontFamily.medium, flexShrink: 1 },
+  infoValue: { fontSize: 13, fontFamily: FontFamily.bold, color: '#111827', flexShrink: 1, textAlign: 'right' },
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-  menuText: { fontSize: 14, fontWeight: '600', color: '#111827' },
+  menuText: { fontSize: 14, fontFamily: FontFamily.semibold, color: '#111827' },
 });

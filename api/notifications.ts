@@ -155,6 +155,15 @@ export async function markAllNotificationsReadApi(): Promise<{ marked: number }>
   return apiClient<{ marked: number }>('/notifications/read-all', { method: 'PUT' });
 }
 
+/** Clears notifications for good. `itemKeys` are announcements and class cover alerts. */
+export async function clearNotificationsApi(input: { ids?: string[]; itemKeys?: string[]; all?: boolean }): Promise<{ cleared: number }> {
+  return apiClient('/notifications/clear', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export async function getDismissedNotificationsApi(): Promise<{ itemKeys: string[] }> {
+  return apiClient('/notifications/dismissed');
+}
+
 // ============================================================================
 // Token management
 // ============================================================================

@@ -1047,6 +1047,37 @@ export const expenseRecords = pgTable('expense_records', {
 }));
 
 export type ExpenseRecordRow = typeof expenseRecords.$inferSelect;
+
+/**
+ * Money received that is not a student fee, plus the opening cash balance
+ * (category 'opening_balance', at most one active per institution).
+ * Entries are cancelled with a reason, never deleted.
+ */
+export const incomeRecords = pgTable('income_records', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('inc')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  category: varchar('category', { length: 50 }).notNull().default('misc'),
+  payerName: varchar('payer_name', { length: 255 }).notNull().default(''),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  paymentMethod: varchar('payment_method', { length: 30 }).notNull().default('cash'),
+  paymentDate: date('payment_date').notNull(),
+  status: varchar('status', { length: 20 }).notNull().default('paid'),
+  voucherNo: varchar('voucher_no', { length: 50 }).notNull().default(''),
+  notes: text('notes'),
+  cancelledAt: timestamp('cancelled_at'),
+  cancelledBy: text('cancelled_by'),
+  cancelReason: text('cancel_reason'),
+  createdBy: text('created_by'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  instDateIdx: index('idx_income_records_inst_date').on(table.institutionCode, table.paymentDate),
+  openingUnique: uniqueIndex('uq_income_records_opening_balance').on(table.institutionCode)
+    .where(sql`category = 'opening_balance' AND status = 'paid'`),
+}));
+
+export type IncomeRecordRow = typeof incomeRecords.$inferSelect;
 export type NewExpenseRecordRow = typeof expenseRecords.$inferInsert;
 
 // =====================================================================
@@ -1106,6 +1137,8 @@ export const notifications = pgTable('notifications', {
   failedAt: timestamp('failed_at'),
   errorMessage: text('error_message').default(''),
   retryCount: integer('retry_count').notNull().default(0),
+  // Set when the recipient clears it; hidden from their list for good.
+  clearedAt: timestamp('cleared_at'),
   createdAt: timestamp('created_at').defaultNow(),
 }, (table) => ({
   recipientIdx: index('idx_notifications_recipient').on(table.recipientId, table.readAt),
@@ -1122,6 +1155,21 @@ export const notifications = pgTable('notifications', {
 
 export type NotificationRecord = typeof notifications.$inferSelect;
 export type NewNotificationRecord = typeof notifications.$inferInsert;
+
+/** Announcements and class-cover alerts a user cleared from the notifications screen. */
+export const notificationDismissals = pgTable('notification_dismissals', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('ntd')),
+  userId: text('user_id').notNull(),
+  itemKey: varchar('item_key', { length: 200 }).notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+}, (table) => ({
+  userItemUnique: uniqueIndex('uq_notification_dismissals_user_item').on(table.userId, table.itemKey),
+  userFk: foreignKey({
+    columns: [table.userId],
+    foreignColumns: [users.firebaseUid],
+    name: 'fk_notification_dismissals_user',
+  }).onDelete('cascade'),
+}));
 
 export const pushTokens = pgTable('push_tokens', {
   id: text('id').primaryKey().$defaultFn(idPrefix('ptk')),
