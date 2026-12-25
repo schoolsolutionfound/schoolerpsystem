@@ -3,7 +3,7 @@
  * @description Shared utility functions for the Finance & Accounting module.
  */
 
-import { FEE_CATEGORIES } from '../../shared/components/fees/feeCategories';
+import { findFeeCategory } from '../../shared/components/fees/feeCategories';
 
 /** Formats a numeric amount as an Indian-Rupee string. */
 export const formatINR = (amount: number): string =>
@@ -20,7 +20,7 @@ const humanizeCategory = (cat: string): string =>
 /** Returns human-readable label for an income category */
 export const getIncomeCategoryLabel = (cat: string): string => {
   if (cat === 'other_fee') return 'Other fees';
-  const fee = cat === 'misc' ? undefined : FEE_CATEGORIES.find((c) => c.value === cat);
+  const fee = cat === 'misc' ? undefined : findFeeCategory(cat);
   if (fee) return fee.label;
   switch (cat) {
     case 'misc':        return 'Other Income';

@@ -1005,7 +1005,8 @@ export class FeeService {
       .update(feeAdjustments)
       .set({
         status: 'cancelled',
-        decisionNote: `Withdrawn by ${actor.name}`,
+        // Keep the approver's note: the concession log shows both steps.
+        decisionNote: [adj.decisionNote, `Withdrawn by ${actor.name}`].filter(Boolean).join('\n'),
         updatedAt: new Date(),
       })
       .where(and(eq(feeAdjustments.id, id), eq(feeAdjustments.status, adj.status)))

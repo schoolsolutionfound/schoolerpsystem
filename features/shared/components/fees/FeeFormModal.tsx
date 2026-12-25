@@ -23,7 +23,7 @@ import {
   type LateFeeType,
 } from '../../../../api/fees';
 import { ChoiceChips, feeUiStyles, isIsoDate, parseAmount } from './feeUi';
-import { FEE_CATEGORIES } from './feeCategories';
+import { useFeeCategories } from './useFeeCategories';
 import { academicYearOf, feeTitle, paymentLabels } from './feeNaming';
 import { SelectField } from './moneyUi';
 import { StudentSearch } from './StudentSearch';
@@ -128,6 +128,11 @@ export function FeeForm({ editing, classes = [], forStudent, onSaved }: FeeFormP
     forStudent ?? (editing !== 'new' && editing.studentId ? { id: editing.studentId, fullName: 'One student' } : null)
   );
   const [picking, setPicking] = useState(false);
+  const allCategories = useFeeCategories();
+  // A hidden category stays on a fee that already has it.
+  const categories = allCategories.filter((c) => c.active || (editing !== 'new' && c.value === initial.category));
+  // School fees is the usual choice, unless the school hid it.
+  if (editing === 'new' && !categories.some((c) => c.value === form.category)) setForm((f) => ({ ...f, category: categories[0].value }));
   const [saving, setSaving] = useState(false);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -257,7 +262,7 @@ export function FeeForm({ editing, classes = [], forStudent, onSaved }: FeeFormP
   return (
         <View>
           <Text style={styles.label}>Type</Text>
-          <ChoiceChips options={FEE_CATEGORIES} value={form.category} onChange={(v) => set('category', v)} />
+          <ChoiceChips options={categories} value={form.category} onChange={(v) => set('category', v)} />
           {form.category === 'misc' ? (
             <>
               <Text style={styles.label}>What is it for?</Text>

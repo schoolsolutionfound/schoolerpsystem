@@ -14,7 +14,8 @@ import {
 } from '../../../api/academics';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const DAYS_TO_EDIT = [1, 2, 3, 4, 5];
+// Publishing replaces the whole week, so every school day must be here.
+const DAYS_TO_EDIT = [1, 2, 3, 4, 5, 6];
 
 interface ClassTeacherTimetableBuilderProps {
   classSectionId?: string;
@@ -85,7 +86,10 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
   const getSubjectOptions = (day: number, periodId: string) => {
     const key = `${day}:${periodId}`;
     const current = grid[key];
-    const assignedSubjectIds = new Set(assignments.map((a: any) => a.subjectId));
+    // Someone teaching the subject in another class does not count here.
+    const assignedSubjectIds = new Set(
+      assignments.filter((a: any) => a.classSectionId === classSection?.id && a.teacherId).map((a: any) => a.subjectId)
+    );
     const usedInThisSlot = subjects.filter((s: any) => assignedSubjectIds.has(s.id));
     return usedInThisSlot.map((s: any) => ({
       id: s.id,
@@ -116,7 +120,11 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
     }
     const missingTeacher = slots.filter((s) => !s.teacherId);
     if (missingTeacher.length > 0) {
-      Alert.alert('Missing Teacher', 'All assigned subjects must have a subject teacher. Use the Admin Academics "Assign" tab.');
+      const names = [...new Set(missingTeacher.map((s) => subjects.find((x: any) => x.id === s.subjectId)?.name || 'A removed subject'))];
+      Alert.alert(
+        'Teacher Needed',
+        `No teacher is assigned in ${classSection.name} for: ${names.join(', ')}. Ask the admin to assign one in Academics > Assign, or choose another subject for those periods.`
+      );
       return;
     }
     setSaving(true);
@@ -152,8 +160,8 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
     const options = getSubjectOptions(day, periodId);
     if (options.length === 0) {
       Alert.alert(
-        'No Subjects Available',
-        'No subject teachers have been assigned to this class yet. Ask your Administrator to assign teachers under Academics > Assign.'
+        'No Teachers Assigned',
+        `${classSection.name} has no subject teachers yet. Ask the admin to assign them in Academics > Assign. The subjects will then appear here.`
       );
       return;
     }

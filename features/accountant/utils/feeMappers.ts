@@ -51,7 +51,8 @@ function toNumber(v: string | number | null | undefined): number {
 
 function normalizeCategory(cat?: string): IncomeCategory {
   const c = (cat || '').toLowerCase().trim();
-  if (VALID_CATEGORIES.includes(c)) return c as IncomeCategory;
+  // `custom_...` ones are added by the school in Settings.
+  if (VALID_CATEGORIES.includes(c) || c.startsWith('custom_')) return c as IncomeCategory;
   if (c === 'transport' || c === 'bus') return 'bus_fee';
   if (!c || c === 'tuition' || c === 'fee') return 'student_fee';
   return 'other_fee';

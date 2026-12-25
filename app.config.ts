@@ -67,7 +67,8 @@ export default {
       "url": "https://u.expo.dev/49525e1b-2eec-4315-a68d-f83d351f0ea0"
     },
     "plugins": [
-      "expo-router",
+      // No public page listing every route.
+      ["expo-router", { sitemap: false }],
       "expo-asset",
       [
         "expo-splash-screen",

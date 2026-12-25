@@ -11,6 +11,7 @@ import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { AccountantDrawer } from '../../features/accountant/components/AccountantDrawer';
 import { AccountantHomeOverview } from '../../features/accountant/components/AccountantHomeOverview';
 import { FeeFormPage, StudentPage, StudentSearchPage } from '../../features/accountant/components/StudentFeePages';
+import { FeeCategoriesView, SettingsView } from '../../features/accountant/components/SettingsView';
 import { FeesHubView } from '../../features/accountant/components/FeesHubView';
 import { IncomeManagementView, IncomeTypeView, ReceiptsView } from '../../features/accountant/components/IncomeManagementView';
 import { AccountsTallyView, type AccountsPeriod } from '../../features/accountant/components/AccountsTallyView';
@@ -20,7 +21,7 @@ import { AccountantFeeSetupTab, AccountantApprovalsTab } from '../../features/ac
 import { AccountantTabSkeleton } from '../../features/accountant/components/skeletons/AccountantSkeletons';
 import type { AccountantSkeletonTab } from '../../features/accountant/components/skeletons/AccountantSkeletons';
 import { useFinanceStore } from '../../features/accountant/store/useFinanceStore';
-import { FEE_CATEGORIES } from '../../features/shared/components/fees/feeCategories';
+import { useFeeCategories } from '../../features/shared/components/fees/useFeeCategories';
 import { FeeDuesView } from '../../features/shared/components/fees/FeeDuesView';
 import { feePermissionsFor } from '../../features/shared/components/fees/StudentLedgerModal';
 import { moneyStyles } from '../../features/shared/components/fees/moneyUi';
@@ -50,17 +51,13 @@ const SUB_PAGES: Record<string, { title: string; parent: string }> = {
   'fees-find': { title: 'Find Student', parent: 'fees' },
   newfee: { title: 'New Fee', parent: 'setup' },
   announcements: { title: 'News', parent: 'overview' },
+  settings: { title: 'Settings', parent: 'overview' },
+  'settings-categories': { title: 'Fee Categories', parent: 'settings' },
   'income-other': { title: 'Other income', parent: 'income' },
   'expenses-unpaid': { title: 'To pay', parent: 'expenses' },
   'expenses-payroll': { title: 'Staff payroll', parent: 'expenses-salary' },
   'accounts-entries': { title: 'All entries', parent: 'accounts' },
   'accounts-breakdown': { title: 'Breakdown', parent: 'accounts' },
-  ...Object.fromEntries(
-    FEE_CATEGORIES.map((c) => {
-      const type = c.value === 'misc' ? 'other_fee' : c.value;
-      return [`income-${type}`, { title: getIncomeCategoryLabel(type), parent: 'income' }];
-    })
-  ),
   ...Object.fromEntries(EXPENSE_TYPES.map((t) => [`expenses-${t.key}`, { title: t.label, parent: 'expenses' }])),
 };
 
@@ -72,12 +69,18 @@ const ITEM_PAGES: Record<string, { title: string; parent: string }> = {
   editfee: { title: 'Edit Fee', parent: 'setup' },
 };
 
-const pageOf = (tab: string) => SUB_PAGES[tab] ?? (tab.includes('-') ? ITEM_PAGES[tab.split('-')[0]] : undefined);
+const pageOf = (tab: string) => {
+  if (SUB_PAGES[tab]) return SUB_PAGES[tab];
+  const [main, item] = tab.split(/-(.*)/);
+  if (!item) return undefined;
+  // One page per fee category, including the ones the school added.
+  return main === 'income' ? { title: getIncomeCategoryLabel(item), parent: 'income' } : ITEM_PAGES[main];
+};
 
 const isPage = (tab: string) => !!pageOf(tab) || BOTTOM_TABS.some((t) => t.key === tab);
 
 /** Pages that load their own data instead of waiting for the finance store. */
-const SELF_LOADING = ['announcements', 'setup', 'approvals', 'dues', 'payments', 'newfee', 'fees-collect', 'fees-add', 'fees-find'];
+const SELF_LOADING = ['announcements', 'settings', 'settings-categories', 'setup', 'approvals', 'dues', 'payments', 'newfee', 'fees-collect', 'fees-add', 'fees-find'];
 
 export default function AccountantHomeScreen() {
   const router = useRouter();
@@ -99,6 +102,8 @@ export default function AccountantHomeScreen() {
   const [incomeMonth, setIncomeMonth] = useState(0);
   const [expenseMonth, setExpenseMonth] = useState(0);
   const [accountsPeriod, setAccountsPeriod] = useState<AccountsPeriod>({ kind: 'month', offset: 0 });
+  // Page titles and income groups use these names.
+  useFeeCategories();
   const loadFees = useFinanceStore((s) => s.loadFees);
   const bumpRefresh = useFinanceStore((s) => s.bumpRefresh);
   const refreshTick = useFinanceStore((s) => s.refreshTick);
@@ -207,6 +212,8 @@ export default function AccountantHomeScreen() {
         );
       case 'accounts':
         return <AccountsTallyView section={section} period={accountsPeriod} onPeriodChange={setAccountsPeriod} onOpen={open} />;
+      case 'settings':
+        return section ? <FeeCategoriesView /> : <SettingsView onOpen={open} onChangePassword={() => router.push('/change-password')} />;
       case 'announcements':
         return <UserAnnouncementFeedView />;
       default:

@@ -8,7 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { fetchClassSectionsApi } from '../../../api/academics';
 import { formatRupees } from '../../../api/fees';
-import { FEE_CATEGORIES } from '../../shared/components/fees/feeCategories';
+import { useFeeCategoryStore } from '../../shared/components/fees/feeCategories';
 import {
   BigAmount,
   ButtonRow,
@@ -32,8 +32,6 @@ import { ExportIncomeSheet } from './ExportIncomeSheet';
 import { IncomeDetailSheet } from './IncomeDetailSheet';
 import { IncomeFormModal } from './IncomeFormModal';
 
-const FEE_TYPES = FEE_CATEGORIES.map((c) => ({ ...c, value: c.value === 'misc' ? 'other_fee' : c.value }));
-
 interface MonthProps {
   monthOffset: number;
   onMonthChange: (offset: number) => void;
@@ -50,6 +48,7 @@ const partsOf = (records: IncomeRecord[], category: string) =>
 
 export function IncomeManagementView({ monthOffset, onMonthChange, onOpen }: MonthProps & { onOpen: (tab: string) => void }) {
   const records = useFinanceStore((s) => s.incomeRecords);
+  const categories = useFeeCategoryStore((s) => s.categories);
   const [open, setOpen] = useState<'add' | 'export' | null>(null);
 
   const { key, label } = monthOf(monthOffset);
@@ -57,7 +56,12 @@ export function IncomeManagementView({ monthOffset, onMonthChange, onOpen }: Mon
   const fees = inMonth.filter((r) => !r.otherIncome);
   const other = inMonth.filter((r) => r.otherIncome);
 
-  const types = FEE_TYPES.map((t) => ({ ...t, items: partsOf(fees, t.value) })).filter((t) => t.items.length > 0);
+  const types = categories
+    .map((c) => {
+      const value = c.value === 'misc' ? 'other_fee' : c.value;
+      return { ...c, value, items: partsOf(fees, value) };
+    })
+    .filter((t) => t.items.length > 0);
 
   return (
     <View style={moneyStyles.page}>

@@ -383,7 +383,7 @@ export function StudentLedgerView({
       <Text style={feeUiStyles.cardMeta}>
         Requested by {a.requestedByName || 'staff'}
         {a.decidedByName && a.status !== 'pending' ? ` · ${a.status} by ${a.decidedByName}` : ''}
-        {a.decisionNote ? ` · ${a.decisionNote}` : ''}
+        {a.decisionNote ? ` · ${a.decisionNote.replace('\n', ' · ')}` : ''}
       </Text>
       <View style={styles.actions}>
         {permissions.canDecide && a.status === 'pending' ? (

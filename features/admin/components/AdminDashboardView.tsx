@@ -3,6 +3,9 @@ import { View, StyleSheet, Text, TouchableOpacity, ScrollView, RefreshControl } 
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 
+/** Opens a page, and for Academics the tab inside it. */
+export type AcademicsTab = 'classes' | 'subjects' | 'attendance';
+
 export interface AdminDashboardStats {
   institutionCode: string;
   institutionName: string;
@@ -16,25 +19,25 @@ export interface AdminDashboardStats {
   attendanceSessions: number;
 }
 
-type AdminTab = 'dashboard' | 'institution' | 'students' | 'teachers' | 'users' | 'academics' | 'timetable' | 'attendance' | 'announcements' | 'admissions' | 'profile';
+type AdminTab = 'dashboard' | 'institution' | 'students' | 'teachers' | 'users' | 'academics' | 'timetable' | 'attendance' | 'announcements' | 'profile';
 
 interface AdminDashboardViewProps {
   fullName: string;
   stats: AdminDashboardStats | null;
-  onNavigateTab: (tab: AdminTab) => void;
+  onNavigateTab: (tab: AdminTab, academicsTab?: AcademicsTab) => void;
   onAddRole?: (role: string) => void;
   refreshing?: boolean;
   onRefresh?: () => void;
 }
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ fullName, stats, onNavigateTab, onAddRole, refreshing = false, onRefresh }) => {
-  const statItems = [
-    { label: 'Students', value: stats?.students ?? 0 },
-    { label: 'Teachers', value: stats?.teachers ?? 0 },
-    { label: 'Classes', value: stats?.classSections ?? 0 },
-    { label: 'Subjects', value: stats?.subjects ?? 0 },
-    { label: 'Users', value: stats?.totalUsers ?? 0 },
-    { label: 'Sessions', value: stats?.attendanceSessions ?? 0 },
+  const statItems: { label: string; value: number; tab: AdminTab; section?: AcademicsTab }[] = [
+    { label: 'Students', value: stats?.students ?? 0, tab: 'students' },
+    { label: 'Teachers', value: stats?.teachers ?? 0, tab: 'teachers' },
+    { label: 'Classes', value: stats?.classSections ?? 0, tab: 'academics', section: 'classes' },
+    { label: 'Subjects', value: stats?.subjects ?? 0, tab: 'academics', section: 'subjects' },
+    { label: 'Users', value: stats?.totalUsers ?? 0, tab: 'users' },
+    { label: 'Sessions', value: stats?.attendanceSessions ?? 0, tab: 'academics', section: 'attendance' },
   ];
 
   const isCollege = stats?.institutionType === 'college';
@@ -73,10 +76,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({ fullName
         <Text style={styles.sectionLabel}>OVERVIEW</Text>
         <View style={styles.statsGrid}>
           {statItems.map((s, i) => (
-            <View key={i} style={styles.statCard}>
+            <TouchableOpacity
+              key={i}
+              style={styles.statCard}
+              activeOpacity={0.7}
+              onPress={() => onNavigateTab(s.tab, s.section)}
+              accessibilityRole="button"
+              accessibilityLabel={`${s.label}: ${s.value}`}
+            >
               <Text style={styles.statValue}>{s.value}</Text>
               <Text style={styles.statLabel}>{s.label}</Text>
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
       </View>
@@ -145,16 +155,14 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     letterSpacing: 1.2,
     marginBottom: 12,
-    paddingHorizontal: 20,
   },
 
   // Stats
-  statsSection: { marginTop: 24 },
+  statsSection: { marginTop: 24, paddingHorizontal: 20 },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
-    paddingHorizontal: 20,
   },
   statCard: {
     flexGrow: 1,

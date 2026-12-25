@@ -234,7 +234,7 @@ function CalendarView({ cells, daysMap, selectedDay, onSelectDay }: any) {
             return (
               <TouchableOpacity
                 key={key}
-                style={[styles.calCell, isSelected && styles.calCellSelected]}
+                style={[styles.calCell, isToday && styles.calCellToday, isSelected && styles.calCellSelected]}
                 onPress={() => onSelectDay(isSelected ? null : key)}
               >
                 <Text style={[styles.calDayNum, isToday && styles.calDayToday]}>{day.getDate()}</Text>
@@ -442,7 +442,9 @@ const styles = StyleSheet.create({
   },
   calCellSelected: { backgroundColor: '#F4C430', borderRadius: 10},
   calDayNum: { fontSize: 13, fontFamily: FontFamily.semibold, color: '#1A1B1C' },
-  calDayToday: { color: '#F4C430', fontFamily: FontFamily.extrabold },
+  // Today only gets an outline, so it is never mistaken for the chosen day.
+  calCellToday: { borderWidth: 1, borderColor: '#F4C430', borderRadius: 10 },
+  calDayToday: { fontFamily: FontFamily.extrabold },
   calDot: { width: 7, height: 7, borderRadius: 5},
   legendRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, paddingHorizontal: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },

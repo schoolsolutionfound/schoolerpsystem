@@ -1,12 +1,20 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, Text, ScrollView, TextInput, TouchableOpacity, Alert, Modal, FlatList, RefreshControl } from 'react-native';
+import React, { useEffect, useImperativeHandle, useState } from 'react';
+import { View, StyleSheet, Text, ScrollView, TextInput, TouchableOpacity, Alert, Modal, FlatList, Platform, RefreshControl } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { BorderRadius } from '../../../constants/theme';
 import { createClassSectionApi } from '../../../api/academics';
 import { buildTerms, levelsForInstitution, termCountFromPlan } from '../../shared/academicStructure';
 
+/** Lets the page around this one check for unsaved changes before leaving it. */
+export interface UnsavedChanges {
+  hasChanges: () => boolean;
+  /** Resolves to true once everything is saved. */
+  save: () => Promise<boolean>;
+}
+
 interface AdminInstitutionViewProps {
+  unsavedRef?: React.Ref<UnsavedChanges>;
   config: {
     institutionCode: string;
     institutionName: string;
@@ -38,7 +46,7 @@ interface AdminInstitutionViewProps {
   onDataChanged?: () => void;
 }
 
-export const AdminInstitutionView: React.FC<AdminInstitutionViewProps> = ({ config, onSaveConfig, refreshing = false, onRefresh, classSections = [], academicSessions = [], onDataChanged }) => {
+export const AdminInstitutionView: React.FC<AdminInstitutionViewProps> = ({ config, onSaveConfig, refreshing = false, onRefresh, classSections = [], academicSessions = [], onDataChanged, unsavedRef }) => {
   const isSchool = config.institutionType === 'school';
   const currentSession = (academicSessions || []).find((s: any) => s.isCurrent);
   const [departments, setDepartments] = useState<string[]>(config.departments || []);
@@ -64,6 +72,18 @@ export const AdminInstitutionView: React.FC<AdminInstitutionViewProps> = ({ conf
   // Empty = untouched (existing value kept). "Clear" button sends an explicit ''.
   const [defaultTempPassword, setDefaultTempPassword] = useState('');
   const [clearDefaultPassword, setClearDefaultPassword] = useState(false);
+
+  const current = JSON.stringify([departments, academicYears, courses, sections, classSubjects, termCount, defaultTempPassword.trim(), clearDefaultPassword]);
+  const [saved, setSaved] = useState(current);
+  const dirty = current !== saved;
+
+  // Closing or refreshing the browser tab asks first too.
+  useEffect(() => {
+    if (!dirty || Platform.OS !== 'web') return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   const addItem = (item: string, setItem: (v: string) => void, list: string[], setList: (l: string[]) => void) => {
     const trimmed = item.trim();
@@ -209,7 +229,7 @@ export const AdminInstitutionView: React.FC<AdminInstitutionViewProps> = ({ conf
     setClassModalOpen(false);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     const trimmedPw = defaultTempPassword.trim();
     if (trimmedPw) {
       if (
@@ -222,7 +242,7 @@ export const AdminInstitutionView: React.FC<AdminInstitutionViewProps> = ({ conf
           'Weak Default Password',
           'The default password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a digit.'
         );
-        return;
+        return false;
       }
     }
     setSaving(true);
@@ -270,17 +290,20 @@ export const AdminInstitutionView: React.FC<AdminInstitutionViewProps> = ({ conf
       await onSaveConfig(payload);
       // Structure changes can seed class_sections, so refresh dependent tabs.
       onDataChanged?.();
-      if (trimmedPw || clearDefaultPassword) {
-        setDefaultTempPassword('');
-        setClearDefaultPassword(false);
-      }
-      Alert.alert('Success', 'Academic structure configuration updated successfully!');
+      setDefaultTempPassword('');
+      setClearDefaultPassword(false);
+      setSaved(JSON.stringify([departments, academicYears, courses, sections, classSubjects, termCount, '', false]));
+      Alert.alert('Changes Saved', 'Your academic structure has been updated.');
+      return true;
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to save configuration');
+      Alert.alert('Not Saved', err.message || 'Could not save your changes. Please try again.');
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  useImperativeHandle(unsavedRef, () => ({ hasChanges: () => dirty, save: handleSave }));
 
   return (
     <ScrollView
@@ -605,6 +628,7 @@ export const AdminInstitutionView: React.FC<AdminInstitutionViewProps> = ({ conf
       )}
 
       {/* Save Button */}
+      {dirty ? <Text style={styles.unsaved}>You have unsaved changes.</Text> : null}
       <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving}>
         <MaterialCommunityIcons name="content-save-outline" size={18} color="#1A1B1C" />
         <Text style={styles.saveBtnText}>{saving ? 'Saving...' : 'Save Academic Structure'}</Text>
@@ -721,6 +745,7 @@ export const AdminInstitutionView: React.FC<AdminInstitutionViewProps> = ({ conf
 };
 
 const styles = StyleSheet.create({
+  unsaved: { fontSize: 13, fontFamily: FontFamily.semibold, color: '#B45309', textAlign: 'center' },
   container: { padding: 16, gap: 14, paddingBottom: 40 },
   infoCard: {
     backgroundColor: '#FFFFFF',

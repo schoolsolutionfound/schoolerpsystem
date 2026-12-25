@@ -36,5 +36,16 @@ export const OpeningBalanceSchema = z.object({
   amount: z.coerce.number().min(0, 'cannot be negative').max(999999999),
 });
 
+const categoryLabel = z
+  .string()
+  .transform((v) => v.trim().replace(/\s+/g, ' '))
+  .pipe(z.string().min(1, 'is required').max(40, 'can have at most 40 characters'));
+
+export const FeeCategorySchema = z.object({ label: categoryLabel });
+
+export const FeeCategoryPatchSchema = z
+  .object({ label: categoryLabel.optional(), active: z.boolean().optional() })
+  .refine((v) => v.label !== undefined || v.active !== undefined, { message: 'Nothing to change' });
+
 export type CreateIncomeInput = z.infer<typeof CreateIncomeSchema>;
 export type UpdateIncomeInput = z.infer<typeof UpdateIncomeSchema>;
