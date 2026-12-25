@@ -8,7 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { fetchClassSectionsApi } from '../../../api/academics';
 import { formatRupees } from '../../../api/fees';
-import { useFeeCategoryStore } from '../../shared/components/fees/feeCategories';
+import { useLoadedFeeCategories } from '../../shared/components/fees/useFeeCategories';
 import {
   BigAmount,
   ButtonRow,
@@ -48,7 +48,7 @@ const partsOf = (records: IncomeRecord[], category: string) =>
 
 export function IncomeManagementView({ monthOffset, onMonthChange, onOpen }: MonthProps & { onOpen: (tab: string) => void }) {
   const records = useFinanceStore((s) => s.incomeRecords);
-  const categories = useFeeCategoryStore((s) => s.categories);
+  const categories = useLoadedFeeCategories();
   const [open, setOpen] = useState<'add' | 'export' | null>(null);
 
   const { key, label } = monthOf(monthOffset);

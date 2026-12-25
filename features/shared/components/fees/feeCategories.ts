@@ -1,4 +1,3 @@
-import { create } from 'zustand';
 import type { MaterialCommunityIcons } from '@expo/vector-icons';
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
@@ -28,19 +27,28 @@ export const FEE_CATEGORIES: FeeCategoryOption[] = [
 ];
 
 /** This school's categories: the built-in ones until its own list has loaded. */
-export const useFeeCategoryStore = create<{ categories: FeeCategoryOption[] }>(() => ({ categories: FEE_CATEGORIES }));
+let categories = FEE_CATEGORIES;
+const listeners = new Set<() => void>();
+
+// Plain data, no app packages: the backend's tests load this file with only the server's packages installed.
+export const getFeeCategories = () => categories;
+export function onFeeCategoriesChange(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
 
 export function setFeeCategories(rows: { key: string; label: string; builtIn: boolean; active: boolean }[]) {
-  useFeeCategoryStore.setState({
-    categories: rows.map((r) => ({
-      value: r.key,
-      label: r.label,
-      icon: FEE_CATEGORIES.find((c) => c.value === r.key)?.icon ?? 'tag-outline',
-      builtIn: r.builtIn,
-      active: r.active,
-    })),
-  });
+  categories = rows.map((r) => ({
+    value: r.key,
+    label: r.label,
+    icon: FEE_CATEGORIES.find((c) => c.value === r.key)?.icon ?? 'tag-outline',
+    builtIn: r.builtIn,
+    active: r.active,
+  }));
+  listeners.forEach((notify) => notify());
 }
 
 export const findFeeCategory = (value: string): FeeCategoryOption | undefined =>
-  useFeeCategoryStore.getState().categories.find((c) => c.value === value);
+  categories.find((c) => c.value === value);
