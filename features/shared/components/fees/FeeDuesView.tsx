@@ -3,7 +3,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { fetchClassSectionsApi } from '../../../../api/academics';
 import { fetchDuesReportApi, formatRupees, type DuesReport } from '../../../../api/fees';
 import { feeUiStyles } from './feeUi';
-import { ButtonRow, EmptyNote, MoneyButton, MoneyCard, SearchField, SelectField, TONES, moneyStyles, plural } from './moneyUi';
+import { BigAmount, ButtonRow, EmptyNote, MoneyButton, MoneyCard, SearchField, SelectField, TONES, moneyStyles, plural } from './moneyUi';
 import { downloadPendingFeesPdf } from '../../utils/pdf/pendingFeesPdf';
 import { showAlert } from '../../utils/showAlert';
 import { StudentLedgerModal, type FeeLedgerPermissions } from './StudentLedgerModal';
@@ -16,11 +16,13 @@ export function FeeDuesView({
   permissions,
   refreshKey,
   onChanged,
+  onOpenStudent,
 }: {
   permissions: FeeLedgerPermissions;
   refreshKey?: number;
   /** Called after a payment or fee change, so totals elsewhere can refresh. */
-  onChanged?: () => void;
+  onChanged?: () => void;  /** Opens the student on their own page instead of a pop-up. */
+  onOpenStudent?: (id: string) => void;
 }) {
   const [report, setReport] = useState<DuesReport | null>(null);
   const [loading, setLoading] = useState(true);
@@ -100,7 +102,7 @@ export function FeeDuesView({
       <View style={[moneyStyles.card, moneyStyles.between]}>
         <View style={moneyStyles.shrink}>
           <Text style={moneyStyles.label}>{plural(report?.studentCount ?? 0, 'student owes', 'students owe')}</Text>
-          <Text style={moneyStyles.big}>{formatRupees(report?.totalBalance ?? 0)}</Text>
+          <BigAmount text={formatRupees(report?.totalBalance ?? 0)} beside={90} />
           {report && report.totalOverdue > 0 && scope !== 'overdue' ? (
             <Text style={[moneyStyles.label, { color: TONES.red }]}>{formatRupees(report.totalOverdue)} overdue</Text>
           ) : null}
@@ -141,7 +143,7 @@ export function FeeDuesView({
           meta={[s.rollNo, s.className].filter(Boolean).join(' · ')}
           status={s.overdueBalance > 0 ? `${plural(s.daysOverdue, 'day')} overdue` : s.paid > 0 ? 'Part paid' : 'Due'}
           tone={s.overdueBalance > 0 ? 'red' : s.paid > 0 ? 'orange' : 'grey'}
-          onPress={() => setOpen({ id: s.studentId, name: s.studentName })}
+          onPress={() => (onOpenStudent ? onOpenStudent(s.studentId) : setOpen({ id: s.studentId, name: s.studentName }))}
         />
       ))}
 

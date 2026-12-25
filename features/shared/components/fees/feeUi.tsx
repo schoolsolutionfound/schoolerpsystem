@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { FontFamily } from '../../../../constants/fonts';
-import { CHARGE_STATUS_LABELS, formatRupees, type ChargeStatus } from '../../../../api/fees';
+import { CHARGE_STATUS_LABELS, type ChargeStatus } from '../../../../api/fees';
 import { auth } from '../../../../firebaseConfig';
 
 /** Small building blocks shared by the accountant, principal and admin fee screens. */

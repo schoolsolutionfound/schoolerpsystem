@@ -9,6 +9,7 @@ import { Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { formatRupees } from '../../../api/fees';
 import {
+  BigAmount,
   EmptyNote,
   MenuCard,
   MoneyButton,
@@ -68,7 +69,7 @@ export function ExpenseManagementView({ monthOffset, onMonthChange, onOpen }: Mo
       <View style={[moneyStyles.card, moneyStyles.between]}>
         <View style={moneyStyles.shrink}>
           <Text style={moneyStyles.label}>Spent</Text>
-          <Text style={moneyStyles.big}>{formatRupees(spent(inMonth))}</Text>
+          <BigAmount text={formatRupees(spent(inMonth))} beside={90} />
         </View>
         <MoneyButton compact icon="plus" label="Add" onPress={() => setAdding(true)} />
       </View>
@@ -186,7 +187,7 @@ export function StaffPayrollView() {
       <View style={[moneyStyles.card, moneyStyles.between]}>
         <View style={moneyStyles.shrink}>
           <Text style={moneyStyles.label}>On payroll</Text>
-          <Text style={moneyStyles.big}>{plural(schedules.length, 'person', 'people')}</Text>
+          <BigAmount text={plural(schedules.length, 'person', 'people')} beside={90} />
         </View>
         <MoneyButton compact icon="plus" label="Add" onPress={() => setAdding(true)} />
       </View>

@@ -10,6 +10,7 @@ import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
 import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { AccountantDrawer } from '../../features/accountant/components/AccountantDrawer';
 import { AccountantHomeOverview } from '../../features/accountant/components/AccountantHomeOverview';
+import { FeeFormPage, StudentPage, StudentSearchPage } from '../../features/accountant/components/StudentFeePages';
 import { FeesHubView } from '../../features/accountant/components/FeesHubView';
 import { IncomeManagementView, IncomeTypeView, ReceiptsView } from '../../features/accountant/components/IncomeManagementView';
 import { AccountsTallyView, type AccountsPeriod } from '../../features/accountant/components/AccountsTallyView';
@@ -44,6 +45,10 @@ const SUB_PAGES: Record<string, { title: string; parent: string }> = {
   payments: { title: 'Online Payments', parent: 'fees' },
   approvals: { title: 'Concessions', parent: 'fees' },
   setup: { title: 'Fee Setup', parent: 'fees' },
+  'fees-collect': { title: 'Collect Fee', parent: 'fees' },
+  'fees-add': { title: 'Add Student Fee', parent: 'fees' },
+  'fees-find': { title: 'Find Student', parent: 'fees' },
+  newfee: { title: 'New Fee', parent: 'setup' },
   announcements: { title: 'News', parent: 'overview' },
   'income-other': { title: 'Other income', parent: 'income' },
   'expenses-unpaid': { title: 'To pay', parent: 'expenses' },
@@ -59,10 +64,20 @@ const SUB_PAGES: Record<string, { title: string; parent: string }> = {
   ...Object.fromEntries(EXPENSE_TYPES.map((t) => [`expenses-${t.key}`, { title: t.label, parent: 'expenses' }])),
 };
 
-const isPage = (tab: string) => tab in SUB_PAGES || BOTTOM_TABS.some((t) => t.key === tab);
+/** Pages about one student or fee; its id follows the dash. */
+const ITEM_PAGES: Record<string, { title: string; parent: string }> = {
+  student: { title: 'Student Fees', parent: 'fees' },
+  collect: { title: 'Collect Fee', parent: 'fees' },
+  addfee: { title: 'Add Fee', parent: 'fees' },
+  editfee: { title: 'Edit Fee', parent: 'setup' },
+};
+
+const pageOf = (tab: string) => SUB_PAGES[tab] ?? (tab.includes('-') ? ITEM_PAGES[tab.split('-')[0]] : undefined);
+
+const isPage = (tab: string) => !!pageOf(tab) || BOTTOM_TABS.some((t) => t.key === tab);
 
 /** Pages that load their own data instead of waiting for the finance store. */
-const SELF_LOADING = ['announcements', 'setup', 'approvals', 'dues', 'payments'];
+const SELF_LOADING = ['announcements', 'setup', 'approvals', 'dues', 'payments', 'newfee', 'fees-collect', 'fees-add', 'fees-find'];
 
 export default function AccountantHomeScreen() {
   const router = useRouter();
@@ -74,6 +89,8 @@ export default function AccountantHomeScreen() {
   const params = useLocalSearchParams<{ tab?: string }>();
   const paramTab = String(params.tab ?? '');
   const [activeTab, setActiveTab] = useState(isPage(paramTab) ? paramTab : 'overview');
+  // Pages visited since the last footer tab, so Back returns to where the user came from.
+  const [trail, setTrail] = useState<string[]>([]);
   useDebugTab('accountant', activeTab);
   useTabInUrl(activeTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -88,9 +105,25 @@ export default function AccountantHomeScreen() {
   const loaded = useFinanceStore((s) => s.loaded);
   const error = useFinanceStore((s) => s.error);
 
-  const page = SUB_PAGES[activeTab];
+  const page = pageOf(activeTab);
   let root = activeTab;
-  while (SUB_PAGES[root]) root = SUB_PAGES[root].parent;
+  for (let up = pageOf(root); up; up = pageOf(root)) root = up.parent;
+
+  const open = useCallback(
+    (tab: string) => {
+      setTrail((t) => [...t, activeTab]);
+      setActiveTab(tab);
+    },
+    [activeTab]
+  );
+  const goBack = useCallback(() => {
+    setActiveTab(trail[trail.length - 1] ?? pageOf(activeTab)?.parent ?? 'overview');
+    setTrail((t) => t.slice(0, -1));
+  }, [trail, activeTab]);
+  const switchTab = (tab: string) => {
+    setTrail([]);
+    setActiveTab(tab);
+  };
 
   useEffect(() => {
     loadFees();
@@ -100,11 +133,11 @@ export default function AccountantHomeScreen() {
   useEffect(() => {
     if (!page) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setActiveTab(page.parent);
+      goBack();
       return true;
     });
     return () => sub.remove();
-  }, [page]);
+  }, [page, goBack]);
 
   const handlePullRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -116,15 +149,34 @@ export default function AccountantHomeScreen() {
     }
   }, [loadFees, bumpRefresh]);
 
+  // After adding a fee, show the student with it; Back then skips the finished form.
+  const showStudent = (id: string) => {
+    setTrail((t) => (t[t.length - 1] === `student-${id}` ? t.slice(0, -1) : t));
+    setActiveTab(`student-${id}`);
+  };
+
   const renderPage = () => {
     const [main, section] = activeTab.split(/-(.*)/);
     switch (main) {
       case 'fees':
-        return <FeesHubView onOpen={setActiveTab} />;
+        return section ? (
+          <StudentSearchPage job={section as 'collect' | 'add' | 'find'} onOpen={open} />
+        ) : (
+          <FeesHubView onOpen={open} />
+        );
+      case 'student':
+      case 'collect':
+        return <StudentPage studentId={section} collect={main === 'collect'} onOpen={open} />;
+      case 'addfee':
+        return <FeeFormPage studentId={section} onDone={() => showStudent(section)} />;
+      case 'newfee':
+        return <FeeFormPage onDone={goBack} />;
+      case 'editfee':
+        return <FeeFormPage feeId={section} onDone={goBack} />;
       case 'dues':
         return (
           <View style={moneyStyles.page}>
-            <FeeDuesView permissions={feePermissionsFor(String(userRole))} refreshKey={refreshTick} onChanged={loadFees} />
+            <FeeDuesView permissions={feePermissionsFor(String(userRole))} refreshKey={refreshTick} onOpenStudent={(id) => open(`student-${id}`)} />
           </View>
         );
       case 'receipts':
@@ -132,14 +184,14 @@ export default function AccountantHomeScreen() {
       case 'payments':
         return <OnlinePaymentsView />;
       case 'approvals':
-        return <AccountantApprovalsTab />;
+        return <AccountantApprovalsTab onOpen={open} />;
       case 'setup':
-        return <AccountantFeeSetupTab />;
+        return <AccountantFeeSetupTab onOpen={open} />;
       case 'income':
         return section ? (
           <IncomeTypeView type={section} monthOffset={incomeMonth} onMonthChange={setIncomeMonth} />
         ) : (
-          <IncomeManagementView monthOffset={incomeMonth} onMonthChange={setIncomeMonth} onOpen={setActiveTab} />
+          <IncomeManagementView monthOffset={incomeMonth} onMonthChange={setIncomeMonth} onOpen={open} />
         );
       case 'expenses':
         if (section === 'payroll') return <StaffPayrollView />;
@@ -148,17 +200,17 @@ export default function AccountantHomeScreen() {
             type={section as ExpenseType | 'unpaid'}
             monthOffset={expenseMonth}
             onMonthChange={setExpenseMonth}
-            onOpen={setActiveTab}
+            onOpen={open}
           />
         ) : (
-          <ExpenseManagementView monthOffset={expenseMonth} onMonthChange={setExpenseMonth} onOpen={setActiveTab} />
+          <ExpenseManagementView monthOffset={expenseMonth} onMonthChange={setExpenseMonth} onOpen={open} />
         );
       case 'accounts':
-        return <AccountsTallyView section={section} period={accountsPeriod} onPeriodChange={setAccountsPeriod} onOpen={setActiveTab} />;
+        return <AccountsTallyView section={section} period={accountsPeriod} onPeriodChange={setAccountsPeriod} onOpen={open} />;
       case 'announcements':
         return <UserAnnouncementFeedView />;
       default:
-        return <AccountantHomeOverview onOpen={setActiveTab} userName={fullName} />;
+        return <AccountantHomeOverview onOpen={open} userName={fullName} />;
     }
   };
 
@@ -168,7 +220,7 @@ export default function AccountantHomeScreen() {
         <UnifiedHeader
           onMenuPress={() => setDrawerOpen(true)}
           onNotificationsPress={() => router.push('/notifications')}
-          onBackPress={page ? () => setActiveTab(page.parent) : undefined}
+          onBackPress={page ? goBack : undefined}
           title={page?.title}
         />
 
@@ -178,6 +230,7 @@ export default function AccountantHomeScreen() {
           style={styles.contentScroll}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -194,20 +247,20 @@ export default function AccountantHomeScreen() {
               <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : null}
-          {!loaded && !SELF_LOADING.includes(activeTab) ? (
+          {!loaded && !SELF_LOADING.includes(activeTab) && !(activeTab.split('-')[0] in ITEM_PAGES) ? (
             <AccountantTabSkeleton tab={root as AccountantSkeletonTab} />
           ) : (
             renderPage()
           )}
         </ScrollView>
 
-        <FloatingFooter tabs={BOTTOM_TABS} activeKey={root} onTabPress={setActiveTab} />
+        <FloatingFooter tabs={BOTTOM_TABS} activeKey={root} onTabPress={switchTab} />
       </SafeAreaView>
 
       <AccountantDrawer
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        onSwitchTab={setActiveTab}
+        onSwitchTab={switchTab}
         fullName={fullName}
         email={email}
         profilePic={profilePic}

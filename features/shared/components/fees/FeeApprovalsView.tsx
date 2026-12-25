@@ -23,10 +23,12 @@ export function FeeApprovalsView({
   permissions,
   refreshKey,
   onCountChange,
+  onOpenStudent,
 }: {
   permissions: FeeLedgerPermissions;
   refreshKey?: number;
-  onCountChange?: (pending: number) => void;
+  onCountChange?: (pending: number) => void;  /** Opens the student on their own page instead of a pop-up. */
+  onOpenStudent?: (id: string) => void;
 }) {
   const [status, setStatus] = useState<AdjustmentStatus>('pending');
   const [items, setItems] = useState<FeeAdjustment[]>([]);
@@ -117,7 +119,7 @@ export function FeeApprovalsView({
       {items.map((a) => (
         <View key={a.id} style={feeUiStyles.card}>
           <View style={feeUiStyles.row}>
-            <TouchableOpacity style={{ flex: 1 }} onPress={() => setOpen({ id: a.studentId, name: a.studentName || '' })}>
+            <TouchableOpacity style={{ flex: 1 }} onPress={() => (onOpenStudent ? onOpenStudent(a.studentId) : setOpen({ id: a.studentId, name: a.studentName || '' }))}>
               <Text style={feeUiStyles.cardTitle}>{a.studentName || 'Student'}</Text>
               <Text style={feeUiStyles.cardMeta}>
                 {[a.rollNo, a.chargeTitle].filter(Boolean).join(' · ')}

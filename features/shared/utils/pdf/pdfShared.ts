@@ -162,6 +162,36 @@ export function baseReportCss(accent = '#10B981'): string {
   `;
 }
 
+/**
+ * Plain black-on-white print layout: a one-line header, one line of totals and
+ * thin-ruled tables. No boxes or fills, so more rows fit and less ink is used.
+ */
+export const PRINT_CSS = `
+  @page { size: A4 portrait; margin: 12mm 11mm; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #000; background: #fff; font-size: 10px; line-height: 1.3; margin: 0; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; border-bottom: 1px solid #000; padding-bottom: 4px; }
+  .head b { font-size: 14px; }
+  .head span { text-align: right; }
+  .totals { margin: 6px 0 8px; font-size: 11px; }
+  .totals span { margin-right: 18px; white-space: nowrap; }
+  h2 { font-size: 11px; margin: 10px 0 3px; }
+  table { width: 100%; border-collapse: collapse; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  th { text-align: left; font-weight: 700; border-bottom: 1px solid #000; padding: 3px 6px 3px 0; }
+  td { border-bottom: 0.5px solid #bbb; padding: 3px 6px 3px 0; vertical-align: top; overflow-wrap: anywhere; }
+  th:last-child, td:last-child { padding-right: 0; }
+  .n { text-align: right; white-space: nowrap; }
+  .d { white-space: nowrap; }
+  .sum td { font-weight: 700; border-top: 1px solid #000; border-bottom: 0; }
+  .foot { margin-top: 8px; font-size: 9px; color: #444; }
+`;
+
+export function printHead(title: string, detail: string): string {
+  return `<div class="head"><b>${escapeHtml(getInstitutionName())}</b><span>${escapeHtml([title, detail].filter(Boolean).join(' · '))}</span></div>`;
+}
+
 /** Wraps report content in the standard HTML document shell. */
 export function buildHtmlDocument(options: { title: string; css: string; content: string }): string {
   const { title, css, content } = options;

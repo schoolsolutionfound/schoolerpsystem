@@ -8,7 +8,7 @@ import { FeeApprovalsView } from '../../shared/components/fees/FeeApprovalsView'
 import { feePermissionsFor } from '../../shared/components/fees/StudentLedgerModal';
 
 /** Accountant tab: fee templates with installments and late-fee rules. */
-export function AccountantFeeSetupTab() {
+export function AccountantFeeSetupTab({ onOpen }: { onOpen: (tab: string) => void }) {
   return (
     <View style={sharedFinanceStyles.container}>
       <View style={sharedFinanceStyles.pageHeader}>
@@ -16,13 +16,13 @@ export function AccountantFeeSetupTab() {
           Fees for each class or the whole school, split into installments, with optional late fees.
         </Text>
       </View>
-      <FeeSetupView />
+      <FeeSetupView onOpenFee={(fee) => onOpen(fee === 'new' ? 'newfee' : `editfee-${fee.id}`)} />
     </View>
   );
 }
 
 /** Accountant tab: concession requests and what the principal decided. */
-export function AccountantApprovalsTab() {
+export function AccountantApprovalsTab({ onOpen }: { onOpen: (tab: string) => void }) {
   const refreshTick = useFinanceStore((s) => s.refreshTick);
   const userRole = useUserStore((s) => s.userRole);
   return (
@@ -32,7 +32,7 @@ export function AccountantApprovalsTab() {
           Requests you send go to the principal. Balances change once they are approved.
         </Text>
       </View>
-      <FeeApprovalsView permissions={feePermissionsFor(String(userRole))} refreshKey={refreshTick} />
+      <FeeApprovalsView permissions={feePermissionsFor(String(userRole))} refreshKey={refreshTick} onOpenStudent={(id) => onOpen(`student-${id}`)} />
     </View>
   );
 }

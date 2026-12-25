@@ -9,6 +9,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { FontFamily } from '../../../constants/fonts';
 import { formatRupees } from '../../../api/fees';
 import {
+  BigAmount,
   ButtonRow,
   EmptyNote,
   MenuCard,
@@ -22,13 +23,12 @@ import {
 import { useFinanceStore } from '../store/useFinanceStore';
 import { expensePaidAmount } from '../utils/financeUtils';
 import { ExpenseFormModal } from './ExpenseFormModal';
-import { StudentFeeActions } from './StudentFeeActions';
 
 export function AccountantHomeOverview({ onOpen, userName }: { onOpen: (tab: string) => void; userName?: string }) {
   const accounts = useFinanceStore((s) => s.accounts);
   const summary = useFinanceStore((s) => s.feeSummary);
   const expenses = useFinanceStore((s) => s.expenseRecords);
-  const [doing, setDoing] = useState<'collect' | 'expense' | null>(null);
+  const [addingExpense, setAddingExpense] = useState(false);
 
   const unpaid = expenses.filter((r) => r.status !== 'paid');
   const owed = unpaid.reduce((sum, r) => sum + r.amount - expensePaidAmount(r), 0);
@@ -62,11 +62,11 @@ export function AccountantHomeOverview({ onOpen, userName }: { onOpen: (tab: str
       <Text style={moneyStyles.title}>Hello, {(userName || 'Accountant').split(' ')[0]}</Text>
       <View style={moneyStyles.card}>
         <Text style={moneyStyles.label}>Cash & bank balance</Text>
-        <Text style={moneyStyles.big}>{accounts ? formatRupees(accounts.closingBalance) : '—'}</Text>
+        <BigAmount text={accounts ? formatRupees(accounts.closingBalance) : '—'} />
       </View>
       <ButtonRow>
-        <MoneyButton icon="cash-check" label="Collect Fee" onPress={() => setDoing('collect')} />
-        <MoneyButton kind="plain" icon="plus" label="Add Expense" onPress={() => setDoing('expense')} />
+        <MoneyButton icon="cash-check" label="Collect Fee" onPress={() => onOpen('fees-collect')} />
+        <MoneyButton kind="plain" icon="plus" label="Add Expense" onPress={() => setAddingExpense(true)} />
       </ButtonRow>
 
       {attention.length > 0 ? (
@@ -91,7 +91,7 @@ export function AccountantHomeOverview({ onOpen, userName }: { onOpen: (tab: str
                   {[e.party ? e.title : '', dayLabel(e.date)].filter(Boolean).join(' · ')}
                 </Text>
               </View>
-              <Text style={[styles.amount, { color: e.debit ? TONES.green : TONES.red }]}>
+              <Text style={[styles.amount, { color: e.debit ? TONES.green : TONES.red }]} numberOfLines={1}>
                 {e.debit ? `+${formatRupees(e.debit)}` : `−${formatRupees(e.credit)}`}
               </Text>
             </View>
@@ -99,8 +99,7 @@ export function AccountantHomeOverview({ onOpen, userName }: { onOpen: (tab: str
         </View>
       )}
 
-      {doing === 'collect' ? <StudentFeeActions action="collect" onDone={() => setDoing(null)} /> : null}
-      {doing === 'expense' ? <ExpenseFormModal onClose={() => setDoing(null)} /> : null}
+      {addingExpense ? <ExpenseFormModal onClose={() => setAddingExpense(false)} /> : null}
     </View>
   );
 }
@@ -111,5 +110,6 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: '#F3EFE8' },
   who: { fontSize: 14.5, fontFamily: FontFamily.bold, color: '#111827' },
   what: { fontSize: 12.5, fontFamily: FontFamily.medium, color: '#6B7280', marginTop: 2 },
-  amount: { fontSize: 14.5, fontFamily: FontFamily.bold },
+  // Never shrinks, so the sign and the amount stay on one line on any screen.
+  amount: { flexShrink: 0, fontSize: 14.5, fontFamily: FontFamily.bold },
 });
