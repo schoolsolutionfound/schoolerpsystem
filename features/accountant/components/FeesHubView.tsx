@@ -1,15 +1,13 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { formatRupees } from '../../../api/fees';
 import { ButtonRow, MenuCard, MoneyButton, SearchField, moneyStyles, monthOf, plural } from '../../shared/components/fees/moneyUi';
 import { useFinanceStore } from '../store/useFinanceStore';
-import { StudentFeeActions, type FeeAction } from './StudentFeeActions';
 
 /** Everything about student fees, one job per row. */
 export function FeesHubView({ onOpen }: { onOpen: (tab: string) => void }) {
   const summary = useFinanceStore((s) => s.feeSummary);
   const income = useFinanceStore((s) => s.incomeRecords);
-  const [action, setAction] = useState<FeeAction | null>(null);
 
   const month = monthOf(0).key;
   const receipts = income.filter((r) => !r.otherIncome && r.paymentDate.startsWith(month)).length;
@@ -17,14 +15,14 @@ export function FeesHubView({ onOpen }: { onOpen: (tab: string) => void }) {
   return (
     <View style={moneyStyles.page}>
       <Text style={moneyStyles.title}>Fees</Text>
-      <TouchableOpacity onPress={() => setAction('find')} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Find a student">
+      <TouchableOpacity onPress={() => onOpen('fees-find')} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Find a student">
         <View pointerEvents="none">
           <SearchField value="" onChange={() => undefined} placeholder="Find a student by name or number" />
         </View>
       </TouchableOpacity>
       <ButtonRow>
-        <MoneyButton label="Collect Fee" onPress={() => setAction('collect')} />
-        <MoneyButton kind="plain" label="Add Student Fee" onPress={() => setAction('add')} />
+        <MoneyButton label="Collect Fee" onPress={() => onOpen('fees-collect')} />
+        <MoneyButton kind="plain" label="Add Student Fee" onPress={() => onOpen('fees-add')} />
       </ButtonRow>
       <MenuCard
         items={[
@@ -48,7 +46,6 @@ export function FeesHubView({ onOpen }: { onOpen: (tab: string) => void }) {
           { key: 'setup', icon: 'file-cog-outline', title: 'Fee setup', sub: 'Fees for a class, the school or one student', onPress: () => onOpen('setup') },
         ]}
       />
-      {action ? <StudentFeeActions key={action} action={action} onDone={() => setAction(null)} /> : null}
     </View>
   );
 }

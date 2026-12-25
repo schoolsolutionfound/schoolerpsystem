@@ -10,6 +10,7 @@ import { fetchClassSectionsApi } from '../../../api/academics';
 import { formatRupees } from '../../../api/fees';
 import { FEE_CATEGORIES } from '../../shared/components/fees/feeCategories';
 import {
+  BigAmount,
   ButtonRow,
   EmptyNote,
   MenuCard,
@@ -65,7 +66,7 @@ export function IncomeManagementView({ monthOffset, onMonthChange, onOpen }: Mon
       <View style={[moneyStyles.card, moneyStyles.between]}>
         <View style={moneyStyles.shrink}>
           <Text style={moneyStyles.label}>Received</Text>
-          <Text style={moneyStyles.big}>{formatRupees(sum(inMonth))}</Text>
+          <BigAmount text={formatRupees(sum(inMonth))} beside={90} />
         </View>
         <MoneyButton compact icon="plus" label="Add" onPress={() => setOpen('add')} />
       </View>

@@ -24,13 +24,18 @@ import {
 } from '../../../../api/fees';
 import { ChoiceChips, feeUiStyles, isIsoDate, parseAmount } from './feeUi';
 import { FEE_CATEGORIES } from './feeCategories';
-import { StudentPickerModal } from './StudentPickerModal';
+import { academicYearOf, feeTitle, paymentLabels } from './feeNaming';
+import { SelectField } from './moneyUi';
+import { StudentSearch } from './StudentSearch';
 
 const LATE_TYPES: { value: LateFeeType; label: string }[] = [
   { value: 'none', label: 'No late fee' },
   { value: 'flat', label: 'Fixed amount' },
   { value: 'per_day', label: 'Per day' },
 ];
+
+/** Stands for a payment name the user types. */
+const OTHER = '__other__';
 
 interface InstallmentRow {
   label: string;
@@ -39,7 +44,8 @@ interface InstallmentRow {
 }
 
 interface FormState {
-  title: string;
+  /** Only asked for when the type is "Other". */
+  customName: string;
   category: string;
   classSectionId: string; // '' = whole school
   academicYear: string;
@@ -52,10 +58,10 @@ interface FormState {
 }
 
 const emptyForm = (): FormState => ({
-  title: '',
+  customName: '',
   category: 'student_fee',
   classSectionId: '',
-  academicYear: '',
+  academicYear: academicYearOf(),
   term: '',
   installments: [{ label: 'Full payment', amount: '', dueDate: '' }],
   lateFeeType: 'none',
@@ -71,7 +77,7 @@ const num = (v: unknown) => {
 
 function formFrom(s: FeeStructure): FormState {
   return {
-    title: s.title,
+    customName: s.title,
     category: s.category || 'student_fee',
     classSectionId: s.classSectionId || '',
     academicYear: s.academicYear || '',
@@ -87,17 +93,35 @@ function formFrom(s: FeeStructure): FormState {
   };
 }
 
-interface Props {
+export interface FeeFormProps {
   editing: FeeStructure | 'new';
   classes?: { id: string; name: string }[];
   /** Creates or edits a fee for this student alone. */
   forStudent?: { id: string; fullName: string };
-  onClose: () => void;
   onSaved: () => void | Promise<void>;
 }
 
-/** Create or edit a fee for a class, the whole school or one student. Mount it only while open. */
-export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSaved }: Props) {
+/** The same form as a full-screen pop-up, for portals without a page of their own for it. */
+export function FeeFormModal({ onClose, ...form }: FeeFormProps & { onClose: () => void }) {
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#FAF8F5' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={styles.formHeader}>
+          <TouchableOpacity onPress={onClose} accessibilityLabel="Close" hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+            <MaterialCommunityIcons name="close" size={24} color="#111827" />
+          </TouchableOpacity>
+          <Text style={styles.formTitle}>{form.editing === 'new' ? 'New fee' : 'Edit fee'}</Text>
+        </View>
+        <ScrollView contentContainerStyle={styles.formBody} keyboardShouldPersistTaps="handled">
+          <FeeForm {...form} />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/** Create or edit a fee for a class, the whole school or one student. Fills the page it is placed on. */
+export function FeeForm({ editing, classes = [], forStudent, onSaved }: FeeFormProps) {
   const [initial] = useState<FormState>(() => (editing === 'new' ? emptyForm() : formFrom(editing)));
   const [form, setForm] = useState<FormState>(initial);
   const [student, setStudent] = useState<{ id: string; fullName: string } | null>(
@@ -116,20 +140,36 @@ export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSav
         : f.installments;
       return { ...f, installments: [...rows, { label: `Installment ${rows.length + 1}`, amount: '', dueDate: '' }] };
     });
+  const years = useMemo(() => {
+    const list = [academicYearOf(undefined, -1), academicYearOf(), academicYearOf(undefined, 1)];
+    // A fee saved with another year, or none, keeps it.
+    if (!list.includes(initial.academicYear)) list.unshift(initial.academicYear);
+    return list.map((y) => ({ value: y, label: y || 'Not set' }));
+  }, [initial.academicYear]);
+
   const removeInstallment = (index: number) =>
     setForm((f) => ({ ...f, installments: f.installments.filter((_, i) => i !== index) }));
+
+  // An existing fee keeps its name until something in the name changes.
+  const renamed =
+    editing === 'new' ||
+    form.category !== initial.category ||
+    form.academicYear !== initial.academicYear ||
+    form.term !== initial.term ||
+    (form.category === 'misc' && form.customName !== initial.customName);
+  const title = renamed ? feeTitle(form) : editing.title;
 
   const total = form.installments.reduce((sum, i) => sum + (Number.isFinite(parseAmount(i.amount)) ? parseAmount(i.amount) : 0), 0);
 
   const problems = useMemo(() => {
     const list: string[] = [];
-    if (!form.title.trim()) list.push('Enter a fee name.');
+    if (form.category === 'misc' && !form.customName.trim()) list.push('Say what this fee is for.');
     form.installments.forEach((row, i) => {
       const n = form.installments.length > 1 ? ` ${i + 1}` : '';
-      if (!row.label.trim()) list.push(`Installment${n} needs a name.`);
+      if (!row.label.trim()) list.push(`Type a name for payment${n}.`);
       const a = parseAmount(row.amount);
-      if (!Number.isFinite(a) || a <= 0) list.push(`Installment${n} needs an amount.`);
-      if (row.dueDate && !isIsoDate(row.dueDate)) list.push(`Installment${n} due date must be YYYY-MM-DD.`);
+      if (!Number.isFinite(a) || a <= 0) list.push(`Enter the amount for payment${n}.`);
+      if (row.dueDate && !isIsoDate(row.dueDate)) list.push(`The due date for payment${n} must be YYYY-MM-DD.`);
     });
     if (form.lateFeeType !== 'none') {
       const a = parseAmount(form.lateFeeAmount);
@@ -151,7 +191,7 @@ export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSav
       dueDate: r.dueDate || null,
     }));
     const details: Partial<FeeStructureInput> = {
-      title: form.title.trim(),
+      title,
       category: form.category,
       academicYear: form.academicYear.trim() || null,
       term: form.term.trim() || null,
@@ -165,7 +205,7 @@ export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSav
       if (editing === 'new') {
         await createFeeStructureApi({
           ...details,
-          title: form.title.trim(),
+          title,
           amount: total,
           studentId: student?.id || null,
           classSectionId: student ? null : form.classSectionId || null,
@@ -196,28 +236,42 @@ export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSav
     }
   };
 
-  return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#FAF8F5' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.formHeader}>
-          <TouchableOpacity onPress={onClose} accessibilityLabel="Close" hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-            <MaterialCommunityIcons name="close" size={24} color="#111827" />
-          </TouchableOpacity>
-          <Text style={styles.formTitle}>{editing === 'new' ? 'New fee' : 'Edit fee'}</Text>
-        </View>
-        <ScrollView contentContainerStyle={styles.formBody} keyboardShouldPersistTaps="handled">
-          <Text style={styles.label}>Fee name</Text>
-          <TextInput
-            style={styles.input}
-            value={form.title}
-            onChangeText={(v) => set('title', v)}
-            placeholder="e.g. Tuition fee 2026-27"
-            placeholderTextColor="#9CA3AF"
-            maxLength={255}
-          />
+  if (picking) {
+    return (
+      <View>
+        <TouchableOpacity style={styles.addRow} onPress={() => setPicking(false)} accessibilityRole="button">
+          <MaterialCommunityIcons name="chevron-left" size={20} color="#111827" />
+          <Text style={styles.addRowText}>Back to the fee</Text>
+        </TouchableOpacity>
+        <Text style={styles.sectionTitle}>Who is this fee for?</Text>
+        <StudentSearch
+          onPick={(s) => {
+            setStudent(s);
+            setPicking(false);
+          }}
+        />
+      </View>
+    );
+  }
 
+  return (
+        <View>
           <Text style={styles.label}>Type</Text>
           <ChoiceChips options={FEE_CATEGORIES} value={form.category} onChange={(v) => set('category', v)} />
+          {form.category === 'misc' ? (
+            <>
+              <Text style={styles.label}>What is it for?</Text>
+              <TextInput
+                style={styles.input}
+                value={form.customName}
+                onChangeText={(v) => set('customName', v)}
+                placeholder="e.g. School trip"
+                placeholderTextColor="#9CA3AF"
+                maxLength={200}
+                accessibilityLabel="What is it for?"
+              />
+            </>
+          ) : null}
 
           <Text style={styles.label}>Applies to</Text>
           {student ? (
@@ -257,14 +311,7 @@ export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSav
           <View style={styles.twoCol}>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>Academic year</Text>
-              <TextInput
-                style={styles.input}
-                value={form.academicYear}
-                onChangeText={(v) => set('academicYear', v)}
-                placeholder="2026-27"
-                placeholderTextColor="#9CA3AF"
-                maxLength={20}
-              />
+              <SelectField label="Academic year" options={years} value={form.academicYear} onChange={(v) => set('academicYear', v)} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>Term (optional)</Text>
@@ -279,20 +326,23 @@ export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSav
             </View>
           </View>
 
+          {title ? <Text style={styles.hint}>Shown to the student as “{title}”.</Text> : null}
+
           <View style={[feeUiStyles.row, { marginTop: 16 }]}>
-            <Text style={styles.sectionTitle}>Installments</Text>
+            <Text style={styles.sectionTitle}>Payment</Text>
             <Text style={styles.total}>Total {formatRupees(total)}</Text>
           </View>
           {form.installments.map((row, i) => (
             <View key={i} style={styles.installment}>
               <View style={feeUiStyles.row}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={row.label}
-                  onChangeText={(v) => setInstallment(i, { label: v })}
-                  placeholder="Name"
-                  placeholderTextColor="#9CA3AF"
-                  maxLength={100}
+                <SelectField
+                  label="Payment"
+                  options={[
+                    ...paymentLabels(form.installments.length).map((l) => ({ value: l, label: l })),
+                    { value: OTHER, label: 'Other (type your own)' },
+                  ]}
+                  value={paymentLabels(form.installments.length).includes(row.label) ? row.label : OTHER}
+                  onChange={(v) => setInstallment(i, { label: v === OTHER ? '' : v })}
                 />
                 {form.installments.length > 1 ? (
                   <TouchableOpacity onPress={() => removeInstallment(i)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -300,6 +350,17 @@ export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSav
                   </TouchableOpacity>
                 ) : null}
               </View>
+              {!paymentLabels(form.installments.length).includes(row.label) ? (
+                <TextInput
+                  style={styles.input}
+                  value={row.label}
+                  onChangeText={(v) => setInstallment(i, { label: v })}
+                  placeholder="Name this payment, e.g. Booking amount"
+                  placeholderTextColor="#9CA3AF"
+                  maxLength={100}
+                  accessibilityLabel="Payment name"
+                />
+              ) : null}
               <View style={styles.twoCol}>
                 <TextInput
                   style={[styles.input, { flex: 1, minWidth: 0 }]}
@@ -323,7 +384,7 @@ export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSav
           {form.installments.length < 24 ? (
             <TouchableOpacity style={styles.addRow} onPress={addInstallment}>
               <MaterialCommunityIcons name="plus-circle-outline" size={18} color="#374151" />
-              <Text style={styles.addRowText}>Add installment</Text>
+              <Text style={styles.addRowText}>Add another payment</Text>
             </TouchableOpacity>
           ) : null}
 
@@ -380,7 +441,7 @@ export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSav
             </Text>
           ) : null}
 
-          {problems.length && form.title ? <Text style={feeUiStyles.error}>{problems[0]}</Text> : null}
+          {problems.length && total > 0 ? <Text style={feeUiStyles.error}>{problems[0]}</Text> : null}
 
           <TouchableOpacity
             style={[styles.saveBtn, (problems.length > 0 || saving) && { opacity: 0.4 }]}
@@ -393,19 +454,7 @@ export function FeeFormModal({ editing, classes = [], forStudent, onClose, onSav
               <Text style={styles.saveText}>{editing === 'new' ? 'Create fee' : 'Save changes'}</Text>
             )}
           </TouchableOpacity>
-        </ScrollView>
-      </KeyboardAvoidingView>
-      {picking ? (
-        <StudentPickerModal
-          title="Who is this fee for?"
-          onClose={() => setPicking(false)}
-          onPick={(s) => {
-            setStudent(s);
-            setPicking(false);
-          }}
-        />
-      ) : null}
-    </Modal>
+        </View>
   );
 }
 

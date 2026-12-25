@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../../constants/fonts';
 
@@ -70,6 +70,22 @@ export function MoneyButton({
   );
 }
 
+/**
+ * The large figure on a summary card. It always stays on one line: long
+ * amounts get smaller to fit. `beside` is the width of a button next to it.
+ */
+export function BigAmount({ text, beside = 0 }: { text: string; beside?: number }) {
+  const { width } = useWindowDimensions();
+  // Page and card padding take 66; a bold digit is about 0.62 of the font size.
+  const room = Math.min(width, 1200) - 66 - (beside ? beside + 12 : 0);
+  const fontSize = Math.max(14, Math.min(26, Math.floor(room / (text.length * 0.62))));
+  return (
+    <Text style={[moneyStyles.big, { fontSize }]} numberOfLines={1}>
+      {text}
+    </Text>
+  );
+}
+
 export const ButtonRow: React.FC<{ children: React.ReactNode }> = ({ children }) => <View style={styles.btnRow}>{children}</View>;
 
 export interface MenuItem {
@@ -84,6 +100,9 @@ export interface MenuItem {
 
 /** A card of rows; each opens one thing. */
 export function MenuCard({ items }: { items: MenuItem[] }) {
+  const { width } = useWindowDimensions();
+  // On a small phone a long amount goes under its label, so neither gets squeezed.
+  const below = (item: MenuItem) => width < 380 && (item.value?.length ?? 0) > 10;
   return (
     <View style={[styles.card, styles.menu]}>
       {items.map((item, i) => (
@@ -103,8 +122,17 @@ export function MenuCard({ items }: { items: MenuItem[] }) {
           <View style={styles.menuText}>
             <Text style={styles.rowTitle}>{item.title}</Text>
             {item.sub ? <Text style={styles.rowSub}>{item.sub}</Text> : null}
+            {below(item) ? (
+              <Text style={[styles.rowValue, styles.rowValueBelow, item.valueTone && { color: TONES[item.valueTone] }]} numberOfLines={1}>
+                {item.value}
+              </Text>
+            ) : null}
           </View>
-          {item.value ? <Text style={[styles.rowValue, item.valueTone && { color: TONES[item.valueTone] }]}>{item.value}</Text> : null}
+          {item.value && !below(item) ? (
+            <Text style={[styles.rowValue, item.valueTone && { color: TONES[item.valueTone] }]} numberOfLines={1}>
+              {item.value}
+            </Text>
+          ) : null}
           {item.onPress ? <MaterialCommunityIcons name="chevron-right" size={20} color="#9CA3AF" /> : null}
         </TouchableOpacity>
       ))}
@@ -150,7 +178,9 @@ export function MoneyCard({
         <Text style={[styles.rowTitle, styles.shrink]} numberOfLines={1}>
           {title}
         </Text>
-        <Text style={[styles.moneyAmount, amountTone && { color: TONES[amountTone] }]}>{amount}</Text>
+        <Text style={[styles.moneyAmount, amountTone && { color: TONES[amountTone] }]} numberOfLines={1}>
+          {amount}
+        </Text>
       </View>
       <View style={[styles.line, styles.lineBottom]}>
         <Text style={[styles.rowSub, styles.shrink]} numberOfLines={1}>
@@ -232,16 +262,29 @@ export function MoneyList({
   );
 }
 
-export function SearchField({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+export function SearchField({
+  value,
+  onChange,
+  placeholder,
+  autoFocus,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  autoFocus?: boolean;
+}) {
   return (
     <View style={styles.search}>
       <MaterialCommunityIcons name="magnify" size={20} color="#9CA3AF" />
       <TextInput
-        style={styles.searchInput}
+        // The box around it already shows where to type, so drop the browser's own outline.
+        style={[styles.searchInput, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
         placeholderTextColor="#9CA3AF"
+        autoFocus={autoFocus}
+        accessibilityLabel={placeholder}
       />
     </View>
   );
@@ -381,7 +424,8 @@ const styles = StyleSheet.create({
   iconBox: { width: 40, height: 40, borderRadius: 5, backgroundColor: '#FFF6DA', alignItems: 'center', justifyContent: 'center' },
   rowTitle: { fontSize: 14.5, fontFamily: FontFamily.bold, color: '#111827' },
   rowSub: { fontSize: 12.5, fontFamily: FontFamily.medium, color: '#6B7280', marginTop: 2 },
-  rowValue: { fontSize: 14.5, fontFamily: FontFamily.bold, color: '#111827' },
+  rowValueBelow: { marginTop: 4 },
+  rowValue: { flexShrink: 0, fontSize: 14.5, fontFamily: FontFamily.bold, color: '#111827' },
   shrink: { flexShrink: 1, minWidth: 0 },
   moneyCard: { paddingHorizontal: 16, paddingVertical: 13, marginBottom: 9 },
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
@@ -463,7 +507,7 @@ const styles = StyleSheet.create({
   grab: { width: 42, height: 4, borderRadius: 2, backgroundColor: '#D6D3CC', alignSelf: 'center', marginBottom: 14 },
   sheetHead: { marginBottom: 10 },
   sheetTitle: { fontSize: 19, fontFamily: FontFamily.bold, color: '#111827' },
-  sheetAmount: { fontSize: 21, fontFamily: FontFamily.bold, color: '#111827' },
+  sheetAmount: { flexShrink: 0, fontSize: 21, fontFamily: FontFamily.bold, color: '#111827' },
   details: { borderTopWidth: 1, borderTopColor: '#F3EFE8', marginTop: 12, paddingVertical: 8 },
   detail: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, paddingVertical: 6 },
   detailLabel: { fontSize: 13.5, fontFamily: FontFamily.medium, color: '#6B7280' },

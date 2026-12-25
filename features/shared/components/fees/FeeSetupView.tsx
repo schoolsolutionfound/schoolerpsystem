@@ -28,7 +28,14 @@ function lateRuleText(s: FeeStructure): string {
   return `Late fee ${formatRupees(amount)}/day${grace}${cap}`;
 }
 
-export function FeeSetupView({ canEdit = true }: { canEdit?: boolean }) {
+export function FeeSetupView({
+  canEdit = true,
+  onOpenFee,
+}: {
+  canEdit?: boolean;
+  /** Opens the fee form on its own page instead of a pop-up. */
+  onOpenFee?: (fee: 'new' | FeeStructure) => void;
+}) {
   const [structures, setStructures] = useState<FeeStructure[]>([]);
   const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,6 +43,7 @@ export function FeeSetupView({ canEdit = true }: { canEdit?: boolean }) {
   const [showArchived, setShowArchived] = useState(false);
 
   const [editing, setEditing] = useState<FeeStructure | 'new' | null>(null);
+  const openFee = onOpenFee ?? setEditing;
 
   const load = useCallback(
     () =>
@@ -118,7 +126,7 @@ export function FeeSetupView({ canEdit = true }: { canEdit?: boolean }) {
           onChange={(v) => setShowArchived(v === 'archived')}
         />
         {canEdit ? (
-          <TouchableOpacity style={styles.addBtn} onPress={() => setEditing('new')}>
+          <TouchableOpacity style={styles.addBtn} onPress={() => openFee('new')}>
             <MaterialCommunityIcons name="plus" size={16} color="#171717" />
             <Text style={styles.addBtnText}>New fee</Text>
           </TouchableOpacity>
@@ -165,7 +173,7 @@ export function FeeSetupView({ canEdit = true }: { canEdit?: boolean }) {
             <Text style={feeUiStyles.cardMeta}>{lateRuleText(s)}</Text>
             {canEdit ? (
               <View style={styles.actions}>
-                <TouchableOpacity style={feeUiStyles.smallBtn} onPress={() => setEditing(s)}>
+                <TouchableOpacity style={feeUiStyles.smallBtn} onPress={() => openFee(s)}>
                   <Text style={feeUiStyles.smallBtnText}>Edit</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={feeUiStyles.smallBtn} onPress={() => toggleArchive(s)}>

@@ -80,19 +80,44 @@ const ADJUSTMENT_OPTIONS: { value: AdjustmentType; label: string }[] = [
   { value: 'late_fee_waiver', label: 'Late fee waiver' },
 ];
 
-interface Props {
-  visible: boolean;
-  studentId: string | null;
+interface LedgerProps {
+  studentId: string;
   studentName?: string;
   permissions: FeeLedgerPermissions;
-  onClose: () => void;
   /** Called after anything that changes balances, so lists can refresh. */
   onChanged?: () => void;
   /** Opens the payment form straight away when something is due. */
   startCollecting?: boolean;
+  /** Set when shown as a pop-up, which draws its own header. Without it, this is part of a page. */
+  onClose?: () => void;
+  /** Opens the fee form on its own page instead of a pop-up. */
+  onOpenFee?: (fee: 'new' | FeeStructure) => void;
 }
 
-export function StudentLedgerModal({ visible, studentId, studentName, permissions, onClose, onChanged, startCollecting }: Props) {
+/** Everything about one student's fees, as a full-screen pop-up. */
+export function StudentLedgerModal({
+  visible,
+  studentId,
+  onClose,
+  ...rest
+}: Omit<LedgerProps, 'studentId' | 'onClose'> & { visible: boolean; studentId: string | null; onClose: () => void }) {
+  if (!visible || !studentId) return null;
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <StudentLedgerView key={studentId} studentId={studentId} onClose={onClose} {...rest} />
+    </Modal>
+  );
+}
+
+export function StudentLedgerView({
+  studentId,
+  studentName,
+  permissions,
+  onClose,
+  onChanged,
+  startCollecting,
+  onOpenFee,
+}: LedgerProps) {
   const [ledger, setLedger] = useState<StudentLedger | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -113,6 +138,8 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
   // Individual fee form
   const [feeForm, setFeeForm] = useState<FeeStructure | 'new' | null>(null);
 
+  const openFee = onOpenFee ?? setFeeForm;
+
   // Tapped fee or receipt
   const [openCharge, setOpenCharge] = useState<LedgerCharge | null>(null);
   const [openReceipt, setOpenReceipt] = useState<FeeReceipt | null>(null);
@@ -123,7 +150,6 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
   const [decision, setDecision] = useState<{ adj: FeeAdjustment; kind: 'approve' | 'reject' } | null>(null);
 
   const load = useCallback((): Promise<StudentLedger | null> => {
-    if (!studentId) return Promise.resolve(null);
     return fetchStudentLedgerApi(studentId)
       .then((l) => {
         setLedger(l);
@@ -137,7 +163,6 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
   }, [studentId]);
 
   useEffect(() => {
-    if (!visible || !studentId) return;
     load().then((l) => {
       if (!startCollecting || !l || l.totals.balance <= 0) return;
       setCollectFor('all');
@@ -145,21 +170,10 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
       setCollectMethod('cash');
       setCollectNote('');
     });
-  }, [visible, studentId, load, startCollecting]);
+  }, [load, startCollecting]);
 
   const reload = () => {
     load();
-  };
-
-  const close = () => {
-    setLedger(null);
-    setError(null);
-    setCollectFor(null);
-    setAdjustFor(null);
-    setFeeForm(null);
-    setOpenCharge(null);
-    setOpenReceipt(null);
-    onClose();
   };
 
   const changed = useCallback(async () => {
@@ -193,7 +207,7 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
         : null;
 
   const submitCollect = async () => {
-    if (!studentId || !collectFor || collectError || !Number.isFinite(collectValue) || collectValue <= 0) return;
+    if (!collectFor || collectError || !Number.isFinite(collectValue) || collectValue <= 0) return;
     setCollecting(true);
     try {
       const receipt = await collectFeeApi({
@@ -217,7 +231,7 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
     try {
       const structure = (await fetchFeeStructuresApi()).find((s) => s.id === charge.feeStructureId);
       if (!structure) throw new Error('This fee no longer exists.');
-      setFeeForm(structure);
+      openFee(structure);
     } catch (e: any) {
       showAlert('Could not open fee', e?.message || 'Please try again.');
     }
@@ -420,6 +434,7 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
         receiptNo: r.receiptNo || '',
         amount: Number(r.amount),
         title: r.allocations.map((a) => a.title).join(', ') || 'Fee payment',
+        parts: r.allocations.map((a) => ({ title: a.title, amount: Number(a.amount) })),
         paymentDate: localDay(r.paymentDate || r.createdAt),
         paymentMethod: methodName(r),
         payerName: current.student.fullName,
@@ -436,297 +451,316 @@ export function StudentLedgerModal({ visible, studentId, studentName, permission
   const current = ledger && ledger.student.id === studentId ? ledger : null;
   const t = current?.totals;
 
-  return (
-    <Modal visible={visible} animationType="slide" onRequestClose={close}>
-      <SafeAreaView style={styles.screen}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={close} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-            <MaterialCommunityIcons name="close" size={24} color="#111827" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle} numberOfLines={1}>
-              {current?.student.fullName || studentName || 'Student'}
+  const body =
+    !current && !error ? (
+      <ActivityIndicator style={{ marginTop: 40 }} color="#111827" />
+    ) : error ? (
+      <View style={{ paddingVertical: 20 }}>
+        <Text style={feeUiStyles.error}>{error}</Text>
+        <TouchableOpacity style={[feeUiStyles.smallBtn, { marginTop: 10, alignSelf: 'flex-start' }]} onPress={reload}>
+          <Text style={feeUiStyles.smallBtnText}>Retry</Text>
+        </TouchableOpacity>
+      </View>
+    ) : current ? (
+      <>
+        <View style={[moneyStyles.card, moneyStyles.between, styles.figures]}>
+          {[
+            { label: 'Assigned', value: t!.totalDue },
+            { label: 'Paid', value: t!.paid, color: TONES.green },
+            { label: 'Balance', value: t!.balance, color: t!.balance > 0 ? TONES.red : TONES.green },
+          ].map((x) => (
+            <View key={x.label}>
+              <Text style={moneyStyles.label}>{x.label}</Text>
+              <Text style={[moneyStyles.value, x.color ? { color: x.color } : null]} numberOfLines={1}>
+                {formatRupees(x.value)}
+              </Text>
+            </View>
+          ))}
+        </View>
+        {permissions.canCollect ? (
+          <ButtonRow>
+            {t!.balance > 0 ? <MoneyButton label="Collect Fee" onPress={() => openCollect('all')} /> : null}
+            <MoneyButton kind="plain" label="Add Fee" onPress={() => openFee('new')} />
+          </ButtonRow>
+        ) : null}
+
+        <Text style={moneyStyles.heading}>Fees</Text>
+        {activeCharges.length === 0 ? <Text style={feeUiStyles.cardMeta}>No fees assigned yet.</Text> : null}
+        {current.charges.map(renderCharge)}
+
+        {current.adjustments.length ? <Text style={moneyStyles.heading}>Concessions & waivers</Text> : null}
+        {current.adjustments.map(renderAdjustment)}
+
+        {current.receipts.length ? <Text style={moneyStyles.heading}>Receipts</Text> : null}
+        {current.receipts.map(renderReceipt)}
+      </>
+    ) : null;
+
+  const panels = (
+    <>
+      {feeForm && current ? (
+        <FeeFormModal
+          key={feeForm === 'new' ? 'new' : feeForm.id}
+          editing={feeForm}
+          forStudent={{ id: current.student.id, fullName: current.student.fullName }}
+          onClose={() => setFeeForm(null)}
+          onSaved={async () => {
+            setFeeForm(null);
+            await changed();
+          }}
+        />
+      ) : null}
+
+      {openCharge ? (
+        <DetailSheet
+          label={openCharge.individual ? 'Fee for this student only' : 'Fee'}
+          title={openCharge.title}
+          amount={formatRupees(openCharge.totalDue || openCharge.amount)}
+          onClose={() => setOpenCharge(null)}
+          rows={[
+            { label: 'Due date', value: openCharge.dueDate ? dayLabel(openCharge.dueDate) : 'None' },
+            { label: 'Academic year', value: openCharge.academicYear },
+            { label: 'Fee', value: formatRupees(openCharge.amount) },
+            { label: 'Concession', value: openCharge.concession > 0 ? formatRupees(-openCharge.concession) : '', tone: 'green' },
+            {
+              label: `Late fee${openCharge.daysLate ? ` (${openCharge.daysLate} days)` : ''}`,
+              value: openCharge.lateFee > 0 ? formatRupees(openCharge.lateFee) : '',
+              tone: 'red',
+            },
+            { label: 'Late fee waived', value: openCharge.lateFeeWaived > 0 ? formatRupees(openCharge.lateFeeWaived) : '', tone: 'green' },
+            { label: 'Paid', value: formatRupees(openCharge.paid) },
+            { label: 'Paid in advance', value: openCharge.advance > 0 ? formatRupees(openCharge.advance) : '', tone: 'green' },
+            { label: 'Balance', value: formatRupees(openCharge.balance), tone: openCharge.balance > 0 ? 'red' : 'green' },
+          ]}
+        >
+          {openCharge.chargeStatus === 'active' ? (
+            <>
+              {permissions.canCollect && openCharge.balance > 0 ? (
+                <MoneyButton label="Collect for this fee" onPress={onCharge(openCollect)} />
+              ) : null}
+              {permissions.canRequest && (openCharge.balance > 0 || openCharge.lateFee > 0) ? (
+                <MoneyButton kind="plain" label="Concession or waiver" onPress={onCharge(openAdjust)} />
+              ) : null}
+              {permissions.canCollect && openCharge.individual ? (
+                <View style={styles.pair}>
+                  <MoneyButton kind="plain" label="Edit fee" onPress={onCharge(editIndividualFee)} />
+                  {openCharge.paid === 0 ? <MoneyButton kind="danger" label="Delete fee" onPress={onCharge(deleteIndividualFee)} /> : null}
+                </View>
+              ) : null}
+            </>
+          ) : null}
+        </DetailSheet>
+      ) : null}
+
+      {openReceipt ? (
+        <DetailSheet
+          label="Receipt"
+          title={openReceipt.receiptNo || 'Receipt'}
+          amount={formatRupees(openReceipt.amount)}
+          onClose={() => setOpenReceipt(null)}
+          rows={[
+            ...openReceipt.allocations.map((a) => ({ label: a.title, value: formatRupees(a.amount) })),
+            { label: 'Date', value: dayLabel(localDay(openReceipt.paymentDate || openReceipt.createdAt)) },
+            { label: 'Method', value: methodName(openReceipt) },
+            { label: 'Notes', value: openReceipt.notes },
+            {
+              label: 'Status',
+              value: openReceipt.status.charAt(0).toUpperCase() + openReceipt.status.slice(1),
+              tone: openReceipt.status === 'paid' ? 'green' : 'grey',
+            },
+            { label: 'Reason', value: openReceipt.cancelReason },
+          ]}
+        >
+          {openReceipt.status === 'paid' ? (
+            <MoneyButton icon="download" label="Download Receipt" busy={printing} onPress={() => void downloadReceipt(openReceipt)} />
+          ) : null}
+          {permissions.canCollect && openReceipt.status === 'paid' && !openReceipt.paymentOrderId ? (
+            <MoneyButton
+              kind="danger"
+              label="Cancel receipt"
+              onPress={() => {
+                const receipt = openReceipt;
+                setOpenReceipt(null);
+                afterClose(() => setCancelReceipt(receipt));
+              }}
+            />
+          ) : null}
+        </DetailSheet>
+      ) : null}
+
+      {/* Collect payment */}
+      <Modal visible={!!collectFor} transparent animationType="fade" onRequestClose={() => setCollectFor(null)}>
+        <View style={styles.overlay}>
+          <View style={styles.sheet}>
+            <Text style={styles.sheetTitle}>Collect payment</Text>
+            <Text style={feeUiStyles.cardMeta}>
+              {collectFor === 'all'
+                ? 'Applied to the oldest dues first.'
+                : collectFor
+                  ? `For ${collectFor.title}`
+                  : ''}{' '}
+              Up to {formatRupees(maxCollect)}.
             </Text>
-            {current?.student.rollNo ? <Text style={styles.headerSub}>{current.student.rollNo}</Text> : null}
+            <Text style={styles.label}>Amount (₹)</Text>
+            <TextInput
+              style={styles.input}
+              value={collectAmount}
+              onChangeText={setCollectAmount}
+              keyboardType="decimal-pad"
+              placeholder="0"
+              placeholderTextColor="#9CA3AF"
+            />
+            {collectError ? <Text style={feeUiStyles.error}>{collectError}</Text> : null}
+            <Text style={styles.label}>Method</Text>
+            <ChoiceChips options={[...METHODS]} value={collectMethod as any} onChange={setCollectMethod} />
+            <Text style={styles.label}>Note</Text>
+            <TextInput
+              style={styles.input}
+              value={collectNote}
+              onChangeText={setCollectNote}
+              placeholder="Cheque no., reference… (optional)"
+              placeholderTextColor="#9CA3AF"
+              maxLength={500}
+            />
+            <View style={styles.sheetButtons}>
+              <TouchableOpacity style={feeUiStyles.smallBtn} onPress={() => setCollectFor(null)} disabled={collecting}>
+                <Text style={feeUiStyles.smallBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.primary, (!!collectError || !collectAmount || collecting) && styles.disabled]}
+                onPress={submitCollect}
+                disabled={!!collectError || !collectAmount || collecting}
+              >
+                {collecting ? (
+                  <ActivityIndicator color="#111827" size="small" />
+                ) : (
+                  <Text style={styles.primaryText}>Record {collectAmount ? formatRupees(collectValue || 0) : ''}</Text>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
+      </Modal>
 
-        {!current && !error ? (
-          <ActivityIndicator style={{ marginTop: 40 }} color="#171717" />
-        ) : error ? (
-          <View style={{ padding: 20 }}>
-            <Text style={feeUiStyles.error}>{error}</Text>
-            <TouchableOpacity style={[feeUiStyles.smallBtn, { marginTop: 10, alignSelf: 'flex-start' }]} onPress={reload}>
-              <Text style={feeUiStyles.smallBtnText}>Retry</Text>
-            </TouchableOpacity>
-          </View>
-        ) : current ? (
-          <ScrollView
-            contentContainerStyle={styles.body}
-            refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}
-          >
-            <View style={[moneyStyles.card, moneyStyles.between]}>
-              {[
-                { label: 'Assigned', value: t!.totalDue },
-                { label: 'Paid', value: t!.paid, color: TONES.green },
-                { label: 'Balance', value: t!.balance, color: t!.balance > 0 ? TONES.red : TONES.green },
-              ].map((x) => (
-                <View key={x.label} style={moneyStyles.shrink}>
-                  <Text style={moneyStyles.label}>{x.label}</Text>
-                  <Text style={[moneyStyles.value, x.color ? { color: x.color } : null]}>{formatRupees(x.value)}</Text>
-                </View>
-              ))}
-            </View>
-            {permissions.canCollect ? (
-              <ButtonRow>
-                {t!.balance > 0 ? <MoneyButton label="Collect Fee" onPress={() => openCollect('all')} /> : null}
-                <MoneyButton kind="plain" label="Add Fee" onPress={() => setFeeForm('new')} />
-              </ButtonRow>
+      {/* Concession / waiver */}
+      <Modal visible={!!adjustFor} transparent animationType="fade" onRequestClose={() => setAdjustFor(null)}>
+        <View style={styles.overlay}>
+          <View style={styles.sheet}>
+            <Text style={styles.sheetTitle}>Concession or waiver</Text>
+            <Text style={feeUiStyles.cardMeta}>
+              {adjustFor?.title} · balance {formatRupees(adjustFor?.balance)}
+              {adjustFor && adjustFor.lateFee > 0 ? ` · late fee ${formatRupees(adjustFor.lateFee)}` : ''}
+            </Text>
+            <Text style={styles.label}>Type</Text>
+            <ChoiceChips options={ADJUSTMENT_OPTIONS} value={adjustType} onChange={setAdjustType} />
+            <Text style={styles.label}>
+              Amount (₹){adjustType === 'late_fee_waiver' ? ' — leave empty to waive the whole late fee' : ''}
+            </Text>
+            <TextInput
+              style={styles.input}
+              value={adjustAmount}
+              onChangeText={setAdjustAmount}
+              keyboardType="decimal-pad"
+              placeholder={adjustType === 'late_fee_waiver' ? 'Whole late fee' : '0'}
+              placeholderTextColor="#9CA3AF"
+            />
+            <Text style={styles.label}>Reason</Text>
+            <TextInput
+              style={[styles.input, { minHeight: 60 }]}
+              value={adjustReason}
+              onChangeText={setAdjustReason}
+              placeholder="e.g. sibling discount, merit scholarship"
+              placeholderTextColor="#9CA3AF"
+              multiline
+              maxLength={1000}
+            />
+            {!permissions.canDecide ? (
+              <Text style={styles.pendingNote}>The principal must approve this before the balance changes.</Text>
             ) : null}
-
-            <Text style={moneyStyles.heading}>Fees</Text>
-            {activeCharges.length === 0 ? <Text style={feeUiStyles.cardMeta}>No fees assigned yet.</Text> : null}
-            {current.charges.map(renderCharge)}
-
-            {current.adjustments.length ? <Text style={moneyStyles.heading}>Concessions & waivers</Text> : null}
-            {current.adjustments.map(renderAdjustment)}
-
-            {current.receipts.length ? <Text style={moneyStyles.heading}>Receipts</Text> : null}
-            {current.receipts.map(renderReceipt)}
-          </ScrollView>
-        ) : null}
-
-        {feeForm && current ? (
-          <FeeFormModal
-            key={feeForm === 'new' ? 'new' : feeForm.id}
-            editing={feeForm}
-            forStudent={{ id: current.student.id, fullName: current.student.fullName }}
-            onClose={() => setFeeForm(null)}
-            onSaved={async () => {
-              setFeeForm(null);
-              await changed();
-            }}
-          />
-        ) : null}
-
-        {openCharge ? (
-          <DetailSheet
-            label={openCharge.individual ? 'Fee for this student only' : 'Fee'}
-            title={openCharge.title}
-            amount={formatRupees(openCharge.totalDue || openCharge.amount)}
-            onClose={() => setOpenCharge(null)}
-            rows={[
-              { label: 'Due date', value: openCharge.dueDate ? dayLabel(openCharge.dueDate) : 'None' },
-              { label: 'Academic year', value: openCharge.academicYear },
-              { label: 'Fee', value: formatRupees(openCharge.amount) },
-              { label: 'Concession', value: openCharge.concession > 0 ? formatRupees(-openCharge.concession) : '', tone: 'green' },
-              {
-                label: `Late fee${openCharge.daysLate ? ` (${openCharge.daysLate} days)` : ''}`,
-                value: openCharge.lateFee > 0 ? formatRupees(openCharge.lateFee) : '',
-                tone: 'red',
-              },
-              { label: 'Late fee waived', value: openCharge.lateFeeWaived > 0 ? formatRupees(openCharge.lateFeeWaived) : '', tone: 'green' },
-              { label: 'Paid', value: formatRupees(openCharge.paid) },
-              { label: 'Paid in advance', value: openCharge.advance > 0 ? formatRupees(openCharge.advance) : '', tone: 'green' },
-              { label: 'Balance', value: formatRupees(openCharge.balance), tone: openCharge.balance > 0 ? 'red' : 'green' },
-            ]}
-          >
-            {openCharge.chargeStatus === 'active' ? (
-              <>
-                {permissions.canCollect && openCharge.balance > 0 ? (
-                  <MoneyButton label="Collect for this fee" onPress={onCharge(openCollect)} />
-                ) : null}
-                {permissions.canRequest && (openCharge.balance > 0 || openCharge.lateFee > 0) ? (
-                  <MoneyButton kind="plain" label="Concession or waiver" onPress={onCharge(openAdjust)} />
-                ) : null}
-                {permissions.canCollect && openCharge.individual ? (
-                  <View style={styles.pair}>
-                    <MoneyButton kind="plain" label="Edit fee" onPress={onCharge(editIndividualFee)} />
-                    {openCharge.paid === 0 ? <MoneyButton kind="danger" label="Delete fee" onPress={onCharge(deleteIndividualFee)} /> : null}
-                  </View>
-                ) : null}
-              </>
-            ) : null}
-          </DetailSheet>
-        ) : null}
-
-        {openReceipt ? (
-          <DetailSheet
-            label="Receipt"
-            title={openReceipt.receiptNo || 'Receipt'}
-            amount={formatRupees(openReceipt.amount)}
-            onClose={() => setOpenReceipt(null)}
-            rows={[
-              ...openReceipt.allocations.map((a) => ({ label: a.title, value: formatRupees(a.amount) })),
-              { label: 'Date', value: dayLabel(localDay(openReceipt.paymentDate || openReceipt.createdAt)) },
-              { label: 'Method', value: methodName(openReceipt) },
-              { label: 'Notes', value: openReceipt.notes },
-              {
-                label: 'Status',
-                value: openReceipt.status.charAt(0).toUpperCase() + openReceipt.status.slice(1),
-                tone: openReceipt.status === 'paid' ? 'green' : 'grey',
-              },
-              { label: 'Reason', value: openReceipt.cancelReason },
-            ]}
-          >
-            {openReceipt.status === 'paid' ? (
-              <MoneyButton icon="download" label="Download Receipt" busy={printing} onPress={() => void downloadReceipt(openReceipt)} />
-            ) : null}
-            {permissions.canCollect && openReceipt.status === 'paid' && !openReceipt.paymentOrderId ? (
-              <MoneyButton
-                kind="danger"
-                label="Cancel receipt"
-                onPress={() => {
-                  const receipt = openReceipt;
-                  setOpenReceipt(null);
-                  afterClose(() => setCancelReceipt(receipt));
-                }}
-              />
-            ) : null}
-          </DetailSheet>
-        ) : null}
-
-        {/* Collect payment */}
-        <Modal visible={!!collectFor} transparent animationType="fade" onRequestClose={() => setCollectFor(null)}>
-          <View style={styles.overlay}>
-            <View style={styles.sheet}>
-              <Text style={styles.sheetTitle}>Collect payment</Text>
-              <Text style={feeUiStyles.cardMeta}>
-                {collectFor === 'all'
-                  ? 'Applied to the oldest dues first.'
-                  : collectFor
-                    ? `For ${collectFor.title}`
-                    : ''}{' '}
-                Up to {formatRupees(maxCollect)}.
-              </Text>
-              <Text style={styles.label}>Amount (₹)</Text>
-              <TextInput
-                style={styles.input}
-                value={collectAmount}
-                onChangeText={setCollectAmount}
-                keyboardType="decimal-pad"
-                placeholder="0"
-                placeholderTextColor="#9CA3AF"
-              />
-              {collectError ? <Text style={feeUiStyles.error}>{collectError}</Text> : null}
-              <Text style={styles.label}>Method</Text>
-              <ChoiceChips options={[...METHODS]} value={collectMethod as any} onChange={setCollectMethod} />
-              <Text style={styles.label}>Note</Text>
-              <TextInput
-                style={styles.input}
-                value={collectNote}
-                onChangeText={setCollectNote}
-                placeholder="Cheque no., reference… (optional)"
-                placeholderTextColor="#9CA3AF"
-                maxLength={500}
-              />
-              <View style={styles.sheetButtons}>
-                <TouchableOpacity style={feeUiStyles.smallBtn} onPress={() => setCollectFor(null)} disabled={collecting}>
-                  <Text style={feeUiStyles.smallBtnText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.primary, (!!collectError || !collectAmount || collecting) && styles.disabled]}
-                  onPress={submitCollect}
-                  disabled={!!collectError || !collectAmount || collecting}
-                >
-                  {collecting ? (
-                    <ActivityIndicator color="#111827" size="small" />
-                  ) : (
-                    <Text style={styles.primaryText}>Record {collectAmount ? formatRupees(collectValue || 0) : ''}</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
+            <View style={styles.sheetButtons}>
+              <TouchableOpacity style={feeUiStyles.smallBtn} onPress={() => setAdjustFor(null)} disabled={adjusting}>
+                <Text style={feeUiStyles.smallBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.primary, (!adjustValid || adjusting) && styles.disabled]}
+                onPress={submitAdjust}
+                disabled={!adjustValid || adjusting}
+              >
+                {adjusting ? (
+                  <ActivityIndicator color="#111827" size="small" />
+                ) : (
+                  <Text style={styles.primaryText}>{permissions.canDecide ? 'Apply' : 'Send for approval'}</Text>
+                )}
+              </TouchableOpacity>
             </View>
           </View>
-        </Modal>
+        </View>
+      </Modal>
 
-        {/* Concession / waiver */}
-        <Modal visible={!!adjustFor} transparent animationType="fade" onRequestClose={() => setAdjustFor(null)}>
-          <View style={styles.overlay}>
-            <View style={styles.sheet}>
-              <Text style={styles.sheetTitle}>Concession or waiver</Text>
-              <Text style={feeUiStyles.cardMeta}>
-                {adjustFor?.title} · balance {formatRupees(adjustFor?.balance)}
-                {adjustFor && adjustFor.lateFee > 0 ? ` · late fee ${formatRupees(adjustFor.lateFee)}` : ''}
-              </Text>
-              <Text style={styles.label}>Type</Text>
-              <ChoiceChips options={ADJUSTMENT_OPTIONS} value={adjustType} onChange={setAdjustType} />
-              <Text style={styles.label}>
-                Amount (₹){adjustType === 'late_fee_waiver' ? ' — leave empty to waive the whole late fee' : ''}
-              </Text>
-              <TextInput
-                style={styles.input}
-                value={adjustAmount}
-                onChangeText={setAdjustAmount}
-                keyboardType="decimal-pad"
-                placeholder={adjustType === 'late_fee_waiver' ? 'Whole late fee' : '0'}
-                placeholderTextColor="#9CA3AF"
-              />
-              <Text style={styles.label}>Reason</Text>
-              <TextInput
-                style={[styles.input, { minHeight: 60 }]}
-                value={adjustReason}
-                onChangeText={setAdjustReason}
-                placeholder="e.g. sibling discount, merit scholarship"
-                placeholderTextColor="#9CA3AF"
-                multiline
-                maxLength={1000}
-              />
-              {!permissions.canDecide ? (
-                <Text style={styles.pendingNote}>The principal must approve this before the balance changes.</Text>
-              ) : null}
-              <View style={styles.sheetButtons}>
-                <TouchableOpacity style={feeUiStyles.smallBtn} onPress={() => setAdjustFor(null)} disabled={adjusting}>
-                  <Text style={feeUiStyles.smallBtnText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.primary, (!adjustValid || adjusting) && styles.disabled]}
-                  onPress={submitAdjust}
-                  disabled={!adjustValid || adjusting}
-                >
-                  {adjusting ? (
-                    <ActivityIndicator color="#111827" size="small" />
-                  ) : (
-                    <Text style={styles.primaryText}>{permissions.canDecide ? 'Apply' : 'Send for approval'}</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </Modal>
+      <ReasonModal
+        visible={!!cancelReceipt}
+        title="Cancel receipt?"
+        message={
+          cancelReceipt
+            ? `${cancelReceipt.receiptNo || 'This receipt'} for ${formatRupees(cancelReceipt.amount)} stays on record as cancelled, and the fees it paid become due again.`
+            : undefined
+        }
+        confirmLabel="Cancel receipt"
+        destructive
+        onCancel={() => setCancelReceipt(null)}
+        onConfirm={confirmCancelReceipt}
+      />
 
-        <ReasonModal
-          visible={!!cancelReceipt}
-          title="Cancel receipt?"
-          message={
-            cancelReceipt
-              ? `${cancelReceipt.receiptNo || 'This receipt'} for ${formatRupees(cancelReceipt.amount)} stays on record as cancelled, and the fees it paid become due again.`
-              : undefined
-          }
-          confirmLabel="Cancel receipt"
-          destructive
-          onCancel={() => setCancelReceipt(null)}
-          onConfirm={confirmCancelReceipt}
-        />
+      <ReasonModal
+        visible={!!decision}
+        title={decision?.kind === 'approve' ? 'Approve request?' : 'Reject request?'}
+        message={
+          decision
+            ? `${ADJUSTMENT_LABELS[decision.adj.type]} of ${
+                decision.adj.amount === null ? 'the whole late fee' : formatRupees(decision.adj.amount)
+              } on ${chargeTitle(decision.adj.chargeId)}.`
+            : undefined
+        }
+        confirmLabel={decision?.kind === 'approve' ? 'Approve' : 'Reject'}
+        destructive={decision?.kind === 'reject'}
+        optional
+        onCancel={() => setDecision(null)}
+        onConfirm={confirmDecision}
+      />
+    </>
+  );
 
-        <ReasonModal
-          visible={!!decision}
-          title={decision?.kind === 'approve' ? 'Approve request?' : 'Reject request?'}
-          message={
-            decision
-              ? `${ADJUSTMENT_LABELS[decision.adj.type]} of ${
-                  decision.adj.amount === null ? 'the whole late fee' : formatRupees(decision.adj.amount)
-                } on ${chargeTitle(decision.adj.chargeId)}.`
-              : undefined
-          }
-          confirmLabel={decision?.kind === 'approve' ? 'Approve' : 'Reject'}
-          destructive={decision?.kind === 'reject'}
-          optional
-          onCancel={() => setDecision(null)}
-          onConfirm={confirmDecision}
-        />
-      </SafeAreaView>
-    </Modal>
+  if (!onClose) {
+    return (
+      <View>
+        <View style={styles.who}>
+          <Text style={moneyStyles.title}>{current?.student.fullName || studentName || 'Student'}</Text>
+          {current?.student.rollNo ? <Text style={styles.headerSub}>Admission no. {current.student.rollNo}</Text> : null}
+        </View>
+        {body}
+        {panels}
+      </View>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.header}>
+        <TouchableOpacity onPress={onClose} accessibilityLabel="Close" hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+          <MaterialCommunityIcons name="close" size={24} color="#111827" />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {current?.student.fullName || studentName || 'Student'}
+          </Text>
+          {current?.student.rollNo ? <Text style={styles.headerSub}>{current.student.rollNo}</Text> : null}
+        </View>
+      </View>
+      <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}>
+        {body}
+      </ScrollView>
+      {panels}
+    </SafeAreaView>
   );
 }
 
@@ -742,6 +776,9 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F3EFE8',
     backgroundColor: '#FFFFFF',
   },
+  who: { marginBottom: 12 },
+  // Very large figures move to the next line whole; they never break inside.
+  figures: { flexWrap: 'wrap', rowGap: 10 },
   headerTitle: { fontSize: 17, fontFamily: FontFamily.bold, color: '#111827' },
   headerSub: { fontSize: 12, fontFamily: FontFamily.regular, color: '#6B7280' },
   body: { padding: 16, paddingBottom: 40 },
