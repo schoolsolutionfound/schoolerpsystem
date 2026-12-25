@@ -87,6 +87,7 @@ interface FinanceState {
   expenseRecords: ExpenseRecord[];
   /** Server-computed dues totals. Receipts alone cannot say what is unpaid. */
   feeTotals: FeeSummary['totals'] | null;
+  feeSummary: FeeSummary | null;
   /** All-time cash book: the one source for money in, money out and balance. */
   accounts: AccountStatement | null;
   loaded: boolean;
@@ -164,6 +165,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   incomeRecords: [],
   expenseRecords: [],
   feeTotals: null,
+  feeSummary: null,
   accounts: null,
   loaded: false,
   loading: false,
@@ -204,12 +206,14 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       const students: any[] = [];
       const expenses = Array.isArray(expensesRes) ? expensesRes : [];
       set({
-        incomeRecords: [...mapFeeData(fees, payments, students), ...mapOtherIncome(otherIncome)].sort((a, b) =>
-          b.paymentDate.localeCompare(a.paymentDate)
-        ),
+        // Only money actually received, the same rule the cash book uses.
+        incomeRecords: [...mapFeeData(fees, payments, students), ...mapOtherIncome(otherIncome)]
+          .filter((r) => r.status === 'paid')
+          .sort((a, b) => b.paymentDate.localeCompare(a.paymentDate)),
         accounts,
         expenseRecords: mapExpenseRecords(expenses),
         feeTotals: summaryRes?.totals ?? null,
+        feeSummary: summaryRes,
         loaded: true,
         loading: false,
       });

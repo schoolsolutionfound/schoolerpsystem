@@ -3,6 +3,8 @@
  * @description Shared utility functions for the Finance & Accounting module.
  */
 
+import { FEE_CATEGORIES } from '../../shared/components/fees/feeCategories';
+
 /** Formats a numeric amount as an Indian-Rupee string. */
 export const formatINR = (amount: number): string =>
   '₹' + Math.abs(amount).toLocaleString('en-IN');
@@ -17,10 +19,10 @@ const humanizeCategory = (cat: string): string =>
 
 /** Returns human-readable label for an income category */
 export const getIncomeCategoryLabel = (cat: string): string => {
+  if (cat === 'other_fee') return 'Other fees';
+  const fee = cat === 'misc' ? undefined : FEE_CATEGORIES.find((c) => c.value === cat);
+  if (fee) return fee.label;
   switch (cat) {
-    case 'student_fee': return 'Student Fee';
-    case 'bus_fee':     return 'Bus Fee';
-    case 'hostel_fee':  return 'Hostel Fee';
     case 'misc':        return 'Other Income';
     case 'sale':        return 'Sales';
     case 'fee_refund':  return 'Fee Refunds';
@@ -72,6 +74,18 @@ export const getExpenseCategoryColor = (
     default:                return { bg: '#F1F5F9', text: '#475569' };
   }
 };
+
+const METHOD_LABELS: Record<string, string> = {
+  bank_transfer: 'Bank',
+  cheque: 'Cheque',
+  upi: 'UPI',
+  cash: 'Cash',
+  card: 'Card',
+  online: 'Online',
+  unknown: 'Not recorded',
+};
+
+export const paymentMethodLabel = (method: string): string => METHOD_LABELS[method] || humanizeCategory(method);
 
 /** Money actually paid out so far: part-paid salaries count for the part paid. */
 export const expensePaidAmount = (r: { status: string; amount: number; paidAmount?: number }): number =>

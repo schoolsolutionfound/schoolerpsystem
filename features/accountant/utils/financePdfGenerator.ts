@@ -1,6 +1,6 @@
 import type { AccountStatement } from '../../../api/accounts';
 import { formatRupees } from '../../../api/fees';
-import { getExpenseCategoryLabel, getIncomeCategoryLabel } from './financeUtils';
+import { getExpenseCategoryLabel, getIncomeCategoryLabel, paymentMethodLabel } from './financeUtils';
 import {
   escapeHtml,
   formatINR,
@@ -22,6 +22,8 @@ export interface FeeReceiptInput {
   classSection?: string;
   rollNo?: string;
   paymentMethod?: string;
+  /** Income that is not a student fee. */
+  otherIncome?: boolean;
 }
 
 /**
@@ -33,7 +35,7 @@ export async function generateStudentFeeReceiptPdf(receipt: FeeReceiptInput): Pr
   const receiptNo = receipt.receiptNo?.trim();
   const paymentDate = receipt.paymentDate?.trim();
   const title = receipt.title?.trim();
-  const paymentMethod = receipt.paymentMethod?.trim().toUpperCase();
+  const paymentMethod = receipt.paymentMethod ? paymentMethodLabel(receipt.paymentMethod.trim()) : '';
   if (!receiptNo || !paymentDate || !title || !paymentMethod) {
     throw new Error('Official receipt data is incomplete for this payment.');
   }
@@ -169,13 +171,13 @@ export async function generateStudentFeeReceiptPdf(receipt: FeeReceiptInput): Pr
   `;
 
   const html = buildHtmlDocument({
-    title: `Student Fee Receipt - ${receiptNo}`,
+    title: `Receipt ${receiptNo}`,
     css: receiptCss,
     content: `
   <div class="receipt-box">
     <div class="header">
       <div class="institution-name">${escapeHtml(institutionName)}</div>
-      <div class="receipt-title">Official Fee Payment Voucher</div>
+      <div class="receipt-title">${receipt.otherIncome ? 'Official Receipt' : 'Official Fee Receipt'}</div>
     </div>
 
     <div class="meta-grid">
@@ -190,8 +192,17 @@ export async function generateStudentFeeReceiptPdf(receipt: FeeReceiptInput): Pr
     </div>
 
     <div class="student-card">
-      <div class="student-name">Payer / Student: ${escapeHtml(payerName)}</div>
-      <div class="student-details">Class Section: ${escapeHtml(classSection)} • Roll / ID: ${escapeHtml(rollNo)}</div>
+      <div class="student-name">${escapeHtml(payerName)}</div>
+      ${
+        receipt.otherIncome
+          ? ''
+          : `<div class="student-details">${[
+              receipt.classSection && `Class: ${escapeHtml(classSection)}`,
+              receipt.rollNo && `Admission no.: ${escapeHtml(rollNo)}`,
+            ]
+              .filter(Boolean)
+              .join(' • ')}</div>`
+      }
     </div>
 
     <table>

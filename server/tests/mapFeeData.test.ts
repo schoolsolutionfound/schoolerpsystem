@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { mapFeeData, mapParentFees } from '../../features/accountant/utils/feeMappers';
+import { incomeCsvRows } from '../../features/accountant/utils/incomeCsv';
 
 const fees = [
   {
@@ -114,9 +115,53 @@ describe('mapFeeData', () => {
       ] as any,
       []
     );
-    expect(records[0].category).toBe('student_fee');
+    // An unknown fee type must not be counted as school fees.
+    expect(records[0].category).toBe('other_fee');
     expect(records[0].paymentMethod).toBe('unknown');
     expect(records[0].status).toBe('pending');
+  });
+});
+
+describe('receipts that pay several kinds of fee', () => {
+  const [record] = mapFeeData(
+    [],
+    [
+      {
+        id: 'p1',
+        feeStructureId: '',
+        studentId: 's1',
+        studentName: 'Asha',
+        amount: '1000',
+        paymentDate: '2026-12-10',
+        paymentMethod: 'cash',
+        status: 'paid',
+        receiptNo: 'REC-1',
+        allocations: [
+          { title: 'Term 1', category: 'student_fee', amount: '600' },
+          { title: 'Shirt', category: 'uniform_fee', amount: '300' },
+        ],
+      },
+    ],
+    []
+  );
+
+  it('splits the amount by type and keeps money paid in advance', () => {
+    expect(record.parts).toEqual([
+      { category: 'student_fee', title: 'Term 1', amount: 600 },
+      { category: 'uniform_fee', title: 'Shirt', amount: 300 },
+      { category: 'student_fee', title: 'Paid in advance', amount: 100 },
+    ]);
+  });
+
+  it('exports one CSV line per type, adding up to the receipt', () => {
+    const [header, ...lines] = incomeCsvRows([record]);
+    const amount = header.indexOf('Amount (INR)');
+    const type = header.indexOf('Type');
+    expect(lines.map((l) => [l[type], l[amount]])).toEqual([
+      ['School fees', 600],
+      ['Uniform', 300],
+      ['School fees', 100],
+    ]);
   });
 });
 

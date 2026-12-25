@@ -5,7 +5,7 @@
 
 import { PayrollFrequency } from '../types/finance';
 
-export const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+export const capitalize = (s: string) => (s ? (s.charAt(0).toUpperCase() + s.slice(1)).replace(/_/g, ' ') : s);
 
 export const WEEKDAYS: { value: number; label: string }[] = [
   { value: 1, label: 'Mon' },
@@ -44,15 +44,10 @@ export function payrollFrequencyLabel(s: PayrollFrequencyDisplay): string {
   return 'Daily';
 }
 
-/** Row status chip for a payroll history row (PAID / PARTIAL / PENDING / OVERDUE). */
-export function payrollRowStatus(
-  row: { status: string; amount: number; paidAmount?: number },
-): { label: string; bg: string; text: string } {
-  if (row.status === 'paid') return { label: 'PAID', bg: '#DCFCE7', text: '#16A34A' };
-  if (row.status === 'overdue') return { label: 'OVERDUE', bg: '#FEE2E2', text: '#DC3545' };
+/** Status of one salary in a person's payroll history. */
+export function payrollRowStatus(row: { status: string; amount: number; paidAmount?: number }): { label: string; color: string } {
+  if (row.status === 'paid') return { label: 'Paid', color: '#15803D' };
+  if (row.status === 'overdue') return { label: 'Overdue', color: '#B91C1C' };
   const paid = row.paidAmount || 0;
-  if (paid > 0 && paid < row.amount) {
-    return { label: 'PARTIAL', bg: '#FEF3C7', text: '#D97706' };
-  }
-  return { label: 'PENDING', bg: '#FEF3C7', text: '#D97706' };
+  return { label: paid > 0 && paid < row.amount ? 'Part paid' : 'To pay', color: '#B45309' };
 }

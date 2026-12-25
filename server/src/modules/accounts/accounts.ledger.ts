@@ -20,6 +20,8 @@ export interface CashEntry {
   method: string;
   voucherNo: string;
   amountPaise: number;
+  /** One receipt can pay several kinds of fee; the parts add up to amountPaise. */
+  split?: { category: string; amountPaise: number }[];
 }
 
 export interface CashBookLine extends CashEntry {
@@ -38,6 +40,27 @@ const signed = (e: CashEntry) => (isDebit(e.kind) ? e.amountPaise : -e.amountPai
 export function expensePaidPaise(status: string, amountPaise: number, paidAmountPaise: number): number {
   if (status === 'paid') return Math.max(amountPaise, 0);
   return Math.min(Math.max(paidAmountPaise, 0), Math.max(amountPaise, 0));
+}
+
+/**
+ * Splits a receipt by the kind of fee it paid. Anything not allocated to a fee
+ * (paid in advance) goes under `fallback`.
+ */
+export function splitReceipt(
+  totalPaise: number,
+  allocations: { category: string; amountPaise: number }[],
+  fallback: string
+): { category: string; amountPaise: number }[] {
+  const byCategory = new Map<string, number>();
+  let left = totalPaise;
+  for (const a of allocations) {
+    const take = Math.min(Math.max(a.amountPaise, 0), left);
+    if (take <= 0) continue;
+    byCategory.set(a.category, (byCategory.get(a.category) || 0) + take);
+    left -= take;
+  }
+  if (left > 0) byCategory.set(fallback, (byCategory.get(fallback) || 0) + left);
+  return [...byCategory].map(([category, amountPaise]) => ({ category, amountPaise }));
 }
 
 export function buildCashBook(
@@ -73,8 +96,10 @@ export function buildCashBook(
     balance += signed(e);
     totals[e.kind] += e.amountPaise;
     const bucket = isDebit(e.kind) ? incomeByCategory : expenseByCategory;
-    const key = e.kind === 'refund' ? 'fee_refund' : e.category;
-    bucket.set(key, (bucket.get(key) || 0) + e.amountPaise);
+    const parts = e.split?.length
+      ? e.split
+      : [{ category: e.kind === 'refund' ? 'fee_refund' : e.category, amountPaise: e.amountPaise }];
+    for (const p of parts) bucket.set(p.category, (bucket.get(p.category) || 0) + p.amountPaise);
     if (isDebit(e.kind)) debit += e.amountPaise;
     else credit += e.amountPaise;
     return {

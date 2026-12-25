@@ -33,15 +33,15 @@ type StatusFilter = 'all' | 'paid' | 'failed' | 'created' | 'expired' | 'refunde
 
 const PAGE_SIZE = 25;
 
-const STATUS_META: Record<string, { label: string; fg: string; bg: string; icon: string }> = {
-  paid: { label: 'PAID', fg: '#171717', bg: '#FDC836', icon: 'check-circle' },
-  partially_refunded: { label: 'PART REFUND', fg: '#171717', bg: '#FFF4C7', icon: 'swap-horizontal' },
-  refunded: { label: 'REFUNDED', fg: '#6B6B6B', bg: '#F7F5EE', icon: 'undo-variant' },
-  authorized: { label: 'AUTHORIZED', fg: '#6B6B6B', bg: '#F7F5EE', icon: 'shield-check-outline' },
-  created: { label: 'OPEN', fg: '#6B6B6B', bg: '#F7F5EE', icon: 'clock-outline' },
-  failed: { label: 'FAILED', fg: '#FFFFFF', bg: '#171717', icon: 'close-circle' },
-  expired: { label: 'EXPIRED', fg: '#6B6B6B', bg: '#F7F5EE', icon: 'clock-alert-outline' },
-  cancelled: { label: 'CANCELLED', fg: '#6B6B6B', bg: '#F7F5EE', icon: 'close' },
+const STATUS_META: Record<string, { label: string; color: string }> = {
+  paid: { label: 'Paid', color: '#15803D' },
+  partially_refunded: { label: 'Part refunded', color: '#B45309' },
+  refunded: { label: 'Refunded', color: '#6B7280' },
+  authorized: { label: 'Authorized', color: '#6B7280' },
+  created: { label: 'Open', color: '#B45309' },
+  failed: { label: 'Failed', color: '#B91C1C' },
+  expired: { label: 'Expired', color: '#6B7280' },
+  cancelled: { label: 'Cancelled', color: '#6B7280' },
 };
 
 const FILTERS: { key: StatusFilter; label: string }[] = [
@@ -52,17 +52,6 @@ const FILTERS: { key: StatusFilter; label: string }[] = [
   { key: 'expired', label: 'Expired' },
   { key: 'refunded', label: 'Refunded' },
 ];
-
-const STATUS_ACCENT: Record<string, string> = {
-  paid: '#FDC836',
-  partially_refunded: '#FDC836',
-  refunded: '#F3EFE8',
-  authorized: '#F3EFE8',
-  created: '#F3EFE8',
-  failed: '#171717',
-  expired: '#F3EFE8',
-  cancelled: '#F3EFE8',
-};
 
 const METHOD_LABELS: Record<string, string> = {
   card: 'Card',
@@ -195,7 +184,7 @@ export const OnlinePaymentsView: React.FC = () => {
     return (
       <View
         key={order.orderId}
-        style={[styles.row, { borderLeftWidth: 3, borderLeftColor: STATUS_ACCENT[order.status] || '#F3EFE8' }]}
+        style={styles.row}
       >
         <View style={styles.rowLeft}>
           <View style={styles.rowTop}>
@@ -210,11 +199,8 @@ export const OnlinePaymentsView: React.FC = () => {
             {order.payerRole ? ` • by ${cap(order.payerRole)}` : ''}
           </Text>
           <View style={styles.rowBottom}>
-            <View style={[styles.statusTag, { backgroundColor: meta.bg }]}>
-              <MaterialCommunityIcons name={meta.icon as any} size={11} color={meta.fg} />
-              <Text style={[styles.statusTagText, { color: meta.fg }]}>{meta.label}</Text>
-            </View>
             <Text style={styles.dateText}>{dateLabel}</Text>
+            <Text style={[styles.statusText, { color: meta.color }]}>{meta.label}</Text>
           </View>
           {order.failureReason ? (
             <Text style={styles.failureText} numberOfLines={2}>
@@ -246,8 +232,6 @@ export const OnlinePaymentsView: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.headerTitle}>Online Payments</Text>
-
       {/* Summary card */}
       <View style={styles.heroCard}>
         <Text style={styles.heroLabel}>TOTAL COLLECTED</Text>
@@ -329,12 +313,6 @@ export const OnlinePaymentsView: React.FC = () => {
 
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 16, paddingTop: 6 },
-  headerTitle: {
-    fontSize: 20,
-    color: '#111827',
-    fontFamily: FontFamily.bold,
-    letterSpacing: -0.2,
-  },
   headerSub: {
     fontSize: 12,
     color: '#6B7280',
@@ -408,15 +386,7 @@ const styles = StyleSheet.create({
   amount: { fontSize: 15, color: '#171717', fontFamily: FontFamily.bold },
   rowMeta: { fontSize: 11, color: '#6B6B6B', fontFamily: FontFamily.regular },
   rowBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
-  statusTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 5,
-  },
-  statusTagText: { fontSize: 9, fontFamily: FontFamily.bold, letterSpacing: 0.3 },
+  statusText: { fontSize: 12.5, fontFamily: FontFamily.semibold },
   dateText: { fontSize: 10.5, color: '#6B6B6B', fontFamily: FontFamily.regular },
   failureText: { fontSize: 11, color: '#171717', fontFamily: FontFamily.regular, marginTop: 2, fontStyle: 'italic' },
   gatewayId: { fontSize: 10, color: '#9A9A9A', fontFamily: FontFamily.regular, marginTop: 2 },

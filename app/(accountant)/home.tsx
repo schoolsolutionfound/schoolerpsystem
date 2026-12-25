@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, StyleSheet, Text, ScrollView, RefreshControl } from 'react-native';
+import { BackHandler, View, StyleSheet, Text, ScrollView, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -10,51 +10,59 @@ import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
 import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { AccountantDrawer } from '../../features/accountant/components/AccountantDrawer';
 import { AccountantHomeOverview } from '../../features/accountant/components/AccountantHomeOverview';
-import { StudentFeesView } from '../../features/accountant/components/StudentFeesView';
-import { PendingDuesView } from '../../features/accountant/components/PendingDuesView';
-import { IncomeManagementView } from '../../features/accountant/components/IncomeManagementView';
-import { AccountsTallyView } from '../../features/accountant/components/AccountsTallyView';
-import { ExpenseManagementView } from '../../features/accountant/components/ExpenseManagementView';
+import { FeesHubView } from '../../features/accountant/components/FeesHubView';
+import { IncomeManagementView, IncomeTypeView, ReceiptsView } from '../../features/accountant/components/IncomeManagementView';
+import { AccountsTallyView, type AccountsPeriod } from '../../features/accountant/components/AccountsTallyView';
+import { ExpenseManagementView, ExpenseTypeView, StaffPayrollView } from '../../features/accountant/components/ExpenseManagementView';
 import { OnlinePaymentsView } from '../../features/accountant/components/OnlinePaymentsView';
 import { AccountantFeeSetupTab, AccountantApprovalsTab } from '../../features/accountant/components/FeeLedgerTabs';
 import { AccountantTabSkeleton } from '../../features/accountant/components/skeletons/AccountantSkeletons';
 import type { AccountantSkeletonTab } from '../../features/accountant/components/skeletons/AccountantSkeletons';
 import { useFinanceStore } from '../../features/accountant/store/useFinanceStore';
+import { FEE_CATEGORIES } from '../../features/shared/components/fees/feeCategories';
+import { FeeDuesView } from '../../features/shared/components/fees/FeeDuesView';
+import { feePermissionsFor } from '../../features/shared/components/fees/StudentLedgerModal';
+import { moneyStyles } from '../../features/shared/components/fees/moneyUi';
+import { getIncomeCategoryLabel } from '../../features/accountant/utils/financeUtils';
+import { EXPENSE_TYPES, type ExpenseType } from '../../features/accountant/utils/expenseTypes';
 import { UserAnnouncementFeedView } from '../../features/announcements';
 import { FontFamily } from '../../constants/fonts';
 
-type FinanceTab =
-  | 'overview'
-  | 'fees'
-  | 'setup'
-  | 'dues'
-  | 'approvals'
-  | 'income'
-  | 'payments'
-  | 'expenses'
-  | 'accounts'
-  | 'announcements';
-
-const TAB_VALUES: FinanceTab[] = [
-  'overview',
-  'fees',
-  'setup',
-  'dues',
-  'approvals',
-  'income',
-  'payments',
-  'expenses',
-  'accounts',
-  'announcements',
-];
-
-const BOTTOM_TABS: { key: FinanceTab; label: string; icon: string; iconFilled: string }[] = [
+/** Tabs in the footer; every other page opens from one of them. */
+const BOTTOM_TABS: { key: string; label: string; icon: string; iconFilled: string }[] = [
   { key: 'overview', label: 'Home', icon: 'view-dashboard-outline', iconFilled: 'view-dashboard' },
-  { key: 'expenses', label: 'Expenses', icon: 'cash-minus', iconFilled: 'cash-minus' },
-  { key: 'income', label: 'Income', icon: 'cash-plus', iconFilled: 'cash-plus' },
   { key: 'fees', label: 'Fees', icon: 'school-outline', iconFilled: 'school' },
+  { key: 'income', label: 'Income', icon: 'cash-plus', iconFilled: 'cash-plus' },
+  { key: 'expenses', label: 'Expenses', icon: 'cash-minus', iconFilled: 'cash-minus' },
   { key: 'accounts', label: 'Accounts', icon: 'calculator-variant-outline', iconFilled: 'calculator-variant' },
 ];
+
+/** Pages with a back arrow, and where it leads. */
+const SUB_PAGES: Record<string, { title: string; parent: string }> = {
+  dues: { title: 'Pending Fees', parent: 'fees' },
+  receipts: { title: 'Receipts', parent: 'fees' },
+  payments: { title: 'Online Payments', parent: 'fees' },
+  approvals: { title: 'Concessions', parent: 'fees' },
+  setup: { title: 'Fee Setup', parent: 'fees' },
+  announcements: { title: 'News', parent: 'overview' },
+  'income-other': { title: 'Other income', parent: 'income' },
+  'expenses-unpaid': { title: 'To pay', parent: 'expenses' },
+  'expenses-payroll': { title: 'Staff payroll', parent: 'expenses-salary' },
+  'accounts-entries': { title: 'All entries', parent: 'accounts' },
+  'accounts-breakdown': { title: 'Breakdown', parent: 'accounts' },
+  ...Object.fromEntries(
+    FEE_CATEGORIES.map((c) => {
+      const type = c.value === 'misc' ? 'other_fee' : c.value;
+      return [`income-${type}`, { title: getIncomeCategoryLabel(type), parent: 'income' }];
+    })
+  ),
+  ...Object.fromEntries(EXPENSE_TYPES.map((t) => [`expenses-${t.key}`, { title: t.label, parent: 'expenses' }])),
+};
+
+const isPage = (tab: string) => tab in SUB_PAGES || BOTTOM_TABS.some((t) => t.key === tab);
+
+/** Pages that load their own data instead of waiting for the finance store. */
+const SELF_LOADING = ['announcements', 'setup', 'approvals', 'dues', 'payments'];
 
 export default function AccountantHomeScreen() {
   const router = useRouter();
@@ -62,23 +70,41 @@ export default function AccountantHomeScreen() {
   const email = useUserStore((state) => state.email) || '';
   const profilePic = useUserStore((state) => state.profilePic);
   const institutionName = useUserStore((state) => state.institutionName) || '';
+  const userRole = useUserStore((state) => state.userRole);
   const params = useLocalSearchParams<{ tab?: string }>();
-  const paramTab = String(params.tab ?? '') as FinanceTab;
-  const [activeTab, setActiveTab] = useState<FinanceTab>(
-    TAB_VALUES.includes(paramTab) ? paramTab : 'overview',
-  );
+  const paramTab = String(params.tab ?? '');
+  const [activeTab, setActiveTab] = useState(isPage(paramTab) ? paramTab : 'overview');
   useDebugTab('accountant', activeTab);
   useTabInUrl(activeTab);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // Kept here so a type page shows the same month as the page it opened from.
+  const [incomeMonth, setIncomeMonth] = useState(0);
+  const [expenseMonth, setExpenseMonth] = useState(0);
+  const [accountsPeriod, setAccountsPeriod] = useState<AccountsPeriod>({ kind: 'month', offset: 0 });
   const loadFees = useFinanceStore((s) => s.loadFees);
   const bumpRefresh = useFinanceStore((s) => s.bumpRefresh);
-  const loading = useFinanceStore((s) => s.loading);
+  const refreshTick = useFinanceStore((s) => s.refreshTick);
+  const loaded = useFinanceStore((s) => s.loaded);
   const error = useFinanceStore((s) => s.error);
+
+  const page = SUB_PAGES[activeTab];
+  let root = activeTab;
+  while (SUB_PAGES[root]) root = SUB_PAGES[root].parent;
 
   useEffect(() => {
     loadFees();
   }, [loadFees]);
+
+  // Android's back button follows the back arrow before it leaves the app.
+  useEffect(() => {
+    if (!page) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setActiveTab(page.parent);
+      return true;
+    });
+    return () => sub.remove();
+  }, [page]);
 
   const handlePullRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -90,30 +116,49 @@ export default function AccountantHomeScreen() {
     }
   }, [loadFees, bumpRefresh]);
 
-  const renderTabContent = () => {
-    switch (activeTab) {
-      case 'overview':
-        return <AccountantHomeOverview onNavigateTab={setActiveTab} userName={fullName} />;
+  const renderPage = () => {
+    const [main, section] = activeTab.split(/-(.*)/);
+    switch (main) {
       case 'fees':
-        return <StudentFeesView />;
-      case 'setup':
-        return <AccountantFeeSetupTab />;
+        return <FeesHubView onOpen={setActiveTab} />;
       case 'dues':
-        return <PendingDuesView />;
-      case 'approvals':
-        return <AccountantApprovalsTab />;
-      case 'income':
-        return <IncomeManagementView />;
+        return (
+          <View style={moneyStyles.page}>
+            <FeeDuesView permissions={feePermissionsFor(String(userRole))} refreshKey={refreshTick} onChanged={loadFees} />
+          </View>
+        );
+      case 'receipts':
+        return <ReceiptsView monthOffset={incomeMonth} onMonthChange={setIncomeMonth} />;
       case 'payments':
         return <OnlinePaymentsView />;
+      case 'approvals':
+        return <AccountantApprovalsTab />;
+      case 'setup':
+        return <AccountantFeeSetupTab />;
+      case 'income':
+        return section ? (
+          <IncomeTypeView type={section} monthOffset={incomeMonth} onMonthChange={setIncomeMonth} />
+        ) : (
+          <IncomeManagementView monthOffset={incomeMonth} onMonthChange={setIncomeMonth} onOpen={setActiveTab} />
+        );
       case 'expenses':
-        return <ExpenseManagementView />;
+        if (section === 'payroll') return <StaffPayrollView />;
+        return section ? (
+          <ExpenseTypeView
+            type={section as ExpenseType | 'unpaid'}
+            monthOffset={expenseMonth}
+            onMonthChange={setExpenseMonth}
+            onOpen={setActiveTab}
+          />
+        ) : (
+          <ExpenseManagementView monthOffset={expenseMonth} onMonthChange={setExpenseMonth} onOpen={setActiveTab} />
+        );
       case 'accounts':
-        return <AccountsTallyView />;
+        return <AccountsTallyView section={section} period={accountsPeriod} onPeriodChange={setAccountsPeriod} onOpen={setActiveTab} />;
       case 'announcements':
         return <UserAnnouncementFeedView />;
       default:
-        return null;
+        return <AccountantHomeOverview onOpen={setActiveTab} userName={fullName} />;
     }
   };
 
@@ -123,9 +168,13 @@ export default function AccountantHomeScreen() {
         <UnifiedHeader
           onMenuPress={() => setDrawerOpen(true)}
           onNotificationsPress={() => router.push('/notifications')}
+          onBackPress={page ? () => setActiveTab(page.parent) : undefined}
+          title={page?.title}
         />
 
         <ScrollView
+          // A new page starts at the top.
+          key={activeTab}
           style={styles.contentScroll}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
@@ -145,26 +194,20 @@ export default function AccountantHomeScreen() {
               <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : null}
-          {loading &&
-          !useFinanceStore.getState().loaded &&
-          !['announcements', 'setup', 'approvals'].includes(activeTab) ? (
-            <AccountantTabSkeleton tab={activeTab as AccountantSkeletonTab} />
+          {!loaded && !SELF_LOADING.includes(activeTab) ? (
+            <AccountantTabSkeleton tab={root as AccountantSkeletonTab} />
           ) : (
-            renderTabContent()
+            renderPage()
           )}
         </ScrollView>
 
-        <FloatingFooter
-          tabs={BOTTOM_TABS}
-          activeKey={activeTab}
-          onTabPress={setActiveTab}
-        />
+        <FloatingFooter tabs={BOTTOM_TABS} activeKey={root} onTabPress={setActiveTab} />
       </SafeAreaView>
 
       <AccountantDrawer
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        onSwitchTab={(tab: string) => setActiveTab(tab as FinanceTab)}
+        onSwitchTab={setActiveTab}
         fullName={fullName}
         email={email}
         profilePic={profilePic}
@@ -191,70 +234,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEE2E2',
   },
   errorText: { fontSize: 12, fontFamily: FontFamily.regular, color: '#991B1B', flex: 1 },
-  loadingText: {
-    textAlign: 'center',
-    fontSize: 12,
-    color: '#6B6B6B',
-    marginTop: 8,
-    fontFamily: FontFamily.regular,
-  },
 
   // ── Floating Bottom Tab Bar (Librarian-portal mirror) ─────────────────────
-  tabBarBg: {
-    alignItems: 'center',
-    backgroundColor: 'transparent',
-    paddingTop: 4,
-    paddingBottom: 6,
-  },
-  tabBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 30,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    marginHorizontal: 16,
-    width: '94%',
-    maxWidth: 420,
-    borderWidth: 1,
-    borderColor: '#F3EFE8',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  tabItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    minWidth: 54,
-  },
-  tabIconBg: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconBgActive: {
-    backgroundColor: '#FDC836',
-    shadowColor: '#171717',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  tabLabel: {
-    fontSize: 10,
-    fontFamily: FontFamily.medium,
-    color: '#9CA3AF',
-    marginTop: 2,
-  },
-  tabLabelActive: {
-    color: '#1A1B1C',
-    fontFamily: FontFamily.bold,
-  },
 });

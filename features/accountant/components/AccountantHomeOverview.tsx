@@ -1,295 +1,115 @@
 /**
  * @file AccountantHomeOverview.tsx
- * @description Overview content for the Finance portal home:
- *  1. Greeting + light Net Balance card with Inflow / Outflow / Pending stats
- *  2. 2×2 Quick Actions grid
- *  3. Recent Activity feed (merged income + expense, newest first)
- *
- * Renders as a plain View — the parent screen owns the ScrollView.
+ * @description Accountant home: the balance, the two daily jobs, what needs
+ * attention and the latest entries. Figures come from the same cash book as Accounts.
  */
 
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { useFinanceStore } from '../store/useFinanceStore';
-import { formatINR } from '../utils/financeUtils';
+import React, { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { FontFamily } from '../../../constants/fonts';
+import { formatRupees } from '../../../api/fees';
+import {
+  ButtonRow,
+  EmptyNote,
+  MenuCard,
+  MoneyButton,
+  TONES,
+  dayLabel,
+  moneyStyles,
+  plural,
+  type MenuItem,
+} from '../../shared/components/fees/moneyUi';
+import { useFinanceStore } from '../store/useFinanceStore';
+import { expensePaidAmount } from '../utils/financeUtils';
+import { ExpenseFormModal } from './ExpenseFormModal';
+import { StudentFeeActions } from './StudentFeeActions';
 
-type NavTab = 'overview' | 'fees' | 'dues' | 'income' | 'payments' | 'expenses' | 'accounts' | 'announcements';
-
-interface AccountantHomeOverviewProps {
-  onNavigateTab: (tab: NavTab) => void;
-  userName?: string;
-}
-
-const QUICK_ACTIONS: { tab: NavTab; title: string }[] = [
-  { tab: 'fees', title: 'Student Fees' },
-  { tab: 'payments', title: 'Online Payments' },
-  { tab: 'dues', title: 'Pending Fees' },
-  { tab: 'accounts', title: 'Accounts' },
-];
-
-export const AccountantHomeOverview: React.FC<AccountantHomeOverviewProps> = ({
-  onNavigateTab,
-  userName,
-}) => {
-  // Same cash book as Accounts & Tally, so the two always agree.
+export function AccountantHomeOverview({ onOpen, userName }: { onOpen: (tab: string) => void; userName?: string }) {
   const accounts = useFinanceStore((s) => s.accounts);
-  const totalIncome = accounts?.totalIn ?? 0;
-  const totalExpense = accounts?.totalOut ?? 0;
-  const pendingDues = useFinanceStore((s) => s.feeTotals?.pending);
-  const net = accounts?.closingBalance ?? 0;
-  const firstName = (userName || 'Accountant').split(' ')[0];
+  const summary = useFinanceStore((s) => s.feeSummary);
+  const expenses = useFinanceStore((s) => s.expenseRecords);
+  const [doing, setDoing] = useState<'collect' | 'expense' | null>(null);
 
-  const recent = [...(accounts?.entries ?? [])]
-    .reverse()
-    .map((e) => ({
-      id: e.id,
-      dir: e.debit > 0 ? ('in' as const) : ('out' as const),
-      title: e.title,
-      who: e.party,
-      amount: e.debit || e.credit,
-      date: e.date,
-    }))
-    .slice(0, 5);
+  const unpaid = expenses.filter((r) => r.status !== 'paid');
+  const owed = unpaid.reduce((sum, r) => sum + r.amount - expensePaidAmount(r), 0);
+
+  const attention: MenuItem[] = [];
+  if (summary && summary.totals.pending > 0) {
+    attention.push({
+      key: 'dues',
+      icon: 'account-clock-outline',
+      title: summary.pendingStudentCount ? plural(summary.pendingStudentCount, 'student owes', 'students owe') : 'Pending fees',
+      sub: summary.totals.overdue > 0 ? `${formatRupees(summary.totals.overdue)} is overdue` : 'Nothing overdue yet',
+      value: formatRupees(summary.totals.pending),
+      onPress: () => onOpen('dues'),
+    });
+  }
+  if (unpaid.length > 0) {
+    attention.push({
+      key: 'unpaid',
+      icon: 'text-box-outline',
+      title: `${unpaid.length} to pay`,
+      sub: unpaid.length === 1 ? unpaid[0].title : 'Bills and salaries',
+      value: formatRupees(owed),
+      onPress: () => onOpen('expenses-unpaid'),
+    });
+  }
+
+  const recent = [...(accounts?.entries ?? [])].reverse().slice(0, 4);
 
   return (
-    <View style={styles.root}>
-      {/* ── Greeting ── */}
-      <View style={styles.headerRow}>
-        <Text style={styles.greeting}>Hello, {firstName}</Text>
+    <View style={moneyStyles.page}>
+      <Text style={moneyStyles.title}>Hello, {(userName || 'Accountant').split(' ')[0]}</Text>
+      <View style={moneyStyles.card}>
+        <Text style={moneyStyles.label}>Cash & bank balance</Text>
+        <Text style={moneyStyles.big}>{accounts ? formatRupees(accounts.closingBalance) : '—'}</Text>
       </View>
+      <ButtonRow>
+        <MoneyButton icon="cash-check" label="Collect Fee" onPress={() => setDoing('collect')} />
+        <MoneyButton kind="plain" icon="plus" label="Add Expense" onPress={() => setDoing('expense')} />
+      </ButtonRow>
 
-      {/* ── Net Balance ── */}
-      <View style={styles.balanceCard}>
-        <View style={styles.balanceTopRow}>
-          <View style={styles.balanceInfo}>
-            <Text style={styles.balanceLabel}>CASH & BANK BALANCE</Text>
-            <Text
-              style={styles.balanceAmount}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-            >
-              {net < 0 ? '-' : ''}{formatINR(net)}
-            </Text>
-          </View>
-        </View>
+      {attention.length > 0 ? (
+        <>
+          <Text style={moneyStyles.heading}>Needs attention</Text>
+          <MenuCard items={attention} />
+        </>
+      ) : null}
 
-        <View style={styles.statsRow}>
-          <View style={styles.statCell}>
-            <Text style={styles.statLabel}>INFLOW</Text>
-            <Text
-              style={[styles.statNum, { color: '#16A34A' }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-            >
-              {formatINR(totalIncome)}
-            </Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statCell}>
-            <Text style={styles.statLabel}>OUTFLOW</Text>
-            <Text
-              style={[styles.statNum, { color: '#DC3545' }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-            >
-              {formatINR(totalExpense)}
-            </Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statCell}>
-            <Text style={styles.statLabel}>PENDING</Text>
-            <Text
-              style={[styles.statNum, { color: '#D97706' }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-            >
-              {pendingDues === undefined ? '—' : formatINR(pendingDues)}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* ── Quick Actions ── */}
-      <View>
-        <View style={styles.sectionHeader}>
-          <View>
-            <Text style={styles.sectionTitle}>Quick Actions</Text>
-            <View style={styles.sectionUnderline} />
-          </View>
-        </View>
-        <View style={styles.quickGrid}>
-          {QUICK_ACTIONS.map((a) => (
-            <TouchableOpacity
-              key={a.tab}
-              style={styles.quickCard}
-              activeOpacity={0.75}
-              onPress={() => onNavigateTab(a.tab)}
-            >
-              <Text style={styles.quickCardTitle}>{a.title}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-
-      {/* ── Recent Activity ── */}
-      <View style={styles.activityCard}>
-        <View style={styles.activityHeader}>
-          <View>
-            <Text style={styles.sectionTitle}>Recent Activity</Text>
-            <View style={styles.sectionUnderline} />
-          </View>
-          <TouchableOpacity onPress={() => onNavigateTab('accounts')} activeOpacity={0.7}>
-            <Text style={styles.viewAll}>View all</Text>
-          </TouchableOpacity>
-        </View>
-
-        {recent.length === 0 ? (
-          <Text style={styles.emptyText}>No transactions recorded yet.</Text>
-        ) : (
-          recent.map((item, idx) => (
-            <View
-              key={item.id}
-              style={[styles.activityRow, idx < recent.length - 1 && styles.activityRowDivider]}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.activityTitle} numberOfLines={1}>{item.title}</Text>
-                <Text style={styles.activityMeta} numberOfLines={1}>
-                  {[item.who, item.date].filter(Boolean).join(' · ')}
+      <Text style={moneyStyles.heading}>Recent</Text>
+      {recent.length === 0 ? (
+        <EmptyNote text="No money in or out yet." />
+      ) : (
+        <View style={[moneyStyles.card, styles.recent]}>
+          {recent.map((e, i) => (
+            <View key={`${e.kind}-${e.id}`} style={[moneyStyles.between, styles.row, i > 0 && styles.divider]}>
+              <View style={moneyStyles.shrink}>
+                <Text style={styles.who} numberOfLines={1}>
+                  {e.party || e.title}
+                </Text>
+                <Text style={styles.what} numberOfLines={1}>
+                  {[e.party ? e.title : '', dayLabel(e.date)].filter(Boolean).join(' · ')}
                 </Text>
               </View>
-              <Text style={[styles.activityAmount, { color: item.dir === 'in' ? '#16A34A' : '#DC3545' }]}>
-                {item.dir === 'in' ? '+' : '-'}{formatINR(item.amount)}
+              <Text style={[styles.amount, { color: e.debit ? TONES.green : TONES.red }]}>
+                {e.debit ? `+${formatRupees(e.debit)}` : `−${formatRupees(e.credit)}`}
               </Text>
             </View>
-          ))
-        )}
-      </View>
+          ))}
+        </View>
+      )}
+
+      {doing === 'collect' ? <StudentFeeActions action="collect" onDone={() => setDoing(null)} /> : null}
+      {doing === 'expense' ? <ExpenseFormModal onClose={() => setDoing(null)} /> : null}
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  root: { paddingHorizontal: 16, paddingTop: 4, gap: 18, paddingBottom: 8 },
-
-  headerRow: { gap: 2 },
-  greeting: {
-    fontSize: 20,
-    fontFamily: FontFamily.bold,
-    color: '#111827',
-    letterSpacing: -0.2,
-  },
-
-  // ── Net Balance ───────────────────────────────────────────────────────────
-  balanceCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 5,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#F3EFE8',
-  },
-  balanceTopRow: {
-    marginBottom: 14,
-  },
-  balanceInfo: { flex: 1 },
-  balanceLabel: {
-    fontSize: 10,
-    fontFamily: FontFamily.bold,
-    color: '#171717',
-    letterSpacing: 1.2,
-  },
-  balanceAmount: {
-    fontSize: 28,
-    fontFamily: FontFamily.bold,
-    color: '#171717',
-    letterSpacing: -0.5,
-    marginTop: 2,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    backgroundColor: '#F9FAFB',
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: '#F3F4F6',
-    paddingVertical: 10,
-  },
-  statCell: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  statNum: { fontSize: 15, fontFamily: FontFamily.bold, marginTop: 3, maxWidth: '100%' },
-  statLabel: {
-    fontSize: 11,
-    fontFamily: FontFamily.bold,
-    color: '#9CA3AF',
-    letterSpacing: 0.5,
-  },
-  statDivider: { width: 1, backgroundColor: '#F3EFE8', marginVertical: 4 },
-
-  // ── Section headings ───────────────────────────────────────────────────────
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  sectionTitle: { fontSize: 16, fontFamily: FontFamily.bold, color: '#111827' },
-  sectionUnderline: {
-    width: 28,
-    height: 2,
-    borderRadius: 2,
-    backgroundColor: '#FDC836',
-    marginTop: 4,
-  },
-
-  // ── Quick Actions ─────────────────────────────────────────────────────────
-  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  quickCard: {
-    flexGrow: 1,
-    flexBasis: '45%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: '#F3EFE8',
-    padding: 12,
-    gap: 3,
-  },
-  quickCardTitle: { fontSize: 14, fontFamily: FontFamily.bold, color: '#171717' },
-
-  // ── Recent Activity ───────────────────────────────────────────────────────
-  activityCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: '#F3EFE8',
-    paddingHorizontal: 14,
-    paddingTop: 14,
-    paddingBottom: 6,
-  },
-  activityHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 6,
-  },
-  viewAll: { fontSize: 12, fontFamily: FontFamily.bold, color: '#171717', marginTop: 4 },
-  emptyText: {
-    fontSize: 12,
-    fontFamily: FontFamily.regular,
-    color: '#9CA3AF',
-    textAlign: 'center',
-    paddingVertical: 18,
-  },
-  activityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 10,
-  },
-  activityRowDivider: { borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-  activityTitle: { fontSize: 13, fontFamily: FontFamily.bold, color: '#111827' },
-  activityMeta: { fontSize: 11, fontFamily: FontFamily.regular, color: '#6B7280', marginTop: 1 },
-  activityAmount: { fontSize: 13, fontFamily: FontFamily.bold },
+  recent: { paddingVertical: 4 },
+  row: { paddingVertical: 12 },
+  divider: { borderTopWidth: 1, borderTopColor: '#F3EFE8' },
+  who: { fontSize: 14.5, fontFamily: FontFamily.bold, color: '#111827' },
+  what: { fontSize: 12.5, fontFamily: FontFamily.medium, color: '#6B7280', marginTop: 2 },
+  amount: { fontSize: 14.5, fontFamily: FontFamily.bold },
 });

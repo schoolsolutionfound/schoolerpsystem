@@ -12,7 +12,6 @@ export function AccountantFeeSetupTab() {
   return (
     <View style={sharedFinanceStyles.container}>
       <View style={sharedFinanceStyles.pageHeader}>
-        <Text style={sharedFinanceStyles.pageTitle}>Fee Setup</Text>
         <Text style={sharedFinanceStyles.pageSubtitle}>
           Fees for each class or the whole school, split into installments, with optional late fees.
         </Text>
@@ -29,7 +28,6 @@ export function AccountantApprovalsTab() {
   return (
     <View style={sharedFinanceStyles.container}>
       <View style={sharedFinanceStyles.pageHeader}>
-        <Text style={sharedFinanceStyles.pageTitle}>Concessions & Waivers</Text>
         <Text style={sharedFinanceStyles.pageSubtitle}>
           Requests you send go to the principal. Balances change once they are approved.
         </Text>
