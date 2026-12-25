@@ -3,7 +3,9 @@ import { AppState, View, StyleSheet, ScrollView, Platform, RefreshControl } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useUserStore } from '../../store/useUserStore';
-import { fetchParentAttendanceApi, fetchParentTimetableApi } from '../../api/academics';
+import { fetchParentAttendanceApi, fetchParentFeesApi, fetchParentHomeworkApi, fetchParentTimetableApi } from '../../api/academics';
+import { HomeShortcuts } from '../../features/shared/components/HomeShortcuts';
+import { loadHomeAlerts, type HomeAlerts } from '../../features/shared/utils/homeAlerts';
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
@@ -74,6 +76,7 @@ export default function HomeScreen() {
   const [overall, setOverall] = useState<{ present: number; total: number; percentage: number } | null>(null);
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [todaySlots, setTodaySlots] = useState<any[]>([]);
+  const [alerts, setAlerts] = useState<HomeAlerts>({});
   const [refreshing, setRefreshing] = useState(false);
   // Re-render every 30s so the current period moves on by itself.
   const [, setClockTick] = useState(0);
@@ -83,6 +86,7 @@ export default function HomeScreen() {
   }, []);
 
   const fetchAll = useCallback(async () => {
+    void loadHomeAlerts({ homework: fetchParentHomeworkApi, fees: fetchParentFeesApi }).then(setAlerts);
     const today = toLocalYMD();
     const utcDay = new Date(`${today}T00:00:00Z`).getUTCDay();
 
@@ -167,6 +171,19 @@ export default function HomeScreen() {
                 childName={childName}
                 onAttendancePress={() => setActiveTab('attendance')}
                 onPeriodPress={() => setActiveTab('schedule')}
+              />
+              <HomeShortcuts
+                items={[
+                  { key: 'attendance', label: "Child's Attendance", icon: 'book-outline', onPress: () => setActiveTab('attendance') },
+                  { key: 'homework', label: "Child's Homework", icon: 'book-plus-outline', alert: alerts.homework, onPress: () => setActiveTab('homework') },
+                  { key: 'fees', label: 'Pay Fees', icon: 'cash', alert: alerts.fees, onPress: () => setActiveTab('fees') },
+                  { key: 'marks', label: "Child's Marks", icon: 'certificate-outline', onPress: () => setActiveTab('marks') },
+                  { key: 'schedule', label: "Child's Timetable", icon: 'calendar-outline', onPress: () => setActiveTab('schedule') },
+                  { key: 'bus', label: 'Track School Bus', icon: 'bus', onPress: () => setActiveTab('bus') },
+                  { key: 'notices', label: 'School Notices', icon: 'bullhorn-outline', onPress: () => setActiveTab('announcements') },
+                  { key: 'notifications', label: 'My Notifications', icon: 'bell-outline', onPress: () => router.push('/notifications') },
+                  { key: 'profile', label: 'My Profile', icon: 'account-outline', onPress: () => router.push('/(parent)/profile') },
+                ]}
               />
               <ParentHomeAnnouncements onPress={() => setActiveTab('announcements')} />
               <ParentHomePeriodsList

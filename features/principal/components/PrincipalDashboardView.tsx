@@ -50,13 +50,6 @@ const getFormattedDate = (): string => {
   return `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
 };
 
-const getGreeting = (): string => {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good Morning,';
-  if (hour < 17) return 'Good Afternoon,';
-  return 'Good Evening,';
-};
-
 const formatUpcomingEventDate = (startDate: string, endDate?: string): string => {
   try {
     const d = new Date(`${startDate}T00:00:00Z`);
@@ -211,11 +204,6 @@ export const PrincipalDashboardView: React.FC<PrincipalDashboardViewProps> = ({
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#000000']} tintColor="#000000" />}
       showsVerticalScrollIndicator={false}
     >
-      {/* 1. GREETING HEADER */}
-      <View style={styles.greetingSection}>
-        <Text style={styles.userNameText}>Hello, {fullName}</Text>
-      </View>
-
       {/* 2. ATTENDANCE SUMMARY (Soft Lighter Fade, Circular Status Ring Gauge) */}
       <View style={styles.overallAttendanceCard}>
         <View style={styles.overallCardMain}>

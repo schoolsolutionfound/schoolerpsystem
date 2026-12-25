@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, View, StyleSheet, ScrollView, Text, Platform, RefreshControl } from 'react-native';
+import { AppState, View, StyleSheet, ScrollView, Platform, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useUserStore } from '../../store/useUserStore';
 import { fetchTeacherTimetableApi, fetchAttendanceForSlotApi } from '../../api/academics';
+import { HomeShortcuts } from '../../features/shared/components/HomeShortcuts';
 import { UnifiedHeader } from '../../features/shared/components/layout/UnifiedHeader';
 import { FloatingFooter } from '../../features/shared/components/layout/FloatingFooter';
 import { useDebugTab } from '../../features/shared/hooks/useDebugTab';
@@ -260,17 +261,36 @@ export default function TeacherHomeScreen() {
               <TeacherHomeSkeleton />
             ) : (
               <>
-                {/* 1. Dashboard Top Greeting: Hello, Name */}
-                <View style={styles.greetingSection}>
-                  <Text style={styles.greetingTitle}>Hello, {fullName}</Text>
-                </View>
-
-                {/* 2. Today's Time Table */}
+                {/* 1. Today's Time Table */}
                 <TeacherHomePeriodsList
                   loading={loading}
                   slots={todaySlots}
                   onMarkAttendance={openSlot}
                   onViewFull={() => setActiveTab('schedule')}
+                />
+
+                {/* 2. Shortcuts */}
+                <HomeShortcuts
+                  items={[
+                    {
+                      key: 'attendance',
+                      label: 'Mark Attendance',
+                      icon: 'clipboard-check-outline',
+                      alert: todayCount > completedCount ? { text: `${todayCount - completedCount} left today` } : undefined,
+                      onPress: () => {
+                        setActiveSlot(null);
+                        setActiveTab('attendance');
+                      },
+                    },
+                    { key: 'homework', label: 'Give Homework', icon: 'book-plus-outline', onPress: () => setActiveTab('homework') },
+                    { key: 'marks', label: 'Enter Marks', icon: 'certificate-outline', onPress: () => setActiveTab('marks') },
+                    { key: 'schedule', label: 'My Timetable', icon: 'calendar-outline', onPress: () => setActiveTab('schedule') },
+                    { key: 'notice', label: 'Post Notice', icon: 'bullhorn-variant-outline', onPress: () => setActiveTab('announcements-manage') },
+                    { key: 'leave', label: 'Apply for Leave', icon: 'calendar-clock-outline', onPress: () => setActiveTab('leave') },
+                    { key: 'library', label: 'Library Books', icon: 'book-open-page-variant-outline', onPress: () => setActiveTab('library') },
+                    { key: 'reports', label: 'Class Reports', icon: 'chart-bar', onPress: () => setActiveTab('reports') },
+                    { key: 'reviews', label: 'Student Feedback', icon: 'star-outline', onPress: () => setActiveTab('reviews') },
+                  ]}
                 />
 
                 {/* 3. Classes assigned by the admin */}
@@ -407,22 +427,6 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     gap: 16,
     paddingBottom: 95,
-  },
-  greetingSection: {
-    paddingTop: 4,
-    paddingBottom: 2,
-  },
-  greetingTitle: {
-    fontSize: 22,
-    fontFamily: FontFamily.extrabold,
-    color: '#111827',
-    letterSpacing: -0.3,
-  },
-  greetingSubtitle: {
-    fontSize: 13,
-    fontFamily: FontFamily.regular,
-    color: '#6B7280',
-    marginTop: 2,
   },
 
   // Floating pill tab bar matching Librarian Theme

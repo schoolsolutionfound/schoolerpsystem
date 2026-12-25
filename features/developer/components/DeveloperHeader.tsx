@@ -50,7 +50,6 @@ export const DeveloperHeader: React.FC<DeveloperHeaderProps> = ({
               </View>
               {isFetching && <ActivityIndicator size="small" color={Colors.light.primary} style={styles.refetchSpinner} />}
             </View>
-            <Text style={styles.subtitle}>Welcome back, {fullName} 👋</Text>
           </View>
         </View>
 
