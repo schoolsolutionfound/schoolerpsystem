@@ -1,4 +1,5 @@
 import { SESv2Client, SendEmailCommand, SendEmailCommandInput } from '@aws-sdk/client-sesv2';
+import { isNoLoginEmail } from '../shared/utils/noLogin.js';
 
 // ============================================================================
 // SES Email Provider (Phase 2)
@@ -111,6 +112,9 @@ function classifyAwsError(err: any): EmailFailureKind {
 }
 
 export async function sendEmail(message: EmailMessage): Promise<{ messageId: string }> {
+  if (isNoLoginEmail(message.to)) {
+    throw new EmailSendError('This student has no email address', 'permanent', 'NO_EMAIL');
+  }
   if (!isSesConfigured()) {
     throw new EmailSendError('SES not configured — set AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / SES_REGION', 'config', 'SES_NOT_CONFIGURED');
   }

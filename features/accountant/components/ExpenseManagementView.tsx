@@ -22,7 +22,8 @@ import {
 } from '../../shared/components/fees/moneyUi';
 import { useFinanceStore } from '../store/useFinanceStore';
 import type { ExpenseRecord } from '../types/finance';
-import { EXPENSE_TYPES, expenseDate, type ExpenseType } from '../utils/expenseTypes';
+import { useExpenseCategories } from '../utils/useExpenseCategories';
+import { expenseDate, withOwnTypes, type ExpenseType } from '../utils/expenseTypes';
 import { expenseStatus } from '../utils/expenseStatus';
 import { expensePaidAmount, paymentMethodLabel } from '../utils/financeUtils';
 import { payrollFrequencyLabel } from '../utils/payrollUtils';
@@ -49,6 +50,7 @@ function usePayrollRefresh() {
 export function ExpenseManagementView({ monthOffset, onMonthChange, onOpen }: MonthProps & { onOpen: (tab: string) => void }) {
   usePayrollRefresh();
   const records = useFinanceStore((s) => s.expenseRecords);
+  const own = useExpenseCategories();
   const [adding, setAdding] = useState(false);
 
   const { key } = monthOf(monthOffset);
@@ -58,7 +60,7 @@ export function ExpenseManagementView({ monthOffset, onMonthChange, onOpen }: Mo
   const bills = unpaid.length - salaries;
 
   // Salaries always shows, because payroll is managed inside it.
-  const types = EXPENSE_TYPES.map((t) => ({ ...t, items: inMonth.filter((r) => t.categories.includes(r.category)) })).filter(
+  const types = withOwnTypes(own).map((t) => ({ ...t, items: inMonth.filter((r) => t.categories.includes(r.category)) })).filter(
     (t) => t.items.length > 0 || t.key === 'salary'
   );
 
@@ -116,10 +118,11 @@ export function ExpenseTypeView({ type, monthOffset, onMonthChange, onOpen }: Mo
   usePayrollRefresh();
   const records = useFinanceStore((s) => s.expenseRecords);
   const people = useFinanceStore((s) => s.payrollSchedules).length;
+  const own = useExpenseCategories();
   const [openId, setOpenId] = useState<string | null>(null);
 
   const { key, label } = monthOf(monthOffset);
-  const categories = EXPENSE_TYPES.find((t) => t.key === type)?.categories ?? [];
+  const categories = withOwnTypes(own).find((t) => t.key === type)?.categories ?? [];
   const list =
     type === 'unpaid' ? records.filter(isUnpaid) : records.filter((r) => categories.includes(r.category) && expenseDate(r).startsWith(key));
   const opened = records.find((r) => r.id === openId);

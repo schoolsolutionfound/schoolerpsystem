@@ -9,6 +9,8 @@ import {
   createStudentHandler,
   getStudentByIdHandler,
   updateStudentHandler,
+  getStudentParentsHandler,
+  addStudentParentHandler,
   deleteStudentHandler,
   promoteStudentsHandler,
   graduateStudentsHandler,
@@ -70,6 +72,8 @@ export async function adminRoutes(fastify: FastifyInstance) {
   fastify.post('/students', { preHandler: [requireAdmin], config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, createStudentHandler);
   fastify.put('/students/:id', { preHandler: [requireAdminOrPrincipal], config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, updateStudentHandler);
   fastify.delete('/students/:id', { preHandler: [requireAdmin], config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, deleteStudentHandler);
+  fastify.get('/students/:id/parents', { preHandler: [requireAdminOrPrincipal] }, getStudentParentsHandler);
+  fastify.post('/students/:id/parents', { preHandler: [requireAdmin], config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, addStudentParentHandler);
   fastify.post('/students/promote', { preHandler: [requireAdmin], config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, promoteStudentsHandler);
   fastify.post('/students/graduate', { preHandler: [requireAdmin], config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, graduateStudentsHandler);
 

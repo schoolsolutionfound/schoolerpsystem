@@ -55,6 +55,7 @@ import { admissionRoutes } from './modules/admission/admission.routes.js';
 import { startDbKeepAlive, stopDbKeepAlive } from './modules/shared/db/keepAlive.js';
 import { RequestProfiler, runWithProfiler, markPhase, slowRequestThresholdMs } from './modules/shared/utils/requestProfiler.js';
 import { buildRateLimitError, createApiErrorHandler, createServerErrorMasker } from './modules/shared/utils/apiErrors.js';
+import { blankNoLoginEmails } from './modules/shared/utils/noLogin.js';
 import { createClientIpKeyGenerator, resolveClientIpHeader } from './modules/shared/utils/clientIp.js';
 
 const clientIpKeyGenerator = createClientIpKeyGenerator();
@@ -101,6 +102,8 @@ fastify.setErrorHandler(createApiErrorHandler(fastify, isProduction));
 // Controllers that catch errors and reply 500 with err.message directly bypass
 // the handler above; mask those bodies in production too.
 fastify.addHook('preSerialization', createServerErrorMasker(isProduction));
+// Students kept without a login have a placeholder address; never send it out.
+fastify.addHook('onSend', async (_request, _reply, payload) => blankNoLoginEmails(payload));
 
 /**
  * CORS policy:

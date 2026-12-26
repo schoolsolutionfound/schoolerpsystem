@@ -2,7 +2,15 @@ import { adminRepository, IAdminRepository } from './admin.repository.js';
 import { institutionService } from '../institutions/institution.service.js';
 import { isValidTimeZone } from '../shared/utils/institutionTime.js';
 import { academicsRepository } from '../academics/academics.repository.js';
-import { getPrimaryParentChild, insertParentLinks, getFamilyChildPairs, DEFAULT_PARENT_PERMISSIONS } from '../users/parent-links.js';
+import {
+  getPrimaryParentChild,
+  insertParentLinks,
+  getFamilyChildPairs,
+  getParentLinks,
+  getParentsOfStudent,
+  resolveParentChildren,
+  DEFAULT_PARENT_PERMISSIONS,
+} from '../users/parent-links.js';
 import { RELATION_CANONICAL } from '../users/user.service.js';
 import {
   dbFindUsersByInstitution,
@@ -28,6 +36,8 @@ import { and as andSql, eq as eqSql, ne as neSql, desc as descSql, inArray as in
 import { admin, isFirebaseAdminInitialized } from '../shared/config/firebase.js';
 import { invalidateVerifiedTokensForUid } from '../shared/middleware/verifiedTokenCache.js';
 import { resolveProvisionPassword, validatePasswordStrength } from '../shared/utils/password.js';
+import { institutionOptionsService } from '../shared/institutionOptions.js';
+import { hasLogin, noLoginIdentity } from '../shared/utils/noLogin.js';
 import { upsertPreferences } from '../notifications/notification.repository.js';
 import { sendParentInvite, sendLoginCredentialsInvite } from '../notifications/email.service.js';
 import {
@@ -213,7 +223,8 @@ export interface SingleFeedPayload {
 export interface CreateStudentPayload {
   firstName: string;
   lastName: string;
-  email: string;
+  /** Left out in schools: the student is kept as a record with no login. */
+  email?: string;
   /** Optional — schools may backfill later from the edit screen. */
   rollNoOrUSN?: string;
   phone?: string;
@@ -591,8 +602,9 @@ export class AdminService {
   }
 
   public async createStudent(payload: CreateStudentPayload) {
-    if (!payload.email || !payload.firstName || !payload.lastName) {
-      throw { statusCode: 400, code: 'INVALID_INPUT', message: 'Missing required student fields (email, firstName, lastName)' };
+    const email = (payload.email || '').trim();
+    if (!payload.firstName || !payload.lastName) {
+      throw { statusCode: 400, code: 'INVALID_INPUT', message: 'First name and last name are required.' };
     }
 
     const inst = await institutionService.getInstitutions().then((list) =>
@@ -601,9 +613,13 @@ export class AdminService {
     const institutionName = inst?.institutionName || payload.institutionCode;
     const institutionType = inst?.institutionType || DEFAULT_INSTITUTION_TYPE;
 
+    // Schools keep students as records; their parents are the ones who sign in.
+    const recordOnly = !email && normalizeInstitutionType(institutionType) === 'school';
+    if (!email && !recordOnly) {
+      throw { statusCode: 400, code: 'INVALID_INPUT', message: 'Email is required.' };
+    }
+
     const displayName = `${payload.firstName} ${payload.lastName}`.trim();
-    const resolved = resolveProvisionPassword(payload.password, inst?.defaultTempPassword);
-    const firebaseUid = await this.createFirebaseUser(payload.email, resolved.password, displayName);
 
     const scopeObj = JSON.stringify(
       await requireResolvableClassScope(
@@ -628,11 +644,16 @@ export class AdminService {
       sessionId = currentSession?.id || '';
     }
 
+    // Created last, so a wrong class or session never leaves an unused login behind.
+    const resolved = recordOnly ? null : resolveProvisionPassword(payload.password, inst?.defaultTempPassword);
+    const identity = resolved
+      ? { email, firebaseUid: await this.createFirebaseUser(email, resolved.password, displayName) }
+      : noLoginIdentity();
+
     const writeStudent = async (tx: any) => {
       const createdUser = await this.repo.upsertUser(
         {
-          firebaseUid,
-          email: payload.email,
+          ...identity,
           fullName: displayName,
           role: 'student',
           institutionCode: payload.institutionCode,
@@ -645,7 +666,7 @@ export class AdminService {
           gender: payload.gender || '',
           admissionNo: payload.admissionNo || '',
           admissionDate: payload.admissionDate || '',
-          mustChangePassword: true,
+          mustChangePassword: !recordOnly,
           profileCompleted: false,
           scope: scopeObj,
         },
@@ -685,7 +706,7 @@ export class AdminService {
     };
 
     const createdUser = db ? await withTransaction(writeStudent) : await writeStudent(null);
-    return resolved.tempPassword ? { ...createdUser, tempPassword: resolved.tempPassword } : createdUser;
+    return resolved?.tempPassword ? { ...createdUser, tempPassword: resolved.tempPassword } : createdUser;
   }
 
   public async getStudentById(id: string, institutionCode: string) {
@@ -725,7 +746,7 @@ export class AdminService {
       const last = payload.lastName || existing.fullName.split(' ').slice(1).join('') || '';
       updateFields.fullName = `${first} ${last}`.trim();
     }
-    if (payload.email) updateFields.email = payload.email;
+    if (payload.email && hasLogin(existing)) updateFields.email = payload.email;
     if (payload.rollNoOrUSN !== undefined) updateFields.rollNoOrUSN = payload.rollNoOrUSN;
     if (payload.phone !== undefined) updateFields.phone = payload.phone;
     if (payload.parentPhone !== undefined) updateFields.parentPhone = payload.parentPhone;
@@ -816,7 +837,7 @@ export class AdminService {
       throw { statusCode: 404, code: 'STUDENT_NOT_FOUND', message: 'Student not found.' };
     }
 
-    if (isFirebaseAdminInitialized) {
+    if (isFirebaseAdminInitialized && hasLogin(existing)) {
       try {
         await admin.auth().deleteUser(existing.firebaseUid);
       } catch (err: any) {
@@ -826,6 +847,78 @@ export class AdminService {
 
     await dbDeleteUserById(id);
     return { message: 'Student deleted successfully' };
+  }
+
+  public async getStudentParents(studentId: string, institutionCode: string) {
+    await this.getStudentById(studentId, institutionCode);
+    return getParentsOfStudent(institutionCode, studentId);
+  }
+
+  /**
+   * Adds a parent from inside the student's details. A new email gets a login
+   * with a temporary password; a parent who already has one (a brother or
+   * sister is in the school) is linked to this student as well.
+   */
+  public async addStudentParent(
+    studentId: string,
+    institutionCode: string,
+    input: { fullName: string; email: string; phone?: string; relation: string; password?: string },
+    actorEmail?: string
+  ) {
+    const student = await this.getStudentById(studentId, institutionCode);
+    const email = input.email.trim().toLowerCase();
+    const relationship = RELATION_CANONICAL[input.relation.trim().toLowerCase()] || '';
+    if (!relationship) {
+      throw { statusCode: 400, code: 'INVALID_RELATION', message: 'relation must be one of: Father, Mother, Guardian.' };
+    }
+
+    let result: Record<string, any>;
+    const existing = await dbFindByEmail(email);
+    if (existing) {
+      const sameSchool = (existing.institutionCode || '').toLowerCase() === institutionCode.toLowerCase();
+      if (!sameSchool || (existing.role || '').toLowerCase() !== 'parent') {
+        throw {
+          statusCode: 409,
+          code: 'EMAIL_IN_USE',
+          message: 'This email is already used by another account. Use a different email for the parent.',
+        };
+      }
+      const children = await resolveParentChildren(existing.id);
+      if (children.some((c) => c.studentId === studentId)) {
+        throw { statusCode: 409, code: 'ALREADY_LINKED', message: 'This parent is already linked to this student.' };
+      }
+      // Older parents have no link rows yet; save those children too or they would disappear.
+      const unsaved = (await getParentLinks(existing.id)).length === 0 ? children : [];
+      await insertParentLinks(institutionCode, existing.id, [
+        ...unsaved.map((c) => ({ ...c, permissions: c.permissions.length ? c.permissions : DEFAULT_PARENT_PERMISSIONS })),
+        { studentId, relationship, permissions: DEFAULT_PARENT_PERMISSIONS, isPrimary: children.length === 0 },
+      ]);
+      this.recordAudit(actorEmail, 'parent.linked', 'user', existing.id, `${email} @ ${institutionCode}`, { studentId });
+      result = { id: existing.id, fullName: existing.fullName, email, linkedExisting: true };
+    } else {
+      result = await this.createUser(
+        {
+          fullName: input.fullName,
+          email,
+          role: 'parent',
+          phone: input.phone,
+          password: input.password,
+          relation: relationship,
+          children: [{ studentId, relationship }],
+          institutionCode,
+        },
+        actorEmail
+      );
+    }
+
+    // Fee reminders and the student list read the contact from the student.
+    const contact: Record<string, string> = {};
+    if (!student.guardianName) contact.guardianName = result.fullName;
+    if (!student.guardianRelation) contact.guardianRelation = relationship;
+    if (!student.guardianEmail) contact.guardianEmail = email;
+    if (!student.parentPhone && input.phone) contact.parentPhone = input.phone;
+    if (Object.keys(contact).length > 0) await dbUpdateUser(studentId, contact);
+    return result;
   }
 
   public async promoteStudents(studentIds: string[], targetClassSectionId: string, academicYear: string, institutionCode: string) {
@@ -1391,10 +1484,10 @@ export class AdminService {
       }
     }
 
-    // Parents never pick a password — the server mints a temp password that is
-    // emailed as an invite (surfaced once in dev when SES is not configured).
+    // A parent gets the temporary password the admin typed, or a generated one.
+    // Either way it is emailed as an invite and must be changed at first login.
     const resolved = resolveProvisionPassword(
-      isParent ? undefined : payload.password,
+      payload.password,
       isParent ? undefined : inst?.defaultTempPassword
     );
     if (resolved.source === 'provided') {
@@ -1632,6 +1725,9 @@ export class AdminService {
     }
     if (!existing.firebaseUid) {
       throw { statusCode: 400, code: 'NO_FIREBASE_UID', message: 'User has no linked login account.' };
+    }
+    if (!hasLogin(existing)) {
+      throw { statusCode: 400, code: 'NO_LOGIN', message: 'This student has no login. Their parent signs in instead.' };
     }
 
     const inst = await institutionService.getInstitutions().then((list) =>
@@ -2110,23 +2206,31 @@ export class AdminService {
       const email = (rec.email || '').toLowerCase().trim();
       const firstName = (rec.firstName || '').trim();
       const lastName = (rec.lastName || '').trim();
-      if (!email || !firstName || !lastName) {
-        errors.push({ row, message: 'Missing required fields (firstName, lastName, email)' });
+      const recordOnly = !email && role === 'student' && instType === 'school';
+      if ((!email && !recordOnly) || !firstName || !lastName) {
+        errors.push({ row, message: `Missing required fields (firstName, lastName${recordOnly ? '' : ', email'})` });
         return;
       }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (recordOnly) {
+        // Without an email, the roll number is what stops a file imported twice from adding everyone again.
+        if (!rec.rollNoOrUSN) {
+          errors.push({ row, message: 'Missing required fields (rollNoOrUSN is needed when there is no email)' });
+          return;
+        }
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         errors.push({ row, message: `Invalid email address: ${email}` });
         return;
-      }
-      if (seenEmails.has(email)) {
+      } else if (seenEmails.has(email)) {
         errors.push({ row, message: `Duplicate email in file: ${email}` });
         return;
+      } else {
+        seenEmails.add(email);
       }
-      seenEmails.add(email);
       const childEmails = (rec.childEmails || [])
         .map((e) => (e || '').toLowerCase().trim())
         .filter(Boolean);
-      const badChild = childEmails.find((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+      // A child without an "@" is a roll or admission number.
+      const badChild = childEmails.find((e) => e.includes('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
       if (badChild) {
         errors.push({ row, message: `Invalid child email address: ${badChild}` });
         return;
@@ -2138,7 +2242,7 @@ export class AdminService {
           return;
         }
         if (childEmails.length === 0) {
-          errors.push({ row, message: 'childEmails must list at least one student email' });
+          errors.push({ row, message: 'childEmails must list at least one student email, roll number or admission number' });
           return;
         }
         prepared.push({
@@ -2176,7 +2280,7 @@ export class AdminService {
     let ready = prepared;
     if (prepared.length > 0) {
       const existingEmails = new Set(
-        (await this.findUsersByEmails(prepared.map((r) => r.email), institutionCode)).map((u) => (u.email || '').toLowerCase())
+        (await this.findUsersByEmails(prepared.map((r) => r.email).filter(Boolean), institutionCode)).map((u) => (u.email || '').toLowerCase())
       );
       ready = prepared.filter((r) => {
         if (existingEmails.has(r.email)) {
@@ -2189,6 +2293,7 @@ export class AdminService {
 
     // Resolve passwords (row password > institution default > random temp).
     for (const r of ready) {
+      if (!r.email) continue;
       const resolved = resolveProvisionPassword(
         isParent ? undefined : r.password,
         isParent ? undefined : defaultTemp
@@ -2233,6 +2338,27 @@ export class AdminService {
       resolved.push(...ready);
     }
 
+    // Students without an email are matched by class and roll number instead.
+    if (db && resolved.some((r) => !r.email)) {
+      const enrolled = await db
+        .select({ classSectionId: studentClasses.classSectionId, rollNo: studentClasses.rollNo })
+        .from(studentClasses)
+        .where(andSql(eqSql(studentClasses.institutionCode, institutionCode), eqSql(studentClasses.isActive, true)));
+      const taken = new Set(enrolled.map((e) => `${e.classSectionId}|${(e.rollNo || '').trim().toLowerCase()}`));
+      for (let i = 0; i < resolved.length; ) {
+        const r = resolved[i];
+        const built = r.email ? null : await cachedClassScope(r.department, r.academicYear, r.section);
+        const key = built ? `${built.classSectionId}|${(r.rollNoOrUSN || '').trim().toLowerCase()}` : '';
+        if (built && taken.has(key)) {
+          skipped.push(`${r.displayName} (${r.rollNoOrUSN})`);
+          resolved.splice(i, 1);
+          continue;
+        }
+        if (built) taken.add(key);
+        i++;
+      }
+    }
+
     const created: {
       row: number;
       email: string;
@@ -2250,8 +2376,8 @@ export class AdminService {
       const chunk = resolved.slice(i, i + CHUNK);
       const results = await Promise.allSettled(
         chunk.map(async (r) => {
-          const firebaseUid = await this.createFirebaseUser(r.email, r.password!, r.displayName);
-          return { r, firebaseUid };
+          if (!r.email) return { r, ...noLoginIdentity() };
+          return { r, email: r.email, firebaseUid: await this.createFirebaseUser(r.email, r.password!, r.displayName) };
         })
       );
       for (let j = 0; j < results.length; j++) {
@@ -2267,7 +2393,7 @@ export class AdminService {
           }
           continue;
         }
-        const { firebaseUid } = result.value;
+        const { firebaseUid, email } = result.value;
         try {
           let scopeObj: Record<string, any> = {};
           let classSectionId: string | undefined;
@@ -2288,7 +2414,7 @@ export class AdminService {
 
           const createdUser = await this.repo.upsertUser({
             firebaseUid,
-            email: r.email,
+            email,
             fullName: r.displayName,
             role,
             roles: [role],
@@ -2297,7 +2423,7 @@ export class AdminService {
             institutionType: instType,
             rollNoOrUSN: r.rollNoOrUSN || '',
             phone: r.phone || '',
-            mustChangePassword: true,
+            mustChangePassword: Boolean(r.email),
             profileCompleted: false,
             scope: JSON.stringify(scopeObj),
           });
@@ -2341,7 +2467,11 @@ export class AdminService {
     // Parent → child links: resolve every referenced student email in ONE
     // query, then insert links per new parent.
     if (isParent && created.length > 0) {
-      const allChildEmails = [...new Set(created.flatMap((c) => c.childEmails))];
+      const allChildEmails = [...new Set(created.flatMap((c) => c.childEmails).filter((e) => e.includes('@')))];
+      const byNumber = await this.findStudentsByNumber(
+        created.flatMap((c) => c.childEmails).filter((e) => !e.includes('@')),
+        institutionCode
+      );
       const childUsers = allChildEmails.length
         ? await this.findUsersByEmails(allChildEmails, institutionCode)
         : [];
@@ -2354,7 +2484,7 @@ export class AdminService {
         const links: { studentId: string; relationship: string; permissions: string[] }[] = [];
         const missing: string[] = [];
         for (const childEmail of c.childEmails) {
-          const student = childByEmail.get(childEmail);
+          const student = childByEmail.get(childEmail) || byNumber.get(childEmail);
           if (!student) {
             missing.push(childEmail);
             continue;
@@ -2370,7 +2500,7 @@ export class AdminService {
             row: c.row,
             message:
               links.length === 0
-                ? `Parent created but no linked children (unknown student emails: ${missing.join(', ')})`
+                ? `Parent created but no linked children (unknown or repeated: ${missing.join(', ')})`
                 : `Some children were not found: ${missing.join(', ')}`,
           });
           if (links.length === 0) continue;
@@ -2407,6 +2537,32 @@ export class AdminService {
         ? 'Parent invite emails are not sent in bulk — share the temp passwords shown.'
         : undefined,
     };
+  }
+
+  /**
+   * Students by roll or admission number, keyed by the lowercased number. One
+   * shared by several students (roll 12 of two classes) is left out: guessing
+   * would show a parent someone else's child.
+   */
+  private async findStudentsByNumber(numbers: string[], institutionCode: string): Promise<Map<string, { id: string }>> {
+    const wanted = [...new Set(numbers.map((n) => n.toLowerCase().trim()).filter(Boolean))];
+    const found = new Map<string, { id: string }>();
+    if (!db || wanted.length === 0) return found;
+    const rows = await db
+      .select({ id: users.id, roll: users.rollNoOrUSN, admissionNo: users.admissionNo })
+      .from(users)
+      .where(
+        andSql(
+          eqSql(users.institutionCode, institutionCode),
+          eqSql(users.role, 'student'),
+          sqlTag`(lower(${users.rollNoOrUSN}) in ${wanted} or lower(${users.admissionNo}) in ${wanted})`
+        )
+      );
+    for (const number of wanted) {
+      const matches = rows.filter((r) => [r.roll, r.admissionNo].some((v) => (v || '').toLowerCase().trim() === number));
+      if (matches.length === 1) found.set(number, { id: matches[0].id });
+    }
+    return found;
   }
 
   /** Batched email lookup (one IN query; small in-memory fallback). */
@@ -2500,8 +2656,18 @@ export class AdminService {
     return result;
   }
 
+  /** A category the school added has to exist there. */
+  private async assertExpenseCategory(institutionCode: string, category?: string) {
+    if (!category?.startsWith('opt_')) return;
+    const own = await institutionOptionsService.list(institutionCode, 'expense_category');
+    if (!own.some((c) => c.key === category)) {
+      throw Object.assign(new Error('This expense category no longer exists. Choose another one.'), { statusCode: 400, code: 'INVALID_CATEGORY' });
+    }
+  }
+
   async createExpense(institutionCode: string, data: any) {
     if (!db) throw Object.assign(new Error('Database not available'), { statusCode: 500 });
+    await this.assertExpenseCategory(institutionCode, data.category);
     const id = `exp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const invoiceNo = `EXP-${Date.now().toString().slice(-6)}`;
     return withTransaction(async (tx: any) => {
@@ -2550,6 +2716,7 @@ export class AdminService {
 
   async updateExpense(id: string, institutionCode: string, data: any) {
     if (!db) throw Object.assign(new Error('Database not available'), { statusCode: 500 });
+    await this.assertExpenseCategory(institutionCode, data.category);
     const patch: Record<string, any> = { ...data, updatedAt: new Date() };
     if (data.status !== undefined || data.amount !== undefined) {
       const [existing] = await db

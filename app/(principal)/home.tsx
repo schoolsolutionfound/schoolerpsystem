@@ -85,7 +85,7 @@ const BOTTOM_TABS: {
   iconActive: keyof typeof MaterialCommunityIcons.glyphMap;
 }[] = [
   { key: 'dashboard', label: 'Dashboard', icon: 'home-outline', iconActive: 'home' },
-  { key: 'homerooms', label: 'Students', icon: 'account-group-outline', iconActive: 'account-group' },
+  { key: 'homerooms', label: 'Classes', icon: 'google-classroom', iconActive: 'google-classroom' },
   { key: 'fees', label: 'Fee Ledger', icon: 'cash-multiple', iconActive: 'cash-multiple' },
   { key: 'staff', label: 'Faculty', icon: 'account-tie-outline', iconActive: 'account-tie' },
   { key: 'profile', label: 'Account', icon: 'account-outline', iconActive: 'account' },
@@ -530,6 +530,7 @@ export default function PrincipalHomeScreen() {
       <AssignHomeroomModal
         visible={assignModalVisible}
         section={selectedSection}
+        classes={homerooms}
         staffList={staffList}
         onClose={() => {
           setAssignModalVisible(false);

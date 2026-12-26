@@ -95,7 +95,8 @@ export async function fetchStudentsApi(params?: AdminListParams | string) {
 export async function createStudentApi(payload: {
   firstName: string;
   lastName: string;
-  email: string;
+  /** Colleges only. A school student is a record; their parent signs in. */
+  email?: string;
   rollNoOrUSN?: string;
   phone?: string;
   department?: string;
@@ -138,6 +139,20 @@ export async function updateStudentApi(id: string, payload: {
 }) {
   return apiClient(`/admin/students/${id}`, {
     method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchStudentParentsApi(id: string) {
+  return apiClient(`/admin/students/${id}/parents`);
+}
+
+export async function addStudentParentApi(
+  id: string,
+  payload: { fullName: string; email: string; phone?: string; relation: string; password?: string }
+) {
+  return apiClient(`/admin/students/${id}/parents`, {
+    method: 'POST',
     body: JSON.stringify(payload),
   });
 }

@@ -15,7 +15,7 @@ interface HODDrawerProps {
 const MAIN_NAV: { key: HODTab; label: string; icon: string }[] = [
   { key: 'dashboard', label: 'Dashboard', icon: 'view-dashboard' },
   { key: 'notices', label: 'Announcements', icon: 'bullhorn-outline' },
-  { key: 'homerooms', label: 'Students', icon: 'account-group-outline' },
+  { key: 'homerooms', label: 'Classes', icon: 'google-classroom' },
   { key: 'timetable', label: 'Timetable', icon: 'calendar-edit' },
   { key: 'staff', label: 'Faculty', icon: 'account-group-outline' },
   { key: 'courses', label: 'Courses', icon: 'book-open-variant' },

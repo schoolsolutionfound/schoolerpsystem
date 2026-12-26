@@ -12,6 +12,17 @@ CREATE TABLE IF NOT EXISTS "fee_categories" (
 	"updated_at" timestamp DEFAULT now()
 );
 --> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "institution_options" (
+	"id" text PRIMARY KEY NOT NULL,
+	"institution_code" varchar(100) NOT NULL,
+	"kind" varchar(30) NOT NULL,
+	"label" varchar(60) NOT NULL,
+	"active" boolean DEFAULT true NOT NULL,
+	"created_by" text,
+	"created_at" timestamp DEFAULT now(),
+	"updated_at" timestamp DEFAULT now()
+);
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "income_records" (
 	"id" text PRIMARY KEY NOT NULL,
 	"institution_code" varchar(100) NOT NULL,
@@ -177,6 +188,7 @@ CREATE TABLE IF NOT EXISTS "attendance_records" (
 	"timetable_slot_id" text NOT NULL,
 	"date" date NOT NULL,
 	"taken_by_teacher_id" text NOT NULL,
+	"copied_from_slot_id" text,
 	"status" varchar(20) DEFAULT 'submitted' NOT NULL,
 	"submitted_at" timestamp DEFAULT now(),
 	"locked_at" timestamp,
@@ -1074,6 +1086,7 @@ CREATE INDEX IF NOT EXISTS "idx_income_records_inst_date" ON "income_records" US
 CREATE INDEX IF NOT EXISTS "idx_academic_sessions_inst" ON "academic_sessions" USING btree ("institution_code");
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_fee_categories_inst_key" ON "fee_categories" USING btree ("institution_code","key");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "idx_institution_options_kind" ON "institution_options" USING btree ("institution_code","kind");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_income_records_opening_balance" ON "income_records" USING btree ("institution_code") WHERE category = 'opening_balance' AND status = 'paid';--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_notification_dismissals_user_item" ON "notification_dismissals" USING btree ("user_id","item_key");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_academic_sessions_inst_name" ON "academic_sessions" USING btree ("institution_code","name");

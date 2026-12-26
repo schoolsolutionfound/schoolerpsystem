@@ -14,6 +14,7 @@ import { MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { BorderRadius } from '../../../constants/theme';
 import { DropdownSelect } from './DropdownSelect';
+import { VenuesSection } from './VenuesSection';
 import { fetchProfileFieldsApi, saveRoleProfileFieldsApi } from '../../../api/admin';
 import {
   PROFILE_FIELD_TYPES,
@@ -29,6 +30,7 @@ type FieldsMap = Record<string, ProfileFormField[]>;
 export const AdminSettingsView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [venuesKey, setVenuesKey] = useState(0);
   const [map, setMap] = useState<FieldsMap>({});
   const [activeRole, setActiveRole] = useState<string>(CONFIGURABLE_ROLES[0].key);
   const [savingRole, setSavingRole] = useState<string | null>(null);
@@ -58,6 +60,7 @@ export const AdminSettingsView: React.FC = () => {
 
   const handleRefresh = async () => {
     setRefreshing(true);
+    setVenuesKey((k) => k + 1);
     await load(false);
     setRefreshing(false);
   };
@@ -150,6 +153,9 @@ export const AdminSettingsView: React.FC = () => {
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#F4C430" />}
     >
+      <Text style={styles.sectionLabel}>EVENT VENUES</Text>
+      <VenuesSection refreshKey={venuesKey} />
+
       <View style={styles.introCard}>
         <View style={styles.introTextWrap}>
           <Text style={styles.introTitle}>Role Configuration</Text>

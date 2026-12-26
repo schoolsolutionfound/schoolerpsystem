@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireRole } from '../shared/middleware/auth.js';
 import { accountsService } from './accounts.service.js';
+import { institutionOptionsService, OptionPatchSchema, OptionSchema } from '../shared/institutionOptions.js';
 import { feeCategoriesService } from './feeCategories.service.js';
 import {
   CancelIncomeSchema,
@@ -64,6 +65,19 @@ export async function accountsRoutes(fastify: FastifyInstance) {
     handle((req, code) => feeCategoriesService.update(code, keyOf(req), FeeCategoryPatchSchema.parse(req.body), req.user?.uid))
   );
   fastify.delete('/fee-categories/:key', write, handle((req, code) => feeCategoriesService.remove(code, keyOf(req))));
+  // Expense categories the school added to the built-in ones.
+  fastify.get('/expense-categories', guard, handle((_req, code) => institutionOptionsService.list(code, 'expense_category')));
+  fastify.post(
+    '/expense-categories',
+    write,
+    handle((req, code) => institutionOptionsService.create(code, 'expense_category', OptionSchema.parse(req.body).label, req.user?.uid))
+  );
+  fastify.put(
+    '/expense-categories/:key',
+    write,
+    handle((req, code) => institutionOptionsService.update(code, 'expense_category', keyOf(req), OptionPatchSchema.parse(req.body)))
+  );
+  fastify.delete('/expense-categories/:key', write, handle((req, code) => institutionOptionsService.remove(code, 'expense_category', keyOf(req))));
   fastify.get('/income', guard, handle((_req, code) => accountsService.listIncome(code)));
   fastify.post('/income', write, handle((req, code) => accountsService.createIncome(code, CreateIncomeSchema.parse(req.body), req.user?.uid)));
   fastify.put('/income/:id', write, handle((req, code) => accountsService.updateIncome(code, idOf(req), UpdateIncomeSchema.parse(req.body))));

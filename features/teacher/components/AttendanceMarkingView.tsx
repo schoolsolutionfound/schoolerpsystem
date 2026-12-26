@@ -22,7 +22,7 @@ import {
   markAttendanceApi,
   fetchTeacherTimetableApi,
 } from '../../../api/academics';
-import { TeacherAttendanceSkeleton } from './skeletons';
+import { TeacherAttendanceSkeleton, TeacherReportsSkeleton } from './skeletons';
 
 import { useAttendanceStore } from '../services/attendanceStore';
 import { toLocalYMD } from '../../../utils/localDate';
@@ -34,6 +34,10 @@ export interface TeacherClassCard {
   sectionName: string;
   subjectName?: string;
   studentCount?: number;
+  /** e.g. "Period 2 · 10:00" */
+  periodText?: string;
+  /** Already saved on the server today, by this teacher or filled from another period. */
+  markedToday?: boolean;
 }
 
 
@@ -114,6 +118,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
 
   // Teacher Assigned Classes & Search
   const [teacherClasses, setTeacherClasses] = useState<TeacherClassCard[]>([]);
+  const [loadingToday, setLoadingToday] = useState(true);
   // Classes the admin assigned, whether or not they have a period today.
   const [assignedClasses, setAssignedClasses] = useState<MyClass[]>([]);
   const [classSearchQuery, setClassSearchQuery] = useState('');
@@ -158,6 +163,8 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
   const [locked, setLocked] = useState(false);
   // Whether this register is already saved, and whether marks changed since then.
   const [isSaved, setIsSaved] = useState(false);
+  // Set when this register was filled in from another period of the same session.
+  const [filledFrom, setFilledFrom] = useState<{ periodLabel?: string; teacherName?: string } | null>(null);
   const [hasUnsavedMarks, setHasUnsavedMarks] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -196,7 +203,8 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
           if (rawName) {
             const { className: cName, sectionName: sName } = splitClassSectionName(rawName, p.classSection?.section);
             const fullCls = cName.toLowerCase().startsWith('class') ? cName : `Class ${cName}`;
-            const key = `${fullCls}_${sName}_${sub}`;
+            // Each period keeps its own register, so the same class twice a day is two cards.
+            const key = p.id || `${fullCls}_${sName}_${sub}`;
             if (!cardMap.has(key)) {
               cardMap.set(key, {
                 id: p.id || `tc-dyn-${idx}`,
@@ -204,6 +212,8 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
                 sectionName: sName,
                 subjectName: sub,
                 studentCount: p.studentCount || 0,
+                periodText: [p.period?.label, p.period?.startTime].filter(Boolean).join(' · '),
+                markedToday: Boolean(p.attendanceMarked),
               });
             }
           }
@@ -214,6 +224,8 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
       }
     } catch {
       // Keep defaults
+    } finally {
+      setLoadingToday(false);
     }
   }, []);
 
@@ -260,6 +272,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
   const isCardMarked = useCallback(
     (item: TeacherClassCard) => {
       const today = selectedDate || toLocalYMD();
+      if (item.markedToday && today === toLocalYMD()) return true;
       const norm = normalizeClassAndSection(item.className);
       const fullClsStr = `${item.className}-${item.sectionName}`;
       const normClsStr = `Class ${norm.className}-${item.sectionName}`;
@@ -357,6 +370,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
     setIsAllEditable(false);
     setEditingStudentIds(new Set());
     setIsSaved(false);
+    setFilledFrom(null);
     setHasUnsavedMarks(false);
     setRoster([]);
   }, [selectedClass, selectedSection, selectedDate]);
@@ -427,6 +441,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
       // A register that has never been saved starts editable; saved attendance
       // stays protected until the teacher taps Edit / the row pencil.
       setIsSaved(!!existingRes?.record);
+      setFilledFrom(existingRes?.filledFrom || null);
       setHasUnsavedMarks(false);
       setIsAllEditable(!existingRes?.record);
       setEditingStudentIds(new Set());
@@ -612,7 +627,7 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
         studentId: s.id,
         attendanceStatus: marks[s.id],
       }));
-      await markAttendanceApi({ timetableSlotId: activeSlotId, date: selectedDate, entries });
+      const saved: any = await markAttendanceApi({ timetableSlotId: activeSlotId, date: selectedDate, entries });
 
       useAttendanceStore.getState().markPeriodAttendance({
         slotId: activeSlotId,
@@ -628,12 +643,18 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
       });
 
       setIsSaved(true);
+      setFilledFrom(null);
       setHasUnsavedMarks(false);
+      loadTimetableClasses();
+      const filled = Number(saved?.filledPeriods) || 0;
+      const filledNote = filled > 0
+        ? `\n\nThe other ${filled} ${saved.session} ${filled === 1 ? 'period was' : 'periods were'} filled in too. Each period's teacher can still change theirs.`
+        : '';
       setIsAllEditable(false);
       setEditingStudentIds(new Set());
       Alert.alert(
         'Attendance Saved',
-        `Attendance for Class ${selectedClass}-${selectedSection} on ${formattedDate} has been saved.`
+        `Attendance for Class ${selectedClass}-${selectedSection} on ${formattedDate} has been saved.${filledNote}`
       );
       onSaved?.({
         slotId: activeSlotId,
@@ -760,14 +781,16 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
             <Text style={styles.sectionTitleText}>CLASSES TAKEN BY YOU</Text>
             <View style={styles.classCountPill}>
               <Text style={styles.classCountText}>
-                {filteredTeacherClasses.length} {filteredTeacherClasses.length === 1 ? 'Class' : 'Classes'}
+                {loadingToday ? '...' : `${filteredTeacherClasses.length} ${filteredTeacherClasses.length === 1 ? 'Class' : 'Classes'}`}
               </Text>
             </View>
           </View>
 
           {/* Rectangular Containers List */}
           <View style={styles.classListWrap}>
-            {filteredTeacherClasses.length === 0 ? (
+            {loadingToday ? (
+              <TeacherReportsSkeleton />
+            ) : filteredTeacherClasses.length === 0 ? (
               <View style={styles.emptyClassesCard}>
                 <Text style={styles.emptyClassesText}>
                   {classSearchQuery.trim() ? 'No matching classes found' : 'You have no periods on the timetable today'}
@@ -791,7 +814,9 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
                         </View>
                         {/* Subject Display */}
                         <View style={styles.cardSubjectRow}>
-                          <Text style={styles.cardSubjectText}>{item.subjectName || 'General'}</Text>
+                          <Text style={styles.cardSubjectText}>
+                            {[item.subjectName || 'General', item.periodText].filter(Boolean).join(' · ')}
+                          </Text>
                         </View>
                       </View>
                     </View>
@@ -1075,6 +1100,14 @@ export const AttendanceMarkingView: React.FC<AttendanceMarkingViewProps> = ({
             </TouchableOpacity>
           )}
         </View>
+
+        {filledFrom && !loading && !loadError && (
+          <Text style={styles.filledNote}>
+            Filled in from {filledFrom.periodLabel || 'another period'}
+            {filledFrom.teacherName ? `, marked by ${filledFrom.teacherName}` : ''}.
+            {locked ? '' : ' If anyone left or arrived since, tap Edit Attendance to change this period.'}
+          </Text>
+        )}
 
         {/* 5. Student Attendance Table */}
         {loadError ? (
@@ -1449,6 +1482,13 @@ const styles = StyleSheet.create({
   },
   topNavTextWrap: {
     flex: 1,
+  },
+  filledNote: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontFamily: FontFamily.semibold,
+    color: '#B45309',
+    marginBottom: 10,
   },
   topNavTitle: {
     fontSize: 14,

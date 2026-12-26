@@ -150,6 +150,30 @@ export async function getPrimaryParentChild(parentId: string): Promise<ParentChi
   return children.length > 0 ? children[0] : null;
 }
 
+/** Parents linked to one student, oldest link first. */
+export async function getParentsOfStudent(institutionCode: string, studentId: string) {
+  if (!db) return [];
+  return db
+    .select({
+      id: users.id,
+      fullName: users.fullName,
+      email: users.email,
+      phone: users.phone,
+      relationship: parentLinks.relationship,
+      mustChangePassword: users.mustChangePassword,
+    })
+    .from(parentLinks)
+    .innerJoin(users, eq(users.id, parentLinks.parentId))
+    .where(
+      and(
+        eq(parentLinks.institutionCode, institutionCode),
+        eq(parentLinks.studentId, studentId),
+        eq(parentLinks.isActive, true)
+      )
+    )
+    .orderBy(asc(parentLinks.createdAt));
+}
+
 export interface FamilyChildPair {
   parentId: string;
   studentId: string;

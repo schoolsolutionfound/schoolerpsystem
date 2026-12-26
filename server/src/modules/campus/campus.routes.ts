@@ -18,6 +18,7 @@ import {
   QueryDocumentSchema,
   RespondTransferSchema,
 } from './campus.schema.js';
+import { institutionOptionsService, OptionPatchSchema, OptionSchema } from '../shared/institutionOptions.js';
 import * as campus from './campus.service.js';
 import * as feedback from './feedback.service.js';
 import * as transfers from './transfer.service.js';
@@ -79,6 +80,13 @@ export async function campusRoutes(fastify: FastifyInstance) {
   fastify.post('/events', write(...DESK), handle((a, r) => campus.createEvent(a, parseBody(CalendarEventSchema, r.body)), 201));
   fastify.put('/events/:id', write(...DESK), handle((a, r, p) => campus.updateEvent(a, p.id, parseBody(CalendarEventSchema, r.body))));
   fastify.delete('/events/:id', write(...DESK), handle((a, _r, p) => campus.deleteEvent(a, p.id)));
+  fastify.get('/organisers', read(...DESK), handle((a) => campus.listOrganisers(a)));
+
+  // Venues offered when planning an event; the admin keeps the list.
+  fastify.get('/venues', read(...DESK), handle((a) => institutionOptionsService.list(a.institutionCode, 'venue')));
+  fastify.post('/venues', write('admin'), handle((a, r) => institutionOptionsService.create(a.institutionCode, 'venue', parseBody(OptionSchema, r.body).label!, a.id)));
+  fastify.put('/venues/:id', write('admin'), handle((a, r, p) => institutionOptionsService.update(a.institutionCode, 'venue', p.id, parseBody(OptionPatchSchema, r.body))));
+  fastify.delete('/venues/:id', write('admin'), handle((a, _r, p) => institutionOptionsService.remove(a.institutionCode, 'venue', p.id)));
 
   // Leave — staff apply; the service decides who may approve each request.
   fastify.get('/leaves', read(...STAFF), handle((a, r) => campus.listLeaves(a, (r.query as any)?.mine === 'true')));

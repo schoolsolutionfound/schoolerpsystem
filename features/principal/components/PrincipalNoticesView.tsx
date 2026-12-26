@@ -12,12 +12,12 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  useWindowDimensions,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { SchoolNotice } from '../types/principal.types';
-import { PrincipalNoticesSkeleton } from './skeletons/PrincipalSkeletons';
+import { DateField } from '../../shared/formFields/DateField';
+import { AnnouncementRow, announcementPanel, announcementTime } from '../../announcements/components/AnnouncementRow';
 import { useConfigStore } from '../../../store/useConfigStore';
 
 interface PrincipalNoticesViewProps {
@@ -39,16 +39,9 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
   onDeleteNotice,
   onUpdateNotice,
 }) => {
-  const { width } = useWindowDimensions();
-  const isDesktop = width >= 768;
-  const maxContentWidth = Math.min(width, 1200);
-  const cardGap = 10;
-  const cardWidth = isDesktop
-    ? Math.floor((maxContentWidth - 32 - cardGap) / 2)
-    : '100%';
-
   const [localNotices, setLocalNotices] = useState<SchoolNotice[]>(notices);
   const [search, setSearch] = useState('');
+  const [date, setDate] = useState('');
   const [activeFilter, setActiveFilter] = useState<AudienceFilterKey>('all');
   const [localDeletedIds, setLocalDeletedIds] = useState<string[]>([]);
 
@@ -146,86 +139,18 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
           (n.department && n.department.toLowerCase().includes(q));
 
         if (!matchesSearch) return false;
+        if (date && n.publishedDate !== date) return false;
 
         if (activeFilter === 'all') return true;
         if (activeFilter === 'urgent') return n.priority === 'urgent';
         return n.targetAudience === activeFilter || n.targetAudience === 'all';
       });
-  }, [localNotices, localDeletedIds, search, activeFilter]);
+  }, [localNotices, localDeletedIds, search, date, activeFilter]);
 
   const urgentCount = useMemo(
     () => localNotices.filter((n) => !localDeletedIds.includes(n.id) && n.priority === 'urgent').length,
     [localNotices, localDeletedIds]
   );
-
-  // Pagination State
-  const [currentPage, setCurrentPage] = useState(1);
-  const [isPageLoading, setIsPageLoading] = useState(false);
-  const NOTICES_PER_PAGE = 5;
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, activeFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredNotices.length / NOTICES_PER_PAGE));
-  const safeCurrentPage = Math.min(currentPage, totalPages);
-
-  const paginatedNotices = useMemo(() => {
-    const startIndex = (safeCurrentPage - 1) * NOTICES_PER_PAGE;
-    return filteredNotices.slice(startIndex, startIndex + NOTICES_PER_PAGE);
-  }, [filteredNotices, safeCurrentPage]);
-
-  // Render Pagination Footer Controls
-  const renderPaginationControls = () => {
-    if (filteredNotices.length <= NOTICES_PER_PAGE) return null;
-    const startItem = (safeCurrentPage - 1) * NOTICES_PER_PAGE + 1;
-    const endItem = Math.min(safeCurrentPage * NOTICES_PER_PAGE, filteredNotices.length);
-
-    return (
-      <View style={styles.paginationContainer}>
-        <Text style={styles.paginationCountText}>
-          Showing <Text style={{ fontFamily: FontFamily.bold }}>{startItem}-{endItem}</Text> of{' '}
-          <Text style={{ fontFamily: FontFamily.bold }}>{filteredNotices.length}</Text> Announcements
-        </Text>
-
-        <View style={styles.paginationActionRow}>
-          <TouchableOpacity
-            style={[styles.pageBtn, safeCurrentPage === 1 && styles.pageBtnDisabled]}
-            disabled={safeCurrentPage === 1}
-            onPress={() => {
-              setIsPageLoading(true);
-              setCurrentPage((prev) => Math.max(1, prev - 1));
-              setTimeout(() => setIsPageLoading(false), 140);
-            }}
-            activeOpacity={0.8}
-          >
-            <Feather name="chevron-left" size={15} color={safeCurrentPage === 1 ? '#94A3B8' : '#0F172A'} />
-            <Text style={[styles.pageBtnText, safeCurrentPage === 1 && styles.pageBtnTextDisabled]}>Prev</Text>
-          </TouchableOpacity>
-
-          <View style={styles.pageIndicatorPill}>
-            <Text style={styles.pageIndicatorText}>
-              {safeCurrentPage} / {totalPages}
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={[styles.pageBtn, safeCurrentPage === totalPages && styles.pageBtnDisabled]}
-            disabled={safeCurrentPage === totalPages}
-            onPress={() => {
-              setIsPageLoading(true);
-              setCurrentPage((prev) => Math.min(totalPages, prev + 1));
-              setTimeout(() => setIsPageLoading(false), 140);
-            }}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.pageBtnText, safeCurrentPage === totalPages && styles.pageBtnTextDisabled]}>Next</Text>
-            <Feather name="chevron-right" size={15} color={safeCurrentPage === totalPages ? '#94A3B8' : '#0F172A'} />
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  };
 
   return (
     <View style={styles.container}>
@@ -267,6 +192,8 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
           ) : null}
         </View>
 
+        <DateField label="" value={date} onChange={setDate} placeholder="Search by date" style={styles.dateField} />
+
         {/* Audience Filter Pills */}
         <ScrollView
           horizontal
@@ -304,12 +231,13 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
         <Text style={styles.listMetaCount}>
           {filteredNotices.length} {filteredNotices.length === 1 ? 'Notice' : 'Notices'}
         </Text>
-        {(activeFilter !== 'all' || search.length > 0) && (
+        {(activeFilter !== 'all' || search.length > 0 || date) && (
           <TouchableOpacity
             style={styles.resetFilterBtn}
             onPress={() => {
               setActiveFilter('all');
               setSearch('');
+              setDate('');
             }}
             activeOpacity={0.7}
           >
@@ -339,7 +267,7 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
             </View>
             <Text style={styles.emptyTitle}>No announcements found</Text>
             <Text style={styles.emptySub}>
-              {search || activeFilter !== 'all'
+              {search || date || activeFilter !== 'all'
                 ? 'Try adjusting your search query or audience filter criteria.'
                 : 'Broadcast your first circular to faculty, students, or parents.'}
             </Text>
@@ -352,103 +280,47 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
               <Text style={styles.emptyActionBtnText}>Create Notice</Text>
             </TouchableOpacity>
           </View>
-        ) : isPageLoading ? (
-          <PrincipalNoticesSkeleton />
         ) : (
-          <>
-            <View style={[styles.cardsGrid, isDesktop && styles.cardsGridDesktop]}>
-              {paginatedNotices.map((notice) => {
-                const audienceLabel =
-                  notice.targetAudience === 'teachers'
-                    ? 'Faculty'
-                    : notice.targetAudience === 'students'
-                    ? 'Students'
-                    : notice.targetAudience === 'parents'
-                    ? 'Parents'
-                    : 'Campus Wide';
-
-                return (
-                  <View
-                    key={notice.id}
-                    style={[styles.card, { width: cardWidth }]}
-                  >
-                    {/* Top Meta Line: Clean Neutral Badge + Date + Edit / Delete */}
-                    <View style={styles.cardTopRow}>
-                      <View style={styles.badgeRow}>
-                        <View style={styles.priorityBadge}>
-                          <Text style={styles.priorityBadgeText}>
-                            {(notice.priority || 'notice').toUpperCase()}
-                          </Text>
-                        </View>
-
-                        <Text style={styles.metaDivider}>·</Text>
-                        <Text style={styles.audienceText}>{audienceLabel}</Text>
-
-                        {notice.department ? (
-                          <>
-                            <Text style={styles.metaDivider}>·</Text>
-                            <Text style={styles.deptText} numberOfLines={1}>
-                              {notice.department}
-                            </Text>
-                          </>
-                        ) : null}
-                      </View>
-
-                      {/* Top Right Actions: Date + Edit Button + Delete Button */}
-                      <View style={styles.cardTopRight}>
-                        <Text style={styles.publishedDateText}>
-                          {notice.publishedDate || 'Today'}
-                        </Text>
-                        <TouchableOpacity
-                          style={styles.cardActionBtn}
-                          onPress={() => handleStartEdit(notice)}
-                          activeOpacity={0.6}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                          <Feather name="edit-2" size={13} color="#4B5563" />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.cardActionBtn}
-                          onPress={() => handleDelete(notice.id, notice.title)}
-                          activeOpacity={0.6}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                          <Feather name="trash-2" size={13} color="#9CA3AF" />
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-
-                    {/* Card Title */}
-                    <Text style={styles.cardTitle} numberOfLines={2}>
-                      {notice.title}
-                    </Text>
-
-                    {/* Card Content */}
-                    <Text style={styles.cardDescription} numberOfLines={3}>
-                      {notice.content}
-                    </Text>
-
-                    {/* Card Footer: Clean subtle line */}
-                    <View style={styles.cardFooter}>
-                      <View style={styles.authorRow}>
-                        <Text style={styles.authorPrefix}>By</Text>
-                        <Text style={styles.authorName}>
-                          {notice.author || 'School Administration'}
-                        </Text>
-                      </View>
-                      {notice.expiresAt ? (
-                        <Text style={styles.expiryText}>
-                          Valid till {notice.expiresAt}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-
-            {renderPaginationControls()}
-          </>
+          <View style={announcementPanel}>
+            {filteredNotices.map((notice, index) => {
+              const audience = notice.classNames
+                ? notice.classNames
+                : notice.targetAudience === 'teachers'
+                  ? 'Faculty'
+                  : notice.targetAudience === 'students'
+                  ? 'Students'
+                  : notice.targetAudience === 'parents'
+                  ? 'Parents'
+                  : notice.targetAudience === 'staff'
+                  ? 'Staff'
+                  : 'Everyone';
+              return (
+                <AnnouncementRow
+                  key={notice.id}
+                  title={notice.title}
+                  content={notice.content}
+                  postedBy={`Posted by ${notice.author || 'School Administration'}`}
+                  flag={
+                    notice.priority === 'urgent'
+                      ? { text: 'Urgent', urgent: true }
+                      : notice.priority === 'important'
+                      ? { text: 'Important' }
+                      : undefined
+                  }
+                  meta={[
+                    announcementTime(notice.publishedAt) || notice.publishedDate,
+                    `For ${audience}`,
+                    notice.priority === 'normal' ? 'Normal priority' : '',
+                    notice.department,
+                    notice.expiresAt ? `Valid till ${notice.expiresAt}` : '',
+                  ]}
+                  divider={index > 0}
+                  onEdit={() => handleStartEdit(notice)}
+                  onDelete={() => handleDelete(notice.id, notice.title)}
+                />
+              );
+            })}
+          </View>
         )}
       </ScrollView>
 
@@ -695,6 +567,7 @@ const styles = StyleSheet.create({
     height: 38,
     marginBottom: 8,
   },
+  dateField: { marginBottom: 8 },
   searchIcon: {
     marginRight: 8,
   },
@@ -770,135 +643,6 @@ const styles = StyleSheet.create({
     padding: 14,
     paddingBottom: 110,
   },
-  cardsGrid: {
-    gap: 8,
-  },
-  cardsGridDesktop: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-
-  // 5. Notice Card (Clean, Neutral, NO Colored Side Bars)
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.02,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  cardTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    flex: 1,
-    marginRight: 8,
-  },
-  priorityBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    backgroundColor: '#F3F4F6',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  priorityBadgeText: {
-    fontFamily: FontFamily.bold,
-    fontSize: 9.5,
-    color: '#374151',
-    letterSpacing: 0.3,
-  },
-  metaDivider: {
-    fontSize: 10,
-    color: '#D1D5DB',
-  },
-  audienceText: {
-    fontFamily: FontFamily.medium,
-    fontSize: 11,
-    color: '#6B7280',
-  },
-  deptText: {
-    fontFamily: FontFamily.medium,
-    fontSize: 11,
-    color: '#6B7280',
-  },
-  cardTopRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  publishedDateText: {
-    fontFamily: FontFamily.regular,
-    fontSize: 11,
-    color: '#9CA3AF',
-    marginRight: 2,
-  },
-  cardActionBtn: {
-    padding: 4,
-    borderRadius: 4,
-    backgroundColor: '#F3F4F6',
-  },
-
-  // Card Typography
-  cardTitle: {
-    fontFamily: FontFamily.bold,
-    fontSize: 14,
-    color: '#111827',
-    lineHeight: 18,
-    marginTop: 4,
-    marginBottom: 3,
-  },
-  cardDescription: {
-    fontFamily: FontFamily.regular,
-    fontSize: 12.5,
-    color: '#4B5563',
-    lineHeight: 17,
-    marginBottom: 6,
-  },
-
-  // Card Footer
-  cardFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
-    paddingTop: 6,
-    marginTop: 2,
-  },
-  authorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    flex: 1,
-  },
-  authorPrefix: {
-    fontFamily: FontFamily.regular,
-    fontSize: 10.5,
-    color: '#9CA3AF',
-  },
-  authorName: {
-    fontFamily: FontFamily.medium,
-    fontSize: 11,
-    color: '#4B5563',
-  },
-  expiryText: {
-    fontFamily: FontFamily.regular,
-    fontSize: 10.5,
-    color: '#9CA3AF',
-  },
-
   // Empty State
   emptyCard: {
     backgroundColor: '#FFFFFF',
@@ -1139,63 +883,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#64748B',
     fontFamily: FontFamily.medium,
-  },
-  paginationContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    marginTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  paginationCountText: {
-    fontSize: 12,
-    color: '#64748B',
-    fontFamily: FontFamily.regular,
-  },
-  paginationActionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  pageBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  pageBtnDisabled: {
-    opacity: 0.45,
-    backgroundColor: '#F1F5F9',
-  },
-  pageBtnText: {
-    fontSize: 12,
-    color: '#0F172A',
-    fontFamily: FontFamily.medium,
-  },
-  pageBtnTextDisabled: {
-    color: '#94A3B8',
-  },
-  pageIndicatorPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: '#FEF9C3',
-    borderWidth: 1,
-    borderColor: '#FEF08A',
-  },
-  pageIndicatorText: {
-    fontSize: 12,
-    color: '#854D0E',
-    fontFamily: FontFamily.bold,
   },
 });

@@ -30,7 +30,9 @@ export type ExpenseCategory =
   | 'hostel_expense'
   | 'utility'
   | 'maintenance'
-  | 'other';
+  | 'other'
+  /** Added by the school in Settings. */
+  | `opt_${string}`;
 
 export type PaymentMethod = 'upi' | 'cash' | 'card' | 'bank_transfer' | 'cheque' | 'unknown';
 

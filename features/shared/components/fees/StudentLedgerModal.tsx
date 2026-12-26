@@ -86,8 +86,6 @@ interface LedgerProps {
   permissions: FeeLedgerPermissions;
   /** Called after anything that changes balances, so lists can refresh. */
   onChanged?: () => void;
-  /** Opens the payment form straight away when something is due. */
-  startCollecting?: boolean;
   /** Set when shown as a pop-up, which draws its own header. Without it, this is part of a page. */
   onClose?: () => void;
   /** Opens the fee form on its own page instead of a pop-up. */
@@ -115,7 +113,6 @@ export function StudentLedgerView({
   permissions,
   onClose,
   onChanged,
-  startCollecting,
   onOpenFee,
 }: LedgerProps) {
   const [ledger, setLedger] = useState<StudentLedger | null>(null);
@@ -163,14 +160,8 @@ export function StudentLedgerView({
   }, [studentId]);
 
   useEffect(() => {
-    load().then((l) => {
-      if (!startCollecting || !l || l.totals.balance <= 0) return;
-      setCollectFor('all');
-      setCollectAmount(String(l.totals.balance));
-      setCollectMethod('cash');
-      setCollectNote('');
-    });
-  }, [load, startCollecting]);
+    load();
+  }, [load]);
 
   const reload = () => {
     load();

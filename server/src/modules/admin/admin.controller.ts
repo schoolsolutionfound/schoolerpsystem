@@ -11,6 +11,7 @@ import {
   BulkCreateUsersSchema,
   UpdateInstitutionConfigSchema,
   UpdateStudentSchema,
+  AddStudentParentSchema,
   UpdateTeacherSchema,
   UpdateUserSchema,
   PromoteStudentsSchema,
@@ -167,6 +168,39 @@ export async function updateStudentHandler(request: FastifyRequest, reply: Fasti
     return reply.status(err.statusCode || 400).send({
       success: false,
       error: { message: err.message || 'Failed to update student' },
+    });
+  }
+}
+
+export async function getStudentParentsHandler(request: FastifyRequest, reply: FastifyReply) {
+  try {
+    const { id } = request.params as { id: string };
+    const data = await adminService.getStudentParents(id, extractInstCode(request));
+    return reply.send({ success: true, data });
+  } catch (err: any) {
+    return reply.status(err.statusCode || 500).send({
+      success: false,
+      error: { message: err.message || 'Failed to load parents', code: err.code || 'SERVER_ERROR' },
+    });
+  }
+}
+
+export async function addStudentParentHandler(request: FastifyRequest, reply: FastifyReply) {
+  try {
+    const { id } = request.params as { id: string };
+    const parsed = AddStudentParentSchema.safeParse(request.body || {});
+    if (!parsed.success) {
+      return reply.status(400).send({
+        success: false,
+        error: { message: parsed.error.issues[0]?.message || 'Check the parent details', code: 'VALIDATION_ERROR' },
+      });
+    }
+    const data = await adminService.addStudentParent(id, extractInstCode(request), parsed.data, request.user?.email);
+    return reply.send({ success: true, data });
+  } catch (err: any) {
+    return reply.status(err.statusCode || 400).send({
+      success: false,
+      error: { message: err.message || 'Failed to add the parent', code: err.code || 'ADD_PARENT_ERROR' },
     });
   }
 }

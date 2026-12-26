@@ -14,7 +14,8 @@ type Open = (tab: string) => void;
 
 /** Pick a student, then go to the page for the job that was started. */
 export function StudentSearchPage({ job, onOpen }: { job: 'collect' | 'add' | 'find'; onOpen: Open }) {
-  const next = { collect: 'collect', add: 'addfee', find: 'student' }[job];
+  // Collecting starts from the student's account, where the dues and past receipts are.
+  const next = job === 'add' ? 'addfee' : 'student';
   return (
     <View style={moneyStyles.page}>
       <StudentSearch onPick={(s) => onOpen(`${next}-${s.id}`)} />
@@ -31,14 +32,13 @@ function useRefreshFees() {
   };
 }
 
-export function StudentPage({ studentId, collect, onOpen }: { studentId: string; collect?: boolean; onOpen: Open }) {
+export function StudentPage({ studentId, onOpen }: { studentId: string; onOpen: Open }) {
   const refresh = useRefreshFees();
   const userRole = useUserStore((s) => s.userRole);
   return (
     <View style={moneyStyles.page}>
       <StudentLedgerView
         studentId={studentId}
-        startCollecting={collect}
         permissions={feePermissionsFor(String(userRole))}
         onChanged={() => void refresh()}
         onOpenFee={(fee) => onOpen(fee === 'new' ? `addfee-${studentId}` : `editfee-${fee.id}`)}

@@ -86,7 +86,7 @@ const BOTTOM_TABS: {
   iconActive: keyof typeof MaterialCommunityIcons.glyphMap;
 }[] = [
   { key: 'dashboard', label: 'Dashboard', icon: 'home-outline', iconActive: 'home' },
-  { key: 'homerooms', label: 'Students', icon: 'account-group-outline', iconActive: 'account-group' },
+  { key: 'homerooms', label: 'Classes', icon: 'google-classroom', iconActive: 'google-classroom' },
   { key: 'timetable', label: 'Timetable', icon: 'calendar-clock-outline', iconActive: 'calendar-clock' },
   { key: 'staff', label: 'Faculty', icon: 'account-tie-outline', iconActive: 'account-tie' },
   { key: 'profile', label: 'Account', icon: 'account-outline', iconActive: 'account' },
@@ -782,6 +782,7 @@ export default function HODHomeScreen() {
           visible={assignModalVisible}
           section={selectedSection}
           staffList={deptStaffList}
+          classes={homerooms}
           onClose={() => {
             setAssignModalVisible(false);
             setSelectedSection(null);

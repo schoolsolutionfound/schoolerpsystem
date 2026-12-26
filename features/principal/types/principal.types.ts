@@ -42,6 +42,8 @@ export interface PrincipalStaffMember {
   email: string;
   phone?: string;
   designation: StaffDesignation;
+  /** Account role, such as teacher, hod or counselor. */
+  role?: string;
   department?: string;
   assignedClass?: string; // e.g. "Grade 5-A" or "Grade 10-B"
   assignedSubjects?: string[];
@@ -114,6 +116,10 @@ export interface SchoolNotice {
   targetAudience: 'all' | 'teachers' | 'students' | 'parents' | 'staff';
   department?: string;
   publishedDate: string;
+  /** Full timestamp, when the server sends one. */
+  publishedAt?: string;
+  /** Class names, when it was posted to particular classes only. */
+  classNames?: string;
   expiresAt?: string;
   author: string;
   acknowledgedCount?: number;

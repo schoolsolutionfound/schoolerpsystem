@@ -176,6 +176,19 @@ export async function createTimetableApi(payload: {
   });
 }
 
+export interface BusyTeacher {
+  teacherId: string;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  className: string;
+}
+
+/** When teachers are already taken by classes other than this one. */
+export async function fetchBusyTeachersApi(classSectionId: string): Promise<BusyTeacher[]> {
+  return apiClient(`/admin/timetable/busy-teachers?classSectionId=${encodeURIComponent(classSectionId)}`);
+}
+
 export async function fetchClassTimetableApi(classSectionId: string, date?: string) {
   const qs = new URLSearchParams({ classSectionId });
   if (date) qs.set('date', date);
@@ -360,7 +373,41 @@ export async function fetchStudentMarksApi(studentId?: string) {
   return apiClient(path);
 }
 
-export async function fetchClassAttendanceReportApi(classSectionId: string, fromDate?: string, toDate?: string) {
+export interface ClassAttendanceReport {
+  classSection: { id: string; name: string };
+  range: { fromDate: string; toDate: string };
+  /** Subjects the report is limited to; null when it covers all of them. */
+  onlySubjects: string[] | null;
+  summary: { studentsCount: number; present: number; total: number; percentage: number };
+  students: { id: string; fullName: string; rollNoOrUSN: string; present: number; total: number; percentage: number }[];
+  subjects: { subjectId: string; subjectName: string; present: number; total: number; percentage: number }[];
+  dailyTrend: { date: string; present: number; total: number; percentage: number }[];
+}
+
+export interface ClassMarksReport {
+  classSection: { id: string; name: string };
+  exam: { id: string; name: string; term: string; academicYear: string; status: string };
+  onlySubjects: string[] | null;
+  subjects: { subjectId: string; subjectName: string; maxMarks: number; passMarks: number }[];
+  students: {
+    id: string;
+    fullName: string;
+    rollNoOrUSN: string;
+    subjects: { subjectId: string; subjectName: string; maxMarks: number; passMarks: number; marksObtained: number | null; grade: string; passed: boolean | null }[];
+    enteredCount: number;
+    totalObtained: number;
+    totalMax: number;
+    percentage: number;
+    passed: boolean | null;
+    rank: number | null;
+  }[];
+}
+
+export async function fetchClassMarksReportApi(classSectionId: string, examId: string): Promise<ClassMarksReport> {
+  return apiClient(`/admin/marks/report?${new URLSearchParams({ classSectionId, examId }).toString()}`);
+}
+
+export async function fetchClassAttendanceReportApi(classSectionId: string, fromDate?: string, toDate?: string): Promise<ClassAttendanceReport> {
   const params = new URLSearchParams({ classSectionId });
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);

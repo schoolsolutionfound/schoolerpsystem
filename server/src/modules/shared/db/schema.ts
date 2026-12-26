@@ -317,6 +317,8 @@ export const attendanceRecords = pgTable('attendance_records', {
   timetableSlotId: text('timetable_slot_id').notNull(),
   date: date('date').notNull(),
   takenByTeacherId: text('taken_by_teacher_id').notNull(),
+  /** Set while this period only holds a copy of another period's register. */
+  copiedFromSlotId: text('copied_from_slot_id'),
   status: varchar('status', { length: 20 }).notNull().default('submitted'),
   submittedAt: timestamp('submitted_at').defaultNow(),
   lockedAt: timestamp('locked_at'),
@@ -1091,6 +1093,20 @@ export const feeCategories = pgTable('fee_categories', {
   updatedAt: timestamp('updated_at').defaultNow(),
 }, (table) => ({
   instKeyUnique: uniqueIndex('uq_fee_categories_inst_key').on(table.institutionCode, table.key),
+}));
+
+/** Short lists a school fills in itself: extra expense categories and event venues. */
+export const institutionOptions = pgTable('institution_options', {
+  id: text('id').primaryKey(),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  kind: varchar('kind', { length: 30 }).notNull(), // expense_category | venue
+  label: varchar('label', { length: 60 }).notNull(),
+  active: boolean('active').notNull().default(true),
+  createdBy: text('created_by'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+}, (table) => ({
+  kindIdx: index('idx_institution_options_kind').on(table.institutionCode, table.kind),
 }));
 
 export type NewExpenseRecordRow = typeof expenseRecords.$inferInsert;

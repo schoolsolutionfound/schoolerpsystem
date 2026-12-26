@@ -21,6 +21,7 @@ import {
   updateTermsHandler,
   updateHolidaysHandler,
   createTimetableHandler,
+  getBusyTeachersHandler,
   getClassTimetableHandler,
   getTodayClassesHandler,
   getTeacherTimetableHandler,
@@ -41,6 +42,7 @@ import {
   listClassSubjectsHandler,
   exportClassAttendanceHandler,
   getClassAttendanceReportHandler,
+  getClassMarksReportHandler,
   listExamsHandler,
   getExamHandler,
   createExamHandler,
@@ -97,6 +99,7 @@ export async function academicsRoutes(fastify: FastifyInstance) {
   // Timetable
   fastify.post('/timetable', { preHandler: [requireTeacherOrAdmin] }, (req, reply) => createTimetableHandler(req, reply));
   fastify.get('/timetable/class', { preHandler: [requireTeacherOrAdmin] }, (req, reply) => getClassTimetableHandler(req, reply));
+  fastify.get('/timetable/busy-teachers', { preHandler: [requireTeacherOrAdmin] }, (req, reply) => getBusyTeachersHandler(req, reply));
   fastify.get('/timetable/today', { preHandler: [requireRole('admin', 'principal', 'hod')] }, (req, reply) => getTodayClassesHandler(req, reply));
   fastify.get('/timetable/teacher', { preHandler: [authenticate] }, (req, reply) => getTeacherTimetableHandler(req, reply));
   fastify.get('/timetable/teacher/:id', { preHandler: [requireRole('admin', 'principal', 'hod')] }, (req, reply) => getTeacherTimetableByIdHandler(req as any, reply));
@@ -122,6 +125,7 @@ export async function academicsRoutes(fastify: FastifyInstance) {
   fastify.post('/exams', { preHandler: [requireAdmin] }, (req, reply) => createExamHandler(req, reply));
   fastify.put('/exams/:id', { preHandler: [requireAdmin] }, (req, reply) => updateExamHandler(req as any, reply));
   fastify.get('/marks', { preHandler: [requireTeacherOrAdmin] }, (req, reply) => getMarksForClassHandler(req as any, reply));
+  fastify.get('/marks/report', { preHandler: [requireTeacherOrAdmin] }, (req, reply) => getClassMarksReportHandler(req, reply));
   fastify.post('/marks', { preHandler: [requireTeacherOrAdmin] }, (req, reply) => saveMarksHandler(req, reply));
   fastify.get('/marks/student/:studentId', { preHandler: [requireTeacherOrAdmin] }, (req, reply) => getStudentMarksByIdHandler(req as any, reply));
   fastify.get('/marks/me', { preHandler: [requireRole('student')] }, (req, reply) => getMyMarksHandler(req, reply));

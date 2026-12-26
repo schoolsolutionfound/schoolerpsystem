@@ -6,6 +6,7 @@ import {
   classSections,
   documentRequests,
   leaveRequests,
+  users,
   type CalendarEventRecord,
   type DocumentRequestRecord,
   type LeaveRequestRecord,
@@ -62,6 +63,17 @@ function eventValues(actor: Actor, input: EventInput) {
     organizer: input.organizer || actor.name,
     description: input.description || '',
   };
+}
+
+const ORGANISER_ROLES = ['teacher', 'hod', 'professor', 'associate_professor', 'assistant_professor', 'lab_instructor'];
+
+/** Teachers and HODs who can be put in charge of an event. */
+export async function listOrganisers(actor: Actor) {
+  return getDb()
+    .select({ id: users.id, fullName: users.fullName, role: users.role })
+    .from(users)
+    .where(and(eq(users.institutionCode, actor.institutionCode), inArray(users.role, ORGANISER_ROLES)))
+    .orderBy(asc(users.fullName));
 }
 
 export async function listEvents(

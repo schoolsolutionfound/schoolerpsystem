@@ -9,7 +9,8 @@ import { toLocalYMD } from '../../../utils/localDate';
 import { useFinanceStore } from '../store/useFinanceStore';
 import type { ExpenseCategory, PaymentMethod, PayrollFrequency, PayrollStaff } from '../types/finance';
 import { FREQUENCY_OPTIONS, WEEKDAYS, capitalize } from '../utils/payrollUtils';
-import { EXPENSE_TYPES, type ExpenseType } from '../utils/expenseTypes';
+import { useExpenseCategories, useLoadedExpenseCategories } from '../utils/useExpenseCategories';
+import { withOwnTypes, type ExpenseType } from '../utils/expenseTypes';
 
 const METHODS: { value: PaymentMethod; label: string }[] = [
   { value: 'bank_transfer', label: 'Bank' },
@@ -22,12 +23,13 @@ const METHODS: { value: PaymentMethod; label: string }[] = [
 /** Records a bill, or puts staff on a regular salary. Mount it only while open. */
 export function ExpenseFormModal({ initialType, onClose }: { initialType?: ExpenseType; onClose: () => void }) {
   const [type, setType] = useState<ExpenseType | ''>(initialType ?? '');
+  const types = withOwnTypes(useExpenseCategories()).filter((t) => t.active !== false);
   return (
     <BottomSheet title="Add Expense" onClose={onClose}>
       <Text style={styles.label}>Type</Text>
-      <ChoiceChips options={EXPENSE_TYPES.map((t) => ({ value: t.key, label: t.label }))} value={type as ExpenseType} onChange={setType} />
+      <ChoiceChips options={types.map((t) => ({ value: t.key, label: t.label }))} value={type as ExpenseType} onChange={setType} />
       {type === 'salary' ? <SalaryForm onDone={onClose} /> : type ? <BillForm key={type} type={type} onDone={onClose} /> : null}
-      {!type ? <Text style={styles.hint}>Choose a type to continue.</Text> : null}
+      {!type ? <Text style={styles.hint}>Choose a type to continue. To add your own, go to Settings → Expense categories.</Text> : null}
     </BottomSheet>
   );
 }
@@ -43,6 +45,7 @@ function Field({ label, ...input }: { label: string } & React.ComponentProps<typ
 
 function BillForm({ type, onDone }: { type: ExpenseType; onDone: () => void }) {
   const addExpense = useFinanceStore((s) => s.addExpense);
+  const own = useLoadedExpenseCategories();
   const [busKind, setBusKind] = useState<'bus_fuel' | 'bus_maintenance'>('bus_fuel');
   const [title, setTitle] = useState('');
   const [payee, setPayee] = useState('');
@@ -72,7 +75,7 @@ function BillForm({ type, onDone }: { type: ExpenseType; onDone: () => void }) {
       showAlert('Check the Form', problem);
       return;
     }
-    const category: ExpenseCategory = type === 'bus' ? busKind : EXPENSE_TYPES.find((t) => t.key === type)!.categories[0];
+    const category: ExpenseCategory = type === 'bus' ? busKind : withOwnTypes(own).find((t) => t.key === type)!.categories[0];
     setSaving(true);
     try {
       await addExpense({

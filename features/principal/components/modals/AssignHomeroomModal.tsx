@@ -19,6 +19,8 @@ interface AssignHomeroomModalProps {
   visible: boolean;
   section: HomeroomSection | null;
   staffList: PrincipalStaffMember[];
+  /** Every class, to see who already has one. */
+  classes: HomeroomSection[];
   onClose: () => void;
   onAssign: (sectionId: string, teacherId: string, teacherName: string) => Promise<void>;
 }
@@ -26,7 +28,8 @@ interface AssignHomeroomModalProps {
 export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
   visible,
   section,
-  staffList,
+  staffList: allStaff,
+  classes,
   onClose,
   onAssign,
 }) => {
@@ -42,6 +45,15 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
   }
 
   if (!section) return null;
+
+  // Only teachers and HODs can be chosen; whoever holds the class now stays listed.
+  const canTeach = allStaff.filter((t) => ['teacher', 'hod', 'faculty'].includes(t.role || '') || t.id === section.homeroomTeacherId);
+  // A teacher can be the class teacher of one class only.
+  const staffList = canTeach.map((t) => ({
+    ...t,
+    assignedClass: (classes.find((c) => c.homeroomTeacherId === t.id && c.id !== section.id) ??
+      classes.find((c) => c.homeroomTeacherId === t.id))?.name,
+  }));
 
   const eligibleTeachers = staffList.filter((t) => {
     const q = search.toLowerCase();
@@ -60,7 +72,7 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
     if (teacher.assignedClass && teacher.assignedClass !== section.name) {
       Alert.alert(
         'Teacher Unavailable',
-        `${teacher.fullName} is already assigned to ${teacher.assignedClass}. Please choose a teacher without an existing homeroom assignment.`
+        `${teacher.fullName} is already the class teacher of ${teacher.assignedClass}. Choose someone else.`
       );
       return;
     }
@@ -191,7 +203,7 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
                     </Text>
                     {isAssignedElsewhere ? (
                       <Text style={[styles.alreadyAssignedText, { color: '#DC2626' }]}>
-                        Assigned to: {teacher.assignedClass} (Unavailable)
+                        Already class teacher of {teacher.assignedClass}
                       </Text>
                     ) : teacher.assignedClass ? (
                       <Text style={styles.alreadyAssignedText}>

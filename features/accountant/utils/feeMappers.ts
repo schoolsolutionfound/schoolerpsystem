@@ -224,7 +224,7 @@ export function mapExpenseRecords(rows: ExpenseRow[]): ExpenseRecord[] {
     return {
       id: row.id,
       title: row.title || 'Untitled expense',
-      category: (VALID_EXPENSE_CATEGORIES.includes(cat) ? cat : 'other') as ExpenseCategory,
+      category: (VALID_EXPENSE_CATEGORIES.includes(cat) || cat.startsWith('opt_') ? cat : 'other') as ExpenseCategory,
       payeeName: row.payeeName || 'Unknown payee',
       employeeId: row.employeeId || undefined,
       designation: row.designation || undefined,

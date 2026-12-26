@@ -873,7 +873,7 @@ export const PrincipalHomeroomsView: React.FC<PrincipalHomeroomsViewProps> = ({
                     <View style={[(isDesktop || isTablet) ? styles.dossierItemHalf : styles.dossierRow]}>
                       <Text style={styles.dossierLabel}>Official Email</Text>
                       <Text style={styles.dossierVal} numberOfLines={2}>
-                        {selectedStudent.email}
+                        {selectedStudent.email || '—'}
                       </Text>
                     </View>
 

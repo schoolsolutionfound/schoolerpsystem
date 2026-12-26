@@ -317,7 +317,7 @@ export async function dbFindUsersByInstitution(
     if (term) {
       const pattern = `%${term}%`;
       conditions.push(
-        sql`(${schema.users.fullName} ILIKE ${pattern} OR ${schema.users.rollNoOrUSN} ILIKE ${pattern} OR ${schema.users.admissionNo} ILIKE ${pattern} OR ${schema.users.email} ILIKE ${pattern})`
+        sql`(${schema.users.fullName} ILIKE ${pattern} OR ${schema.users.rollNoOrUSN} ILIKE ${pattern} OR ${schema.users.admissionNo} ILIKE ${pattern} OR (${schema.users.email} ILIKE ${pattern} AND ${schema.users.firebaseUid} NOT LIKE 'nologin%'))`
       );
     }
     const where = and(...conditions);
