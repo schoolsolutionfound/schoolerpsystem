@@ -5,12 +5,15 @@ import { FontFamily } from '../../../constants/fonts';
 import { BorderRadius } from '../../../constants/theme';
 import { DropdownSelect } from './DropdownSelect';
 import { BulkImportModal } from './BulkImportModal';
-import { fetchFeesApi, createFeePaymentApi } from '../../../api/admin';
+import { fetchFeesApi } from '../../../api/admin';
 import { confirmResetPassword } from './confirmResetPassword';
+import { StudentParentsSection } from './StudentParentsSection';
 
 interface CreateFeeOption {
   id: string;
   classSectionId?: string | null;
+  /** Set on a fee given to one student only. */
+  studentId?: string | null;
   title: string;
   amount: string | number;
   term?: string | null;
@@ -233,7 +236,8 @@ interface AdminStudentsViewProps {
   onCreateStudent: (student: {
     firstName: string;
     lastName: string;
-    email: string;
+    email?: string;
+    admissionNo?: string;
     rollNoOrUSN?: string;
     phone?: string;
     department: string;
@@ -325,6 +329,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [detailSheet, setDetailSheet] = useState<StudentItem | null>(null);
+  const [addParentNow, setAddParentNow] = useState(false);
   const [editModal, setEditModal] = useState<StudentItem | null>(null);
   const [promoteModal, setPromoteModal] = useState<{ students: StudentItem[] } | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<StudentItem | null>(null);
@@ -341,6 +346,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [admissionNo, setAdmissionNo] = useState('');
   const [rollNoOrUSN, setRollNoOrUSN] = useState('');
   const [dept, setDept] = useState(departments[0] || '');
   const [year, setYear] = useState(academicYears[0] || '');
@@ -352,7 +358,6 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
 
   // Fees the admin can tick when creating a student (deselections only).
   const [feeStructures, setFeeStructures] = useState<CreateFeeOption[]>([]);
-  const [excludedFeeIds, setExcludedFeeIds] = useState<Set<string>>(new Set());
 
   // Edit form
   const [editFirstName, setEditFirstName] = useState('');
@@ -432,17 +437,9 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
     return match?.id || '';
   }, [classSections, createTriple]);
   const applicableFees = useMemo(
-    () => feeStructures.filter((f) => !f.classSectionId || f.classSectionId === createClassSectionId),
+    () => feeStructures.filter((f) => !f.studentId && (!f.classSectionId || f.classSectionId === createClassSectionId)),
     [feeStructures, createClassSectionId]
   );
-
-  const toggleFee = (id: string) =>
-    setExcludedFeeIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
 
   const editTriple = tripleKey(editDept, editYear, editSection);
   const editClassOptions = optionsWithCurrent(
@@ -461,7 +458,8 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
       if (!showAlumni && s.graduatedAt) return false;
       const matchesSearch =
         s.fullName.toLowerCase().includes(search.toLowerCase()) ||
-        s.email.toLowerCase().includes(search.toLowerCase()) ||
+        (s.email || '').toLowerCase().includes(search.toLowerCase()) ||
+        (s.admissionNo || '').toLowerCase().includes(search.toLowerCase()) ||
         s.rollNoOrUSN.toLowerCase().includes(search.toLowerCase());
       const matchesFilter = !activeFilter || s.department === activeFilter;
       return matchesSearch && matchesFilter;
@@ -494,7 +492,8 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
     }
   };
 
-  const openDetailSheet = (s: StudentItem) => {
+  const openDetailSheet = (s: StudentItem, addParent = false) => {
+    setAddParentNow(addParent);
     setDetailSheet(s);
     loadDocuments(s.id);
   };
@@ -592,10 +591,10 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
     setLastName('');
     setEmail('');
     setPhone('');
+    setAdmissionNo('');
     setRollNoOrUSN('');
     setPassword('');
     setShowPassword(false);
-    setExcludedFeeIds(new Set());
     // Both schools and colleges pick a real class-section row by default; a
     // bare department label would not resolve to a class.
     const first = classSectionOptions[0];
@@ -614,63 +613,44 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
   };
 
   const handleCreate = async () => {
-    if (!firstName || !lastName || !email) {
-      Alert.alert('Missing Fields', 'First Name, Last Name, and Email are required.');
+    if (!firstName.trim() || !lastName.trim() || (isCollege && !email.trim())) {
+      Alert.alert('Missing Fields', isCollege ? 'First Name, Last Name, and Email are required.' : 'First Name and Last Name are required.');
       return;
     }
     setSubmitting(true);
     try {
       const res: any = await onCreateStudent({
-        firstName,
-        lastName,
-        email,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: isCollege ? email.trim() : undefined,
         phone: phone.trim() || undefined,
+        admissionNo: admissionNo.trim() || undefined,
         rollNoOrUSN: rollNoOrUSN.trim() || undefined,
         department: dept,
         academicYear: isCollege ? year : (section || year),
         section,
-        password: password || undefined,
+        password: (isCollege && password) || undefined,
         sessionId: sessionIdByName(sessionName),
       });
-      // Create a pending due for every fee the admin left ticked.
       const studentId = res?.id || res?.user?.id;
-      let feesAdded = 0;
-      let feeFailures = 0;
-      if (studentId) {
-        for (const fee of applicableFees) {
-          if (excludedFeeIds.has(fee.id)) continue;
-          try {
-            await createFeePaymentApi({
-              feeStructureId: fee.id,
-              studentId,
-              amount: Number(fee.amount) || 0,
-              status: 'pending',
-              notes: 'Assigned when the student was created',
-            });
-            feesAdded += 1;
-          } catch {
-            feeFailures += 1;
-          }
-        }
-      }
       setCreateModalOpen(false);
       setFirstName(''); setLastName(''); setEmail(''); setPhone(''); setRollNoOrUSN('');
       setSessionName('');
       setPassword('');
-      setExcludedFeeIds(new Set());
       const message = res?.tempPassword
         ? `Student account created! Temporary password (shown once): ${res.tempPassword}\n\nShare it securely — the student must change it at first login.`
         : password
           ? `Student account created! They can log in with the password you set: ${password.trim()}`
           : 'Student account created! They can log in with the institution default password.';
-      const feeNote =
-        feesAdded > 0
-          ? `\n\n${feesAdded} fee due${feesAdded === 1 ? '' : 's'} added for this student.` +
-            (feeFailures > 0 ? ` ${feeFailures} could not be added — add them from Fees.` : '')
-          : feeFailures > 0
-            ? `\n\n${feeFailures} fee could not be added — add them from Fees.`
-            : '';
-      Alert.alert('Success', message + feeNote);
+      if (isCollege || !studentId) {
+        Alert.alert('Success', (isCollege ? message : 'Student added.'));
+        return;
+      }
+      const added: StudentItem = { ...res, email: '', rollNoOrUSN: res.rollNoOrUSN || '', department: dept, academicYear: year, section };
+      Alert.alert('Student Added', `Add ${added.fullName}'s parent now so they can sign in?`, [
+        { text: 'Later', style: 'cancel' },
+        { text: 'Add Parent', onPress: () => openDetailSheet(added, true) },
+      ]);
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to create student');
     } finally {
@@ -773,7 +753,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
       <View style={styles.headerBar}>
         <View style={styles.searchBox}>
           <MaterialCommunityIcons name="magnify" size={20} color="#6B6B6B" />
-          <TextInput style={styles.searchInput} placeholder="Search by name, email, USN..." value={search} onChangeText={updateSearch} />
+          <TextInput style={styles.searchInput} placeholder={isCollege ? "Search by name, email, USN..." : "Search by name, roll or admission no..."} value={search} onChangeText={updateSearch} />
         </View>
       </View>
 
@@ -881,7 +861,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                 </View>
                 <View style={styles.studentDetails}>
                   <Text style={styles.studentName} numberOfLines={1}>{stud.fullName}</Text>
-                  <Text style={styles.studentEmail} numberOfLines={1}>{stud.email}</Text>
+                  {!!stud.email && <Text style={styles.studentEmail} numberOfLines={1}>{stud.email}</Text>}
                   {!!meta && <Text style={styles.studentMeta} numberOfLines={1}>{meta}</Text>}
                 </View>
                 {!selectMode && <MaterialCommunityIcons name="chevron-right" size={20} color="#C9C5B8" />}
@@ -921,46 +901,59 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                 </View>
               </View>
 
-              <View style={styles.formDivider} />
-              <Text style={styles.sectionHeader}>Account</Text>
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Email Address *</Text>
-                <View style={styles.inputWithIcon}>
-                  <MaterialCommunityIcons name="email-outline" size={16} color="#9CA3AF" />
-                  <TextInput style={styles.inputIconText} placeholder="aarav@school.edu" placeholderTextColor="#9CA3AF" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-                </View>
-              </View>
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Phone Number</Text>
-                <View style={styles.inputWithIcon}>
-                  <MaterialCommunityIcons name="phone-outline" size={16} color="#9CA3AF" />
-                  <TextInput style={styles.inputIconText} placeholder="e.g. 98765 43210" placeholderTextColor="#9CA3AF" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-                </View>
-              </View>
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Temporary Password</Text>
-                <View style={styles.inputWithIcon}>
-                  <MaterialCommunityIcons name="lock-outline" size={16} color="#9CA3AF" />
-                  <TextInput
-                    style={styles.inputIconText}
-                    value={password}
-                    onChangeText={setPassword}
-                    secureTextEntry={!showPassword}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    autoComplete="new-password"
-                    placeholder="Leave empty to use the default or generate one"
-                    placeholderTextColor="#9CA3AF"
-                  />
-                  <TouchableOpacity onPress={() => setShowPassword((s) => !s)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <MaterialCommunityIcons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={16} color="#6B6B6B" />
-                  </TouchableOpacity>
-                </View>
-                <Text style={styles.hintText}>Student will change password on first login.</Text>
-              </View>
+              {isCollege && (
+                <>
+                  <View style={styles.formDivider} />
+                  <Text style={styles.sectionHeader}>Account</Text>
+                  <View style={styles.formGroup}>
+                    <Text style={styles.label}>Email Address *</Text>
+                    <View style={styles.inputWithIcon}>
+                      <MaterialCommunityIcons name="email-outline" size={16} color="#9CA3AF" />
+                      <TextInput style={styles.inputIconText} placeholder="aarav@school.edu" placeholderTextColor="#9CA3AF" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+                    </View>
+                  </View>
+                  <View style={styles.formGroup}>
+                    <Text style={styles.label}>Phone Number</Text>
+                    <View style={styles.inputWithIcon}>
+                      <MaterialCommunityIcons name="phone-outline" size={16} color="#9CA3AF" />
+                      <TextInput style={styles.inputIconText} placeholder="e.g. 98765 43210" placeholderTextColor="#9CA3AF" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+                    </View>
+                  </View>
+                  <View style={styles.formGroup}>
+                    <Text style={styles.label}>Temporary Password</Text>
+                    <View style={styles.inputWithIcon}>
+                      <MaterialCommunityIcons name="lock-outline" size={16} color="#9CA3AF" />
+                      <TextInput
+                        style={styles.inputIconText}
+                        value={password}
+                        onChangeText={setPassword}
+                        secureTextEntry={!showPassword}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        autoComplete="new-password"
+                        placeholder="Leave empty to use the default or generate one"
+                        placeholderTextColor="#9CA3AF"
+                      />
+                      <TouchableOpacity onPress={() => setShowPassword((s) => !s)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <MaterialCommunityIcons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={16} color="#6B6B6B" />
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={styles.hintText}>Student will change password on first login.</Text>
+                  </View>
+                </>
+              )}
 
               <View style={styles.formDivider} />
               <Text style={styles.sectionHeader}>Academic Details</Text>
+              {!isCollege && (
+                <View style={styles.formGroup}>
+                  <Text style={styles.label}>Admission Number</Text>
+                  <View style={styles.inputWithIcon}>
+                    <MaterialCommunityIcons name="card-account-details-outline" size={16} color="#9CA3AF" />
+                    <TextInput style={styles.inputIconText} placeholder="e.g. ADM-1024" placeholderTextColor="#9CA3AF" value={admissionNo} onChangeText={setAdmissionNo} />
+                  </View>
+                </View>
+              )}
               <View style={styles.formGroup}>
                 <Text style={styles.label}>{isCollege ? 'USN' : 'Roll Number'}</Text>
                 <View style={styles.inputWithIcon}>
@@ -996,24 +989,18 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                   <View style={styles.formDivider} />
                   <Text style={styles.sectionHeader}>Fees</Text>
                   <Text style={styles.hintText}>
-                    Each ticked fee becomes a pending due when the student is created.
+                    These fees are added to every student in this class automatically.
                   </Text>
                   {applicableFees.map((fee) => {
-                    const ticked = !excludedFeeIds.has(fee.id);
                     const feeMeta = [fee.term, fee.dueDate ? `Due ${fee.dueDate}` : ''].filter(Boolean).join(' · ');
                     return (
-                      <TouchableOpacity key={fee.id} style={styles.feeRow} activeOpacity={0.7} onPress={() => toggleFee(fee.id)}>
-                        <MaterialCommunityIcons
-                          name={ticked ? 'checkbox-marked' : 'checkbox-blank-outline'}
-                          size={20}
-                          color={ticked ? '#1A1B1C' : '#9CA3AF'}
-                        />
-                        <View style={{ flex: 1, marginLeft: 10 }}>
+                      <View key={fee.id} style={styles.feeRow}>
+                        <View style={{ flex: 1 }}>
                           <Text style={styles.feeRowTitle} numberOfLines={1}>{fee.title}</Text>
                           {!!feeMeta && <Text style={styles.feeRowMeta}>{feeMeta}</Text>}
                         </View>
                         <Text style={styles.feeRowAmount}>₹{(Number(fee.amount) || 0).toLocaleString('en-IN')}</Text>
-                      </TouchableOpacity>
+                      </View>
                     );
                   })}
                 </>
@@ -1044,7 +1031,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.detailName} numberOfLines={1}>{detailSheet.fullName}</Text>
-                    <Text style={styles.detailEmail} numberOfLines={1}>{detailSheet.email}</Text>
+                    {!!detailSheet.email && <Text style={styles.detailEmail} numberOfLines={1}>{detailSheet.email}</Text>}
                   </View>
                 </View>
                 <TouchableOpacity onPress={() => setDetailSheet(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -1136,13 +1123,25 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                   </View>
                 </View>
 
+                <StudentParentsSection
+                  key={detailSheet.id}
+                  studentId={detailSheet.id}
+                  studentName={detailSheet.fullName}
+                  startAdding={addParentNow}
+                  onAdded={onRefresh}
+                />
+
                 <View style={styles.detailSection}>
                   <Text style={styles.detailSectionTitle}>Status</Text>
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Profile</Text>
-                    <Text style={[styles.detailValue, { color: detailSheet.profileCompleted ? '#16A34A' : '#D97706' }]}>
-                      {detailSheet.profileCompleted ? 'Complete' : 'Pending'}
-                    </Text>
+                    <Text style={styles.detailLabel}>{detailSheet.email ? 'Profile' : 'Login'}</Text>
+                    {detailSheet.email ? (
+                      <Text style={[styles.detailValue, { color: detailSheet.profileCompleted ? '#16A34A' : '#D97706' }]}>
+                        {detailSheet.profileCompleted ? 'Complete' : 'Pending'}
+                      </Text>
+                    ) : (
+                      <Text style={styles.detailValue}>Parents sign in</Text>
+                    )}
                   </View>
                   {detailSheet.graduatedAt && (
                     <View style={styles.detailRow}>
@@ -1183,10 +1182,12 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                       <MaterialCommunityIcons name="pencil" size={18} color="#F4C430" />
                       <Text style={styles.detailActionText}>Edit</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.detailActionBtn} onPress={() => { setDetailSheet(null); confirmResetPassword(detailSheet); }}>
-                      <MaterialCommunityIcons name="key-variant" size={18} color="#D97706" />
-                      <Text style={[styles.detailActionText, { color: '#D97706' }]}>Password</Text>
-                    </TouchableOpacity>
+                    {!!detailSheet.email && (
+                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => { setDetailSheet(null); confirmResetPassword(detailSheet); }}>
+                        <MaterialCommunityIcons name="key-variant" size={18} color="#D97706" />
+                        <Text style={[styles.detailActionText, { color: '#D97706' }]}>Password</Text>
+                      </TouchableOpacity>
+                    )}
                     <TouchableOpacity style={styles.detailActionBtn} onPress={() => { setDetailSheet(null); setPromoteModal({ students: [detailSheet] }); }}>
                       <MaterialCommunityIcons name="arrow-up-bold" size={18} color="#16A34A" />
                       <Text style={[styles.detailActionText, { color: '#16A34A' }]}>Promote</Text>
@@ -1233,10 +1234,12 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
                   <TextInput style={styles.input} value={editLastName} onChangeText={setEditLastName} />
                 </View>
               </View>
-              <View style={styles.formGroup}>
-                <Text style={styles.label}>Email</Text>
-                <TextInput style={styles.input} value={editEmail} onChangeText={setEditEmail} keyboardType="email-address" autoCapitalize="none" />
-              </View>
+              {!!editModal?.email && (
+                <View style={styles.formGroup}>
+                  <Text style={styles.label}>Email</Text>
+                  <TextInput style={styles.input} value={editEmail} onChangeText={setEditEmail} keyboardType="email-address" autoCapitalize="none" />
+                </View>
+              )}
               <View style={styles.nameRow}>
                 <DateField style={styles.nameField} label="Date of Birth" value={editDob} onChange={setEditDob} />
                 <DateField style={styles.nameField} label="Admission Date" value={editAdmissionDate} onChange={setEditAdmissionDate} />
@@ -1388,6 +1391,7 @@ export const AdminStudentsView: React.FC<AdminStudentsViewProps> = ({
         visible={importOpen}
         onClose={() => setImportOpen(false)}
         type="student"
+        recordsOnly={!isCollege}
         onImported={onRefresh}
       />
     </View>

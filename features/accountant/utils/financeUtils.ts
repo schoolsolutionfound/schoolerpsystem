@@ -3,6 +3,7 @@
  * @description Shared utility functions for the Finance & Accounting module.
  */
 
+import { findExpenseCategory } from './expenseCategories';
 import { findFeeCategory } from '../../shared/components/fees/feeCategories';
 
 /** Formats a numeric amount as an Indian-Rupee string. */
@@ -54,7 +55,9 @@ export const getExpenseCategoryLabel = (cat: string): string => {
     case 'utility':         return 'Utilities & Bills';
     case 'maintenance':     return 'Campus Maintenance';
     case 'other':           return 'Other Expense';
-    default:                return cat ? humanizeCategory(cat) : 'Unspecified';
+    default:
+      if (cat?.startsWith('opt_')) return findExpenseCategory(cat)?.label ?? 'Other Expense';
+      return cat ? humanizeCategory(cat) : 'Unspecified';
   }
 };
 

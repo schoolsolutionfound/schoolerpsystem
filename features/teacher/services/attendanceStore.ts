@@ -45,6 +45,9 @@ interface AttendanceStoreState {
   clearMarkedAttendance: () => void;
 }
 
+/** Two real timetable periods are compared by id; the class and subject can repeat in a day. */
+const arePeriodIds = (a?: string, b?: string) => Boolean(a?.startsWith('ts_') && b?.startsWith('ts_'));
+
 export const useAttendanceStore = create<AttendanceStoreState>()(
   persist(
     (set, get) => ({
@@ -56,6 +59,7 @@ export const useAttendanceStore = create<AttendanceStoreState>()(
           const filtered = state.markedPeriods.filter((p) => {
             if (p.date !== record.date) return true;
             if (p.slotId && record.slotId && p.slotId === record.slotId) return false;
+            if (arePeriodIds(p.slotId, record.slotId)) return true;
             if (
               p.className &&
               record.className &&
@@ -87,6 +91,7 @@ export const useAttendanceStore = create<AttendanceStoreState>()(
           if (p.date !== date) return false;
           // Match by slotId
           if (p.slotId && slotId && p.slotId === slotId) return true;
+          if (arePeriodIds(p.slotId, slotId)) return false;
 
           // Match by Class and Subject
           if (
@@ -113,6 +118,7 @@ export const useAttendanceStore = create<AttendanceStoreState>()(
         return markedPeriods.find((p) => {
           if (p.date !== date) return false;
           if (p.slotId && slotId && p.slotId === slotId) return true;
+          if (arePeriodIds(p.slotId, slotId)) return false;
           if (
             Boolean(className) &&
             Boolean(p.className) &&

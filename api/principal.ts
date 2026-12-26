@@ -318,6 +318,7 @@ export async function fetchPrincipalStaffDirectoryApi(): Promise<PrincipalStaffM
         email: t.email || '',
         phone: t.phone || undefined,
         designation: desig,
+        role: String(t.role || '').toLowerCase(),
         department: t.department || parsedScope.department || undefined,
         assignedClass: t.assignedClass || parsedScope.assignedClass || undefined,
         attendanceToday,
@@ -436,7 +437,9 @@ export async function fetchSchoolNoticesApi(): Promise<SchoolNotice[]> {
     targetAudience: deriveNoticeAudienceFromRow(a),
     department: a.department || '',
     publishedDate: toIsoDateOnly(a.publishAt || a.createdAt),
-    author: a.authorName || a.createdByName || '',
+    publishedAt: a.publishAt || a.createdAt,
+    classNames: (Array.isArray(a.targets) ? a.targets : []).map((t: any) => t?.className).filter(Boolean).join(', '),
+    author: a.authorName || a.createdByName || a.postedByName || '',
     acknowledgedCount: Number(a.readCount) || 0,
   }));
 }
@@ -464,6 +467,7 @@ export async function createSchoolNoticeApi(
     targetAudience: notice.targetAudience,
     department: a?.department || notice.department || '',
     publishedDate: toIsoDateOnly(a?.publishAt || a?.createdAt),
+    publishedAt: a?.publishAt || a?.createdAt,
     author: a?.authorName || a?.createdByName || '',
     acknowledgedCount: 0,
   };

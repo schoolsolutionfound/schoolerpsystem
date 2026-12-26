@@ -15,6 +15,10 @@ import {
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
+import { DropdownSelect } from '../../admin/components/DropdownSelect';
+import { DateField } from '../formFields/DateField';
+import { TimeField } from '../formFields/TimeField';
+import { minutesOfDay, parseTime, splitRange } from '../formFields/timeRange';
 import { useQuery } from '@tanstack/react-query';
 import { useConfigStore } from '../../../store/useConfigStore';
 import { useUserStore } from '../../../store/useUserStore';
@@ -22,6 +26,8 @@ import {
   createCalendarEventApi,
   deleteCalendarEventApi,
   fetchCalendarEventsApi,
+  fetchOrganisersApi,
+  fetchVenuesApi,
   updateCalendarEventApi,
   type CalendarEventDto,
   type CalendarEventType,
@@ -31,6 +37,8 @@ export type EventType = CalendarEventType;
 export type CalendarEvent = CalendarEventDto;
 
 const NO_EVENTS: CalendarEvent[] = [];
+/** The venue choice that lets a place be typed in. */
+const OTHER = '__other__';
 
 interface AcademicCalendarEventsViewProps {
   userRole?: 'principal' | 'hod' | 'admin' | 'hr';
@@ -153,10 +161,36 @@ export const AcademicCalendarEventsView: React.FC<AcademicCalendarEventsViewProp
   const [deptDropdownOpen, setDeptDropdownOpen] = useState(false);
   const [formStartDate, setFormStartDate] = useState('');
   const [formEndDate, setFormEndDate] = useState('');
-  const [formTime, setFormTime] = useState('');
+  const [formFrom, setFormFrom] = useState('');
+  const [formTo, setFormTo] = useState('');
+  // Older events may have a time that was typed freely; it stays until a new one is picked.
+  const [formOldTime, setFormOldTime] = useState('');
+  const [otherVenue, setOtherVenue] = useState(false);
   const [formVenue, setFormVenue] = useState('');
   const [formOrganizer, setFormOrganizer] = useState('');
   const [formDescription, setFormDescription] = useState('');
+
+  const formOptions = useQuery({
+    queryKey: ['calendar-form-options', email],
+    queryFn: async () => {
+      const [venues, organisers] = await Promise.all([fetchVenuesApi(), fetchOrganisersApi()]);
+      return { venues: venues.filter((v) => v.active).map((v) => v.label), organisers };
+    },
+    enabled: modalVisible,
+    staleTime: 0,
+  });
+  const optionsLoading = formOptions.isLoading;
+  const optionsError = !!formOptions.error;
+  // An event being edited keeps its venue and organiser even if they are no longer in the lists.
+  const venueNames = useMemo(() => {
+    const names = formOptions.data?.venues ?? [];
+    return formVenue && !otherVenue && !names.includes(formVenue) ? [formVenue, ...names] : names;
+  }, [formOptions.data, formVenue, otherVenue]);
+  const organiserOptions = useMemo(() => {
+    const staff = formOptions.data?.organisers ?? [];
+    const list = [...new Map(staff.map((o) => [o.fullName, { key: o.fullName, label: o.role === 'hod' ? `${o.fullName} (HOD)` : o.fullName }])).values()];
+    return formOrganizer && !list.some((o) => o.key === formOrganizer) ? [{ key: formOrganizer, label: formOrganizer }, ...list] : list;
+  }, [formOptions.data, formOrganizer]);
 
   const isPrincipalOrAdmin = userRole === 'principal' || userRole === 'admin' || userRole === 'hr' || canManageAll;
 
@@ -179,7 +213,10 @@ export const AcademicCalendarEventsView: React.FC<AcademicCalendarEventsViewProp
     setDeptDropdownOpen(false);
     setFormStartDate('');
     setFormEndDate('');
-    setFormTime('');
+    setFormFrom('');
+    setFormTo('');
+    setFormOldTime('');
+    setOtherVenue(false);
     setFormVenue('');
     setFormOrganizer('');
     setFormDescription('');
@@ -196,7 +233,11 @@ export const AcademicCalendarEventsView: React.FC<AcademicCalendarEventsViewProp
     setDeptDropdownOpen(false);
     setFormStartDate(evt.startDate);
     setFormEndDate(evt.endDate);
-    setFormTime(evt.time || '');
+    const range = splitRange(evt.time || '');
+    setFormFrom(range.start);
+    setFormTo(range.end);
+    setFormOldTime(range.other);
+    setOtherVenue(false);
     setFormVenue(evt.venue);
     setFormOrganizer(evt.organizer);
     setFormDescription(evt.description);
@@ -210,14 +251,30 @@ export const AcademicCalendarEventsView: React.FC<AcademicCalendarEventsViewProp
       return;
     }
 
+    const endDate = formEndDate.trim() || formStartDate.trim();
+    if (endDate < formStartDate) {
+      Alert.alert('Check the Dates', 'The end date is before the start date.');
+      return;
+    }
+    if (formTo && !formFrom) {
+      Alert.alert('Check the Time', 'Choose the time the event starts.');
+      return;
+    }
+    const from = parseTime(formFrom);
+    const to = parseTime(formTo);
+    if (from && to && endDate === formStartDate && minutesOfDay(to) <= minutesOfDay(from)) {
+      Alert.alert('Check the Time', 'The event ends before it starts.');
+      return;
+    }
+
     const input: Omit<CalendarEvent, 'id'> = {
       title: formTitle.trim(),
       type: formType,
       scope: formScope,
       department: formScope === 'department' ? formDept : undefined,
       startDate: formStartDate.trim(),
-      endDate: formEndDate.trim() || formStartDate.trim(),
-      time: formTime.trim(),
+      endDate,
+      time: formFrom ? [formFrom, formTo].filter(Boolean).join(' - ') : formOldTime,
       venue: formVenue.trim(),
       organizer: formOrganizer.trim(),
       description: formDescription.trim(),
@@ -679,62 +736,64 @@ export const AcademicCalendarEventsView: React.FC<AcademicCalendarEventsViewProp
 
               {/* Dates & Time */}
               <View style={styles.modalRowFields}>
-                <View style={[styles.modalFieldGroup, { flex: 1 }]}>
-                  <Text style={styles.modalLabel}>Start Date (YYYY-MM-DD) *</Text>
-                  <TextInput
-                    style={styles.modalInput}
-                    placeholder="2026-11-02"
-                    placeholderTextColor="#9CA3AF"
-                    value={formStartDate}
-                    onChangeText={setFormStartDate}
-                  />
-                </View>
-
-                <View style={[styles.modalFieldGroup, { flex: 1 }]}>
-                  <Text style={styles.modalLabel}>End Date (YYYY-MM-DD)</Text>
-                  <TextInput
-                    style={styles.modalInput}
-                    placeholder="2026-11-03"
-                    placeholderTextColor="#9CA3AF"
-                    value={formEndDate}
-                    onChangeText={setFormEndDate}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.modalFieldGroup}>
-                <Text style={styles.modalLabel}>Time Range / Schedule</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  placeholder="e.g. 09:30 AM - 04:30 PM"
-                  placeholderTextColor="#9CA3AF"
-                  value={formTime}
-                  onChangeText={setFormTime}
+                <DateField
+                  label="Start date"
+                  required
+                  placeholder="Select date"
+                  value={formStartDate}
+                  onChange={(d) => {
+                    setFormStartDate(d);
+                    if (d && formEndDate && formEndDate < d) setFormEndDate(d);
+                  }}
+                  style={styles.modalHalf}
                 />
+                <DateField label="End date" placeholder="Same day" value={formEndDate} onChange={setFormEndDate} style={styles.modalHalf} />
               </View>
+              <View style={styles.modalRowFields}>
+                <TimeField label="From" value={formFrom} onChange={setFormFrom} style={styles.modalHalf} />
+                <TimeField label="To" value={formTo} onChange={setFormTo} style={styles.modalHalf} />
+              </View>
+              {formOldTime && !formFrom ? <Text style={styles.modalHint}>Current time: {formOldTime}</Text> : null}
 
               {/* Venue & Organizer */}
-              <View style={styles.modalFieldGroup}>
-                <Text style={styles.modalLabel}>Venue / Location *</Text>
+              <DropdownSelect
+                variant="dialog"
+                label="Venue *"
+                menuTitle="Venue"
+                placeholder={optionsLoading ? 'Loading venues...' : 'Select a venue'}
+                value={otherVenue ? OTHER : formVenue}
+                options={[...venueNames, { key: OTHER, label: 'Another place...' }]}
+                onChange={(v) => {
+                  setOtherVenue(v === OTHER);
+                  setFormVenue(v === OTHER ? '' : v);
+                }}
+              />
+              {otherVenue ? (
                 <TextInput
                   style={styles.modalInput}
-                  placeholder="e.g. Main Auditorium, Seminar Hall, Tech Center"
+                  placeholder="Type the place"
                   placeholderTextColor="#9CA3AF"
                   value={formVenue}
                   onChangeText={setFormVenue}
+                  maxLength={300}
+                  accessibilityLabel="Place"
                 />
-              </View>
+              ) : null}
+              {!optionsLoading && !venueNames.length ? (
+                <Text style={styles.modalHint}>
+                  {optionsError ? 'The venues could not be loaded.' : 'No venues yet. The admin can add them in Settings.'}
+                </Text>
+              ) : null}
 
-              <View style={styles.modalFieldGroup}>
-                <Text style={styles.modalLabel}>In-Charge / Organizer</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  placeholder="e.g. HOD Computer Science or Principal Office"
-                  placeholderTextColor="#9CA3AF"
-                  value={formOrganizer}
-                  onChangeText={setFormOrganizer}
-                />
-              </View>
+              <DropdownSelect
+                variant="dialog"
+                label="Organiser"
+                menuTitle="Organiser"
+                placeholder={optionsLoading ? 'Loading staff...' : 'Select a teacher or HOD'}
+                value={formOrganizer}
+                options={[{ key: '', label: 'None' }, ...organiserOptions]}
+                onChange={setFormOrganizer}
+              />
 
               {/* Description */}
               <View style={styles.modalFieldGroup}>
@@ -1436,6 +1495,8 @@ const styles = StyleSheet.create({
     color: '#111827',
     fontFamily: FontFamily.regular,
   },
+  modalHalf: { flex: 1, minWidth: 0 },
+  modalHint: { fontSize: 12, lineHeight: 17, color: '#6B7280', fontFamily: FontFamily.regular },
   modalTextArea: {
     height: 74,
     paddingVertical: 8,

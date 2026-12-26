@@ -15,7 +15,7 @@ import { FontFamily } from '../../../constants/fonts';
 import { StudentMarksCardReport } from './reports/StudentMarksCardReport';
 import { AttendanceStudentReport } from './reports/AttendanceStudentReport';
 import { TeacherReportsSkeleton } from './skeletons';
-import { loadTeacherClassSubjects } from '../utils/teacherClasses';
+import { loadMyClasses } from '../utils/teacherClasses';
 
 export type ReportTabType = 'marks-card' | 'attendance';
 
@@ -24,9 +24,7 @@ export interface TeacherClassCard {
   className: string;
   sectionName: string;
   subjectName?: string;
-  studentCount?: number;
 }
-
 
 export const TeacherReportsView: React.FC = () => {
   // Step 1: Selected class card. When null, displays the classes taken by the teacher.
@@ -43,18 +41,22 @@ export const TeacherReportsView: React.FC = () => {
 
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   // Load teacher's classes
   const loadClasses = useCallback(async () => {
+    setLoadError('');
     try {
-      // Reports are per class, so list each class once.
-      const byClass = new Map<string, TeacherClassCard>();
-      (await loadTeacherClassSubjects()).forEach((c) => {
-        if (!byClass.has(c.classSectionId)) byClass.set(c.classSectionId, c);
-      });
-      setTeacherClasses(Array.from(byClass.values()));
-    } catch {
-      // Keep whatever was already listed
+      setTeacherClasses(
+        (await loadMyClasses()).map((c) => ({
+          id: c.id,
+          className: c.className,
+          sectionName: c.sectionName,
+          subjectName: [c.isClassTeacher ? 'Class teacher' : '', c.subjects.join(', ')].filter(Boolean).join(' · '),
+        }))
+      );
+    } catch (err: any) {
+      setLoadError(err?.message || 'Could not load your classes. Pull down to try again.');
     } finally {
       setLoading(false);
     }
@@ -135,7 +137,7 @@ export const TeacherReportsView: React.FC = () => {
           <View style={styles.sectionTitleRow}>
             <Text style={styles.sectionTitleText}>CLASSES TAKEN BY YOU</Text>
             <Text style={styles.classCountText}>
-              {filteredTeacherClasses.length} {filteredTeacherClasses.length === 1 ? 'Class' : 'Classes'}
+              {loading ? '...' : `${filteredTeacherClasses.length} ${filteredTeacherClasses.length === 1 ? 'Class' : 'Classes'}`}
             </Text>
           </View>
 
@@ -145,7 +147,9 @@ export const TeacherReportsView: React.FC = () => {
               <TeacherReportsSkeleton />
             ) : filteredTeacherClasses.length === 0 ? (
               <View style={styles.emptyClassesCard}>
-                <Text style={styles.emptyClassesText}>No matching classes found</Text>
+                <Text style={styles.emptyClassesText}>
+                  {loadError || (classSearchQuery.trim() ? 'No matching classes found' : 'No classes are assigned to you yet')}
+                </Text>
               </View>
             ) : (
               filteredTeacherClasses.map((item) => (
@@ -253,13 +257,13 @@ export const TeacherReportsView: React.FC = () => {
       <View style={styles.content}>
         {activeTab === 'marks-card' ? (
           <StudentMarksCardReport
-            initialClass={selectedClassCard.className}
-            initialSection={`Section ${selectedClassCard.sectionName}`}
+            key={selectedClassCard.id}
+            classSectionId={selectedClassCard.id}
           />
         ) : (
           <AttendanceStudentReport
-            initialClass={selectedClassCard.className}
-            initialSection={`Section ${selectedClassCard.sectionName}`}
+            key={selectedClassCard.id}
+            classSectionId={selectedClassCard.id}
           />
         )}
       </View>

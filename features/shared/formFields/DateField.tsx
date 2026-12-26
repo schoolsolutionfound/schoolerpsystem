@@ -174,9 +174,10 @@ const styles = StyleSheet.create({
   monthNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   monthBtn: { padding: 4 },
   monthLabel: { fontSize: 14, fontWeight: '700', fontFamily: FontFamily.bold, color: '#171717' },
-  dowRow: { flexDirection: 'row', marginBottom: 4 },
+  // Exactly seven days wide, so every date sits under its own weekday.
+  dowRow: { flexDirection: 'row', width: DAY * 7, alignSelf: 'center', marginBottom: 4 },
   dowText: { width: DAY, textAlign: 'center', fontSize: 11, fontWeight: '700', color: '#9CA3AF' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', width: DAY * 7, alignSelf: 'center' },
   dayCell: { width: DAY, height: DAY, alignItems: 'center', justifyContent: 'center', borderRadius: DAY / 2 },
   dayCellSel: { backgroundColor: '#F4C430' },
   dayCellToday: { borderWidth: 1, borderColor: '#F4C430' },

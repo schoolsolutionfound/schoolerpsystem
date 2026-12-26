@@ -1,5 +1,6 @@
 import { eq, and, or, isNull, desc, sql, gte, lte, inArray, count } from 'drizzle-orm';
 import { db } from '../shared/db/index.js';
+import { timetablesInForce, type BusyTeacher } from './teacherClash.js';
 import {
   academicSessions,
   classSections,
@@ -126,6 +127,7 @@ function toAttendanceRecord(r: AttendanceRecordRecord): AttendanceRecordRecord {
     timetableSlotId: r.timetableSlotId,
     date: r.date,
     takenByTeacherId: r.takenByTeacherId,
+    copiedFromSlotId: r.copiedFromSlotId ?? null,
     status: r.status || 'submitted',
     submittedAt: r.submittedAt,
     lockedAt: r.lockedAt,
@@ -843,10 +845,10 @@ export class AcademicsRepository {
     return timetableSlotMem.filter((r) => Boolean(r.classSectionId) && r.dayOfWeek !== undefined);
   }
 
-  public async getMaxTimetableVersion(classSectionId: string): Promise<number> {
+  public async getMaxTimetableVersion(classSectionId: string, executor?: any): Promise<number> {
     if (db) {
       try {
-        const rows = await db
+        const rows = await (executor ?? db)
           .select({ maxVersion: sql<number>`coalesce(max(${timetables.version}), 0)` })
           .from(timetables)
           .where(eq(timetables.classSectionId, classSectionId));
@@ -859,7 +861,42 @@ export class AcademicsRepository {
     return versions.length > 0 ? Math.max(...versions) : 0;
   }
 
-  public async createTimetable(data: any): Promise<TimetableRecord> {
+  /** Makes timetable changes of one school wait for each other until the transaction ends. */
+  public async lockTimetables(institutionCode: string, executor: any): Promise<void> {
+    if (executor) await executor.execute(sql`select pg_advisory_xact_lock(hashtext(${`timetables:${institutionCode.toLowerCase()}`}))`);
+  }
+
+  /** Lessons teachers have in the other classes from `date` on. Errors are not hidden, so a clash cannot slip through. */
+  public async listBusyTeachers(institutionCode: string, exceptClassId: string, date: string, executor?: any): Promise<BusyTeacher[]> {
+    const q = executor ?? db;
+    if (!q) return [];
+    const versions = await q
+      .select({
+        id: timetables.id,
+        classSectionId: timetables.classSectionId,
+        version: timetables.version,
+        effectiveFrom: sql<string>`${timetables.effectiveFrom}::text`,
+      })
+      .from(timetables)
+      .where(and(eq(timetables.institutionCode, institutionCode), sql`${timetables.classSectionId} <> ${exceptClassId}`));
+    const ids = timetablesInForce(versions, date);
+    if (!ids.length) return [];
+    return q
+      .select({
+        teacherId: timetableSlots.teacherId,
+        dayOfWeek: timetableSlots.dayOfWeek,
+        startTime: periods.startTime,
+        endTime: periods.endTime,
+        periodLabel: periods.label,
+        className: classSections.name,
+      })
+      .from(timetableSlots)
+      .innerJoin(periods, eq(periods.id, timetableSlots.periodId))
+      .innerJoin(classSections, eq(classSections.id, timetableSlots.classSectionId))
+      .where(inArray(timetableSlots.timetableId, ids));
+  }
+
+  public async createTimetable(data: any, executor?: any): Promise<TimetableRecord> {
     const record: TimetableRecord = {
       id: data.id || `tt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       institutionCode: data.institutionCode,
@@ -875,7 +912,7 @@ export class AcademicsRepository {
     };
     timetableMem.save(record);
     if (db) {
-      const [inserted] = await db.insert(timetables).values(record).onConflictDoNothing().returning();
+      const [inserted] = await (executor ?? db).insert(timetables).values(record).onConflictDoNothing().returning();
       if (inserted) return toTimetable(inserted);
       return record;
     }
@@ -953,12 +990,13 @@ export class AcademicsRepository {
     return timetableSlotMem.filter((r) => r.classSectionId === classSectionId && r.dayOfWeek === dayOfWeek);
   }
 
-  public async replaceSlotsForTimetable(timetableId: string, slots: any[]): Promise<TimetableSlotRecord[]> {
+  public async replaceSlotsForTimetable(timetableId: string, slots: any[], executor?: any): Promise<TimetableSlotRecord[]> {
     if (db) {
-      await db.delete(timetableSlots).where(eq(timetableSlots.timetableId, timetableId));
+      const q = executor ?? db;
+      await q.delete(timetableSlots).where(eq(timetableSlots.timetableId, timetableId));
       if (slots.length > 0) {
         const rows = slots.map((s) => ({ ...s, timetableId }));
-        const inserted = await db.insert(timetableSlots).values(rows).returning();
+        const inserted: TimetableSlotRecord[] = await q.insert(timetableSlots).values(rows).returning();
         inserted.forEach((r) => timetableSlotMem.save(toTimetableSlot(r)));
         return inserted;
       }
@@ -1008,6 +1046,25 @@ export class AcademicsRepository {
     return attendanceRecordMem.filter((r) => r.timetableSlotId === timetableSlotId && r.date === date)[0];
   }
 
+  /** Registers already saved for these periods on one date. */
+  public async listAttendanceRecordsForSlots(slotIds: string[], date: string, executor?: any): Promise<AttendanceRecordRecord[]> {
+    if (slotIds.length === 0) return [];
+    const q: typeof db = executor ?? db;
+    if (q) {
+      const rows = await q
+        .select()
+        .from(attendanceRecords)
+        .where(and(inArray(attendanceRecords.timetableSlotId, slotIds), eq(attendanceRecords.date, date)));
+      return rows.map((row) => toAttendanceRecord(row as AttendanceRecordRecord));
+    }
+    return attendanceRecordMem.filter((r) => slotIds.includes(r.timetableSlotId) && r.date === date);
+  }
+
+  /** Makes saves for one class and day wait for each other until the transaction ends. */
+  public async lockClassDay(classSectionId: string, date: string, executor: any): Promise<void> {
+    if (executor) await executor.execute(sql`select pg_advisory_xact_lock(hashtext(${`attendance:${classSectionId}:${date}`}))`);
+  }
+
   public async getAttendanceRecordById(id: string): Promise<AttendanceRecordRecord | undefined> {
     if (db) {
       try {
@@ -1033,6 +1090,7 @@ export class AcademicsRepository {
       timetableSlotId: data.timetableSlotId,
       date: data.date,
       takenByTeacherId: data.takenByTeacherId,
+      copiedFromSlotId: data.copiedFromSlotId ?? null,
       status: data.status || 'submitted',
       submittedAt: data.submittedAt || new Date(),
       lockedAt: data.lockedAt || null,
@@ -1047,6 +1105,7 @@ export class AcademicsRepository {
           target: [attendanceRecords.timetableSlotId, attendanceRecords.date],
           set: {
             takenByTeacherId: record.takenByTeacherId,
+            copiedFromSlotId: record.copiedFromSlotId,
             status: record.status,
             submittedAt: record.submittedAt,
             lockedAt: record.lockedAt,
@@ -1057,6 +1116,8 @@ export class AcademicsRepository {
       if (inserted) return toAttendanceRecord(inserted);
       return record;
     }
+    const saved = attendanceRecordMem.filter((r) => r.timetableSlotId === record.timetableSlotId && r.date === record.date)[0];
+    if (saved) record.id = saved.id;
     attendanceRecordMem.save(record);
     return record;
   }
@@ -1236,7 +1297,8 @@ export class AcademicsRepository {
   public async getClassAttendanceAggregates(
     classSectionId: string,
     fromDate: string,
-    toDate: string
+    toDate: string,
+    subjectIds?: string[] | null
   ): Promise<{
     days: { date: string; present: number; absent: number; late: number; excused: number; total: number }[];
     studentStats: { studentId: string; present: number; absent: number; late: number; excused: number; total: number }[];
@@ -1247,7 +1309,8 @@ export class AcademicsRepository {
         const baseWhere = and(
           eq(timetableSlots.classSectionId, classSectionId),
           gte(attendanceRecords.date, fromDate),
-          lte(attendanceRecords.date, toDate)
+          lte(attendanceRecords.date, toDate),
+          subjectIds ? inArray(timetableSlots.subjectId, subjectIds) : undefined
         );
         const statusFilter = (col: any, status: string) =>
           sql<number>`count(*) FILTER (WHERE ${col} = ${status})`;
@@ -1305,13 +1368,14 @@ export class AcademicsRepository {
         console.warn('[PostgreSQL Academics Warning] getClassAttendanceAggregates failed:', err.message);
       }
     }
-    return this.getClassAttendanceAggregatesMem(classSectionId, fromDate, toDate);
+    return this.getClassAttendanceAggregatesMem(classSectionId, fromDate, toDate, subjectIds);
   }
 
   private async getClassAttendanceAggregatesMem(
     classSectionId: string,
     fromDate: string,
-    toDate: string
+    toDate: string,
+    subjectIds?: string[] | null
   ) {
     const entries = attendanceEntryMem.getAll();
     const rows = entries
@@ -1320,6 +1384,7 @@ export class AcademicsRepository {
         const slot = record ? timetableSlotMem.getById(record.timetableSlotId) : undefined;
         const subject = slot ? subjectMem.getById(slot.subjectId) : undefined;
         if (!record || !slot || slot.classSectionId !== classSectionId) return null;
+        if (subjectIds && !subjectIds.includes(slot.subjectId)) return null;
         const ds = record.date ? new Date(record.date).toISOString().slice(0, 10) : '';
         if (ds < fromDate || ds > toDate) return null;
         return { studentId: e.studentId, status: e.attendanceStatus, date: ds, subjectId: slot.subjectId, subjectName: subject?.name || '' };

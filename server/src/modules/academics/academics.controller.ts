@@ -359,6 +359,16 @@ export async function createTimetableHandler(request: FastifyRequest, reply: Fas
   }
 }
 
+export async function getBusyTeachersHandler(request: FastifyRequest, reply: FastifyReply) {
+  try {
+    const { classSectionId } = request.query as { classSectionId?: string };
+    const data = await academicsService.listBusyTeachers(getInstCode(request), classSectionId || '', await todayFor(request));
+    return reply.send({ success: true, data });
+  } catch (err: any) {
+    return sendError(reply, err, 'Failed to check which teachers are free');
+  }
+}
+
 export async function getClassTimetableHandler(request: FastifyRequest, reply: FastifyReply) {
   try {
     const query = request.query as { classSectionId: string; date?: string };
@@ -578,11 +588,9 @@ export async function getClassAttendanceReportHandler(request: FastifyRequest, r
   try {
     const query = request.query as any;
     const classSectionId = query.classSectionId || '';
-    // classSectionId is optional — teachers get auto-resolved to their own class
     const data = await academicsService.getClassAttendanceReport(
       getInstCode(request),
       getUserId(request),
-      getRole(request),
       classSectionId,
       query.fromDate,
       query.toDate
@@ -594,6 +602,16 @@ export async function getClassAttendanceReportHandler(request: FastifyRequest, r
 }
 
 // ---------- Marks / Exams ----------
+
+export async function getClassMarksReportHandler(request: FastifyRequest, reply: FastifyReply) {
+  try {
+    const { classSectionId = '', examId = '' } = request.query as any;
+    const data = await academicsService.getClassMarksReport(getInstCode(request), getUserId(request), classSectionId, examId);
+    return reply.send({ success: true, data });
+  } catch (err: any) {
+    return sendError(reply, err, 'Failed to fetch marks report');
+  }
+}
 
 export async function listExamsHandler(request: FastifyRequest, reply: FastifyReply) {
   try {

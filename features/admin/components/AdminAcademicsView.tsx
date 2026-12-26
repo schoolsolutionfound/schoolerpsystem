@@ -554,7 +554,10 @@ function ClassesTab({ institutionType, departments, academicYears, sections, cla
   };
 
   const teacherName = (id: string) => teachers.find((t: any) => t.id === id)?.fullName || 'Unassigned';
-  const teacherOptions = [{ key: '', label: 'Unassigned' }, ...canTeach.map((t: any) => ({ key: t.id, label: t.fullName }))];
+  const teacherOptions = [{ key: '', label: 'Unassigned' }, ...canTeach.map((t: any) => {
+    const has = classSections.find((c: any) => c.classTeacherId === t.id);
+    return { key: t.id, label: has ? `${t.fullName} (${has.name})` : t.fullName };
+  })];
   const isSchool = institutionType !== 'college';
 
   const classFields = (isEdit: boolean) => {

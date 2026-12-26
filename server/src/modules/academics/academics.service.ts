@@ -1,7 +1,10 @@
 import { feeService } from '../fees/fee.service.js';
 import { academicsRepository } from './academics.repository.js';
 import { institutionService } from '../institutions/institution.service.js';
-import { adaptLegacySchoolClassSection } from '../shared/academicStructure.js';
+import { adaptLegacySchoolClassSection, normalizeInstitutionType } from '../shared/academicStructure.js';
+import { assertTeachersFree } from './teacherClash.js';
+import { attended, marksReportRows, reportSubjects } from './classReports.js';
+import { sessionByPeriod, type DaySession } from './attendanceSessions.js';
 import { db, withTransaction, dbFindUsersByInstitution, dbFindUserByIdOrUid, dbFindUsersByIdsOrUids, dbFindStudentByUsnInInstitution, dbFindStudentsByClassScope, dbFindStudentClassSectionId } from '../shared/db/index.js';
 import { getPrimaryParentChild } from '../users/parent-links.js';
 import { isCoveringSlot } from '../campus/transfer.service.js';
@@ -224,6 +227,22 @@ export class AcademicsService {
     }
   }
 
+  /** A teacher can be the class teacher of one class only. */
+  private assertOneClassPerTeacher(
+    sections: { id: string; name: string; classTeacherId?: string | null }[],
+    teacherId?: string,
+    exceptId?: string
+  ) {
+    const other = teacherId ? sections.find((s) => s.id !== exceptId && s.classTeacherId === teacherId) : undefined;
+    if (other) {
+      throw {
+        statusCode: 409,
+        code: 'ALREADY_CLASS_TEACHER',
+        message: `This teacher is already the class teacher of ${other.name}. Choose someone else, or remove them from ${other.name} first.`,
+      };
+    }
+  }
+
   public async createClassSection(institutionCode: string, input: CreateClassSectionInput) {
     const existingSections = await academicsRepository.listClassSections(institutionCode);
     this.assertClassNotTaken(existingSections, input);
@@ -236,6 +255,7 @@ export class AcademicsService {
         throw { statusCode: 400, code: 'INVALID_CLASS_TEACHER', message: 'This person is not a teacher. Choose another class teacher.' };
       }
     }
+    this.assertOneClassPerTeacher(existingSections, input.classTeacherId);
     const currentSession = await academicsRepository.getCurrentAcademicSession(institutionCode);
     return academicsRepository.createClassSection({ ...input, institutionCode, sessionId: currentSession?.id || '' });
   }
@@ -258,6 +278,9 @@ export class AcademicsService {
       const teacher = await this.findTeacher(institutionCode, input.classTeacherId);
       if (!teacher) {
         throw { statusCode: 400, code: 'INVALID_CLASS_TEACHER', message: 'This person is not a teacher. Choose another class teacher.' };
+      }
+      if (input.classTeacherId !== existing.classTeacherId) {
+        this.assertOneClassPerTeacher(await academicsRepository.listClassSections(institutionCode), input.classTeacherId, id);
       }
     }
     return academicsRepository.updateClassSection(id, input);
@@ -361,6 +384,20 @@ export class AcademicsService {
 
     if (existing.teacherId === input.teacherId) {
       return existing;
+    }
+
+    // The new teacher takes over these periods, so they must be free then.
+    const today = todayInZone(await getInstitutionTimezone(institutionCode));
+    const effective = await academicsRepository.getEffectiveTimetable(existing.classSectionId, today);
+    const lessons = effective
+      ? (await academicsRepository.listSlotsForTimetable(effective.id)).filter((s) => s.subjectId === existing.subjectId)
+      : [];
+    if (lessons.length) {
+      const [busy, periodList] = await Promise.all([
+        academicsRepository.listBusyTeachers(institutionCode, existing.classSectionId, today),
+        academicsRepository.listPeriods(institutionCode),
+      ]);
+      assertTeachersFree(lessons.map((l) => ({ ...l, teacherId: input.teacherId })), busy, periodList, () => teacher.fullName);
     }
 
     const updated = await academicsRepository.updateSubjectTeacher(id, { teacherId: input.teacherId });
@@ -491,7 +528,12 @@ export class AcademicsService {
       remarks: e.remarks || '',
     }));
 
+    // In a school, one register covers the whole morning or afternoon.
+    const session = await this.findSessionSlots(institutionCode, slot, input.date);
+    let filledPeriods = 0;
+
     const writeAttendance = async (tx: any) => {
+      await academicsRepository.lockClassDay(slot.classSectionId, input.date, tx);
       const record = await academicsRepository.upsertAttendanceRecord(
         {
           institutionCode,
@@ -524,6 +566,13 @@ export class AcademicsService {
       const rows = [...entryRows, ...movedAway].map((e) => ({ ...e, attendanceRecordId: record.id }));
       await academicsRepository.replaceEntriesForRecord(record.id, rows, tx);
       await this.autoLockIfPastEndOfDay(record.id, input.date, tx);
+      filledPeriods = await this.fillSession(
+        { institutionCode, sourceSlotId: slot.id, date: input.date, teacherId: teacher.id },
+        session?.slotIds || [],
+        input.entries,
+        validStudentIds,
+        tx
+      );
       return { record, changedEntries };
     };
 
@@ -534,7 +583,93 @@ export class AcademicsService {
       status: record.status,
       entriesCount: input.entries.length,
       changedEntries,
+      session: session?.name || null,
+      filledPeriods,
     };
+  }
+
+  /**
+   * The other periods this class has in the same half of the day. Schools only:
+   * colleges mark every lecture separately.
+   */
+  private async findSessionSlots(
+    institutionCode: string,
+    slot: { id: string; timetableId: string; classSectionId: string; periodId: string; dayOfWeek: number },
+    date: string
+  ): Promise<{ name: DaySession; slotIds: string[] } | null> {
+    const inst = await institutionService.getInstitutionByCode(institutionCode).catch(() => undefined);
+    if (!inst || normalizeInstitutionType(inst.institutionType) !== 'school') return null;
+    if (new Date(`${date}T00:00:00Z`).getUTCDay() !== slot.dayOfWeek) return null;
+    const effective = await academicsRepository.getEffectiveTimetable(slot.classSectionId, date);
+    if (effective?.id !== slot.timetableId) return null;
+
+    const sessions = sessionByPeriod(await academicsRepository.listPeriods(institutionCode));
+    const name = sessions.get(slot.periodId);
+    if (!name) return null;
+    const slotIds = (await academicsRepository.listSlotsForTimetable(slot.timetableId))
+      .filter((s) => s.dayOfWeek === slot.dayOfWeek && s.id !== slot.id && sessions.get(s.periodId) === name)
+      .map((s) => s.id);
+    return { name, slotIds };
+  }
+
+  /**
+   * Copies a register to the other periods of its session. A period its own
+   * teacher has saved is never touched; one that still holds a copy of this
+   * register follows corrections made here.
+   */
+  private async fillSession(
+    source: { institutionCode: string; sourceSlotId: string; date: string; teacherId: string },
+    slotIds: string[],
+    entries: { studentId: string; attendanceStatus: string; remarks?: string }[],
+    validStudentIds: Set<string>,
+    tx: any
+  ): Promise<number> {
+    const saved = new Map(
+      (await academicsRepository.listAttendanceRecordsForSlots(slotIds, source.date, tx)).map((r) => [r.timetableSlotId, r])
+    );
+    let filled = 0;
+    for (const timetableSlotId of slotIds) {
+      const current = saved.get(timetableSlotId);
+      if (current && (current.copiedFromSlotId !== source.sourceSlotId || current.status === 'locked')) continue;
+      const record = await academicsRepository.upsertAttendanceRecord(
+        {
+          institutionCode: source.institutionCode,
+          timetableSlotId,
+          date: source.date,
+          takenByTeacherId: source.teacherId,
+          copiedFromSlotId: source.sourceSlotId,
+          status: 'submitted',
+          submittedAt: new Date(),
+        },
+        tx
+      );
+      const movedAway = current
+        ? (await academicsRepository.listEntriesForRecord(record.id, tx)).filter((e) => !validStudentIds.has(e.studentId))
+        : [];
+      await academicsRepository.replaceEntriesForRecord(
+        record.id,
+        [...entries, ...movedAway].map((e) => ({
+          attendanceRecordId: record.id,
+          studentId: e.studentId,
+          attendanceStatus: e.attendanceStatus,
+          remarks: e.remarks || '',
+        })),
+        tx
+      );
+      filled++;
+    }
+    return filled;
+  }
+
+  /** Which period a filled register came from, so its teacher knows to check it. */
+  private async describeFilledFrom(record: { copiedFromSlotId?: string | null; takenByTeacherId: string; institutionCode: string }) {
+    if (!record.copiedFromSlotId) return null;
+    const from = await academicsRepository.getTimetableSlotById(record.copiedFromSlotId);
+    const [period, teacher] = await Promise.all([
+      from ? academicsRepository.getPeriodById(from.periodId) : undefined,
+      this.findUser(record.institutionCode, record.takenByTeacherId),
+    ]);
+    return { periodLabel: period?.label || '', teacherName: teacher?.fullName || '' };
   }
 
   public async getAttendanceForSlot(institutionCode: string, timetableSlotId: string, date: string) {
@@ -548,7 +683,7 @@ export class AcademicsService {
       return { slot: await this.enrichSlot(slot), record: null, entries: [] };
     }
     const entries = await academicsRepository.listEntriesForRecord(record.id);
-    return { slot: await this.enrichSlot(slot), record, entries };
+    return { slot: await this.enrichSlot(slot), record, entries, filledFrom: await this.describeFilledFrom(record) };
   }
 
   public async getStudentAttendanceHistory(institutionCode: string, studentUserId: string, fromDate?: string, toDate?: string) {
@@ -744,10 +879,9 @@ export class AcademicsService {
       throw { statusCode: 400, code: 'EMPTY_TIMETABLE', message: 'A timetable needs at least one slot.' };
     }
 
-    const [classSection, creator, maxVersion, subjectList, periodList, currentSession, latestTimetable] = await Promise.all([
+    const [classSection, creator, subjectList, periodList, currentSession, latestTimetable] = await Promise.all([
       academicsRepository.getClassSectionById(input.classSectionId),
       this.findUser(institutionCode, createdByUserId),
-      academicsRepository.getMaxTimetableVersion(input.classSectionId),
       academicsRepository.listSubjects(institutionCode),
       academicsRepository.listPeriods(institutionCode),
       academicsRepository.getCurrentAcademicSession(institutionCode),
@@ -769,7 +903,6 @@ export class AcademicsService {
       }
     }
 
-    const version = maxVersion + 1;
     const effectiveFrom = toDateKey(input.effectiveFrom);
     const latestEffective = toDateKey(latestTimetable?.[0]?.effectiveFrom);
     if (latestEffective && effectiveFrom < latestEffective) {
@@ -824,20 +957,35 @@ export class AcademicsService {
       });
     }
 
-    const timetable = await academicsRepository.createTimetable({
-      institutionCode,
-      classSectionId: input.classSectionId,
-      academicYear: input.academicYear,
-      term: input.term,
-      version,
-      effectiveFrom: effectiveFrom,
-      createdBy: createdByUserId,
-      sessionId: currentSession?.id || '',
-    });
+    const nameOf = (id: string) => teacherChecks[teacherIds.indexOf(id)]?.fullName;
+    const save = async (tx: any) => {
+      // Checked under the lock, so two people publishing at once cannot book the same teacher.
+      await academicsRepository.lockTimetables(institutionCode, tx);
+      const busy = await academicsRepository.listBusyTeachers(institutionCode, input.classSectionId, effectiveFrom, tx);
+      assertTeachersFree(slotRows, busy, periodList, nameOf);
+      const version = (await academicsRepository.getMaxTimetableVersion(input.classSectionId, tx)) + 1;
+      const timetable = await academicsRepository.createTimetable(
+        {
+          institutionCode,
+          classSectionId: input.classSectionId,
+          academicYear: input.academicYear,
+          term: input.term,
+          version,
+          effectiveFrom: effectiveFrom,
+          createdBy: createdByUserId,
+          sessionId: currentSession?.id || '',
+        },
+        tx
+      );
+      const slots = await academicsRepository.replaceSlotsForTimetable(timetable.id, slotRows, tx);
+      return { timetable, slots: slots.length };
+    };
+    return db ? withTransaction(save) : save(null);
+  }
 
-    const slots = await academicsRepository.replaceSlotsForTimetable(timetable.id, slotRows);
-
-    return { timetable, slots: slots.length };
+  /** When teachers are taken by other classes, for whoever builds this class's timetable. */
+  public async listBusyTeachers(institutionCode: string, classSectionId: string, date: string) {
+    return academicsRepository.listBusyTeachers(institutionCode, classSectionId, date);
   }
 
   public async getClassTimetable(institutionCode: string, classSectionId: string, dateStr: string) {
@@ -1031,6 +1179,11 @@ export class AcademicsService {
       return as.localeCompare(bs);
     };
     enriched.sort(periodSort);
+
+    const saved = new Set(
+      (await academicsRepository.listAttendanceRecordsForSlots(enriched.map((s) => s.id), dateStr)).map((r) => r.timetableSlotId)
+    );
+    for (const s of enriched) s.attendanceMarked = saved.has(s.id);
     return { date: dateStr, dayOfWeek, periods: enriched };
   }
 
@@ -1450,41 +1603,92 @@ export class AcademicsService {
     return { csv, className: summary.classSection.name, range: summary.range, summary: summary.summary };
   }
 
+  /** Class, roster and subject limits for a report the caller may open. */
+  private async openClassReport(institutionCode: string, userId: string, classSectionId: string) {
+    if (!classSectionId) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'Choose a class first' };
+    const cls = await academicsRepository.getClassSectionById(classSectionId);
+    if (!cls || cls.institutionCode.toLowerCase() !== institutionCode.toLowerCase()) {
+      throw { statusCode: 404, code: 'CLASS_SECTION_NOT_FOUND', message: 'This class no longer exists. Refresh and try again.' };
+    }
+    const subjectIds = await reportSubjects(institutionCode, await this.findUser(institutionCode, userId), cls);
+    const [roster, subjectList] = await Promise.all([
+      this.getStudentsForClassSection(cls.id),
+      academicsRepository.listSubjects(institutionCode),
+    ]);
+    const names = new Map(subjectList.map((s) => [s.id, s.name]));
+    return { classSection: { id: cls.id, name: cls.name }, subjectIds, roster, names };
+  }
+
   public async getClassAttendanceReport(
     institutionCode: string,
     userId: string,
-    role: string,
     classSectionId: string,
     fromDate?: string,
     toDate?: string
   ) {
-    const summary = await this.getClassAttendanceSummary(institutionCode, userId, role, classSectionId, fromDate, toDate);
-
-    const lowAttendance = summary.students
-      .filter((s: any) => s.total > 0 && s.percentage < 75)
-      .sort((a: any, b: any) => a.percentage - b.percentage);
-
-    const topPerformers = summary.students
-      .filter((s: any) => s.total > 0)
-      .sort((a: any, b: any) => b.percentage - a.percentage)
-      .slice(0, 5);
-
-    const dailyTrend = summary.days.map((d: any) => ({
-      date: d.date,
-      percentage: d.percentage,
-      present: d.present,
-      total: d.total,
+    const { classSection, subjectIds, roster, names } = await this.openClassReport(institutionCode, userId, classSectionId);
+    const to = toDate || this.dateStr(new Date());
+    const from = fromDate || this.dateStr(new Date(new Date(`${to}T00:00:00Z`).getTime() - 30 * 86400000));
+    const { days, studentStats, subjectStats } = await academicsRepository.getClassAttendanceAggregates(
+      classSection.id, from, to, subjectIds
+    );
+    const byStudent = new Map(studentStats.map((s) => [s.studentId, s]));
+    const students = roster.map((s) => ({
+      id: s.id,
+      fullName: s.fullName,
+      rollNoOrUSN: s.rollNoOrUSN,
+      ...attended(byStudent.get(s.id)),
     }));
-
+    const sum = (pick: 'present' | 'total') => students.reduce((n, s) => n + s[pick], 0);
     return {
-      classSection: summary.classSection,
-      range: summary.range,
-      summary: summary.summary,
-      subjects: summary.subjects,
-      dailyTrend,
-      lowAttendance,
-      topPerformers,
-      totalStudents: summary.summary.studentsCount,
+      classSection,
+      range: { fromDate: from, toDate: to },
+      // null when the report covers every subject
+      onlySubjects: subjectIds ? subjectIds.map((id) => names.get(id) || '').filter(Boolean).sort() : null,
+      summary: { studentsCount: students.length, ...attended({ total: sum('total'), absent: sum('total') - sum('present') }) },
+      students,
+      subjects: subjectStats
+        .map((s) => ({ subjectId: s.subjectId, subjectName: s.subjectName, ...attended(s) }))
+        .sort((a, b) => a.subjectName.localeCompare(b.subjectName)),
+      dailyTrend: days
+        .map((d) => ({ date: d.date, ...attended(d) }))
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    };
+  }
+
+  public async getClassMarksReport(institutionCode: string, userId: string, classSectionId: string, examId: string) {
+    const { classSection, subjectIds, roster, names } = await this.openClassReport(institutionCode, userId, classSectionId);
+    const { exam, subjects: examSubjects } = await this.getExamDetails(institutionCode, examId);
+    const taught = new Set(
+      (await academicsRepository.listSubjectTeachers(institutionCode, classSection.id)).map((r) => r.subjectId)
+    );
+    const inClass = new Set(roster.map((r) => r.id));
+    const visible = examSubjects.filter((es) => !subjectIds || subjectIds.includes(es.subjectId));
+    const marks = await Promise.all(visible.map((es) => academicsRepository.listMarksForExamSubject(es.id)));
+    // An exam covers the whole school, so keep only what this class studies or has marks in.
+    const kept = visible
+      .map((es, i) => ({ es, marks: marks[i].filter((m) => inClass.has(m.studentId)) }))
+      .filter((x) => taught.has(x.es.subjectId) || x.marks.length > 0);
+    const subjects = kept
+      .map(({ es }) => ({
+        subjectId: es.subjectId,
+        subjectName: names.get(es.subjectId) || 'Subject',
+        maxMarks: Number(es.maxMarks),
+        passMarks: Number(es.passMarks),
+      }))
+      .sort((a, b) => a.subjectName.localeCompare(b.subjectName));
+    return {
+      classSection,
+      exam: { id: exam.id, name: exam.name, term: exam.term, academicYear: exam.academicYear, status: exam.status },
+      onlySubjects: subjectIds ? subjectIds.map((id) => names.get(id) || '').filter(Boolean).sort() : null,
+      subjects,
+      students: marksReportRows(
+        roster,
+        subjects,
+        kept.flatMap(({ es, marks: list }) =>
+          list.map((m) => ({ studentId: m.studentId, subjectId: es.subjectId, marksObtained: Number(m.marksObtained), grade: m.grade }))
+        )
+      ),
     };
   }
 

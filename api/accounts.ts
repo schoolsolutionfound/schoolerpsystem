@@ -81,6 +81,29 @@ export function cancelOtherIncomeApi(id: string, reason: string): Promise<OtherI
   return apiClient(`/accounts/income/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) });
 }
 
+/** One entry of a list the school keeps itself. */
+export interface ListOptionRow {
+  key: string;
+  label: string;
+  active: boolean;
+}
+
+export function fetchExpenseCategoriesApi(): Promise<ListOptionRow[]> {
+  return apiClient('/accounts/expense-categories');
+}
+
+export function createExpenseCategoryApi(label: string): Promise<ListOptionRow[]> {
+  return apiClient('/accounts/expense-categories', { method: 'POST', body: JSON.stringify({ label }) });
+}
+
+export function updateExpenseCategoryApi(key: string, patch: { label?: string; active?: boolean }): Promise<ListOptionRow[]> {
+  return apiClient(`/accounts/expense-categories/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify(patch) });
+}
+
+export function deleteExpenseCategoryApi(key: string): Promise<ListOptionRow[]> {
+  return apiClient(`/accounts/expense-categories/${encodeURIComponent(key)}`, { method: 'DELETE' });
+}
+
 export interface FeeCategoryRow {
   key: string;
   label: string;

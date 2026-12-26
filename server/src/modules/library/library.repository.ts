@@ -742,7 +742,7 @@ export class LibraryRepository {
     if (filters?.search && filters.search.trim()) {
       const q = `%${filters.search.trim()}%`;
       conditions.push(
-        sql`(${users.fullName} ILIKE ${q} OR ${users.email} ILIKE ${q} OR ${users.rollNoOrUSN} ILIKE ${q})`
+        sql`(${users.fullName} ILIKE ${q} OR (${users.email} ILIKE ${q} AND ${users.firebaseUid} NOT LIKE 'nologin%') OR ${users.rollNoOrUSN} ILIKE ${q})`
       );
     }
     if (filters?.classSection && filters.classSection.trim()) {

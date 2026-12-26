@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { ListOptionRow } from './accounts';
 import type { DocumentRequest, DocumentType } from '../features/shared/types/documentRequest.types';
 
 const post = <T>(path: string, body: unknown = {}) =>
@@ -43,6 +44,27 @@ export function updateCalendarEventApi(id: string, input: Omit<CalendarEventDto,
 
 export function deleteCalendarEventApi(id: string): Promise<void> {
   return apiClient(`/campus/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function fetchVenuesApi(): Promise<ListOptionRow[]> {
+  return apiClient('/campus/venues');
+}
+
+/** Each change returns the whole updated list. */
+export function createVenueApi(label: string): Promise<ListOptionRow[]> {
+  return post('/campus/venues', { label });
+}
+
+export function updateVenueApi(id: string, patch: { label?: string; active?: boolean }): Promise<ListOptionRow[]> {
+  return apiClient(`/campus/venues/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(patch) });
+}
+
+export function deleteVenueApi(id: string): Promise<ListOptionRow[]> {
+  return apiClient(`/campus/venues/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function fetchOrganisersApi(): Promise<{ id: string; fullName: string; role: string }[]> {
+  return apiClient('/campus/organisers');
 }
 
 // ── Staff leave ─────────────────────────────────────────────────────────────

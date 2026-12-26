@@ -1,16 +1,28 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { FontFamily } from '../../../constants/fonts';
-import { createFeeCategoryApi, deleteFeeCategoryApi, updateFeeCategoryApi, type FeeCategoryRow } from '../../../api/accounts';
+import { StyleSheet, Text, View } from 'react-native';
+import {
+  createExpenseCategoryApi,
+  createFeeCategoryApi,
+  deleteExpenseCategoryApi,
+  deleteFeeCategoryApi,
+  updateExpenseCategoryApi,
+  updateFeeCategoryApi,
+  type ListOptionRow,
+} from '../../../api/accounts';
 import { setFeeCategories, type FeeCategoryOption } from '../../shared/components/fees/feeCategories';
 import { useFeeCategories } from '../../shared/components/fees/useFeeCategories';
-import { BottomSheet, MenuCard, MoneyButton, afterClose, moneyStyles, plural } from '../../shared/components/fees/moneyUi';
-import { showAlert } from '../../shared/utils/showAlert';
+import { MenuCard, MoneyButton, moneyStyles, plural } from '../../shared/components/fees/moneyUi';
+import { OptionSheet } from '../../shared/components/OptionSheet';
+import { setExpenseCategories } from '../utils/expenseCategories';
+import { useExpenseCategories } from '../utils/useExpenseCategories';
+import { EXPENSE_TYPES } from '../utils/expenseTypes';
+
+const FEE_API = { create: createFeeCategoryApi, update: updateFeeCategoryApi, remove: deleteFeeCategoryApi };
 
 /** Accountant settings: one row per thing that can be set up. */
 export function SettingsView({ onOpen, onChangePassword }: { onOpen: (tab: string) => void; onChangePassword: () => void }) {
   const shown = useFeeCategories().filter((c) => c.active).length;
+  const ownExpenses = useExpenseCategories().filter((c) => c.active).length;
   return (
     <View style={moneyStyles.page}>
       <Text style={moneyStyles.title}>Settings</Text>
@@ -30,6 +42,18 @@ export function SettingsView({ onOpen, onChangePassword }: { onOpen: (tab: strin
             title: 'Fee setup',
             sub: 'Fees for a class, the school or one student',
             onPress: () => onOpen('setup'),
+          },
+        ]}
+      />
+      <Text style={moneyStyles.heading}>Expenses</Text>
+      <MenuCard
+        items={[
+          {
+            key: 'expense-categories',
+            icon: 'shape-outline',
+            title: 'Expense categories',
+            sub: ownExpenses ? `${ownExpenses} added by your school` : 'Add your own, such as Sports or Events',
+            onPress: () => onOpen('settings-expenses'),
           },
         ]}
       />
@@ -73,124 +97,73 @@ export function FeeCategoriesView() {
           {rows(hidden)}
         </>
       ) : null}
-      {editing ? <CategorySheet category={editing} onClose={() => setEditing(null)} /> : null}
+      {editing ? (
+        <OptionSheet
+          item={editing === 'new' ? 'new' : { ...editing, key: editing.value }}
+          noun="category"
+          placeholder="e.g. Sports"
+          hideLabel="Hide from new fees"
+          renameNote="Fees you already added keep the name students see."
+          deleteNote="It will no longer be offered when you add a fee."
+          api={FEE_API}
+          onSaved={setFeeCategories}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </View>
   );
 }
 
-function CategorySheet({ category, onClose }: { category: FeeCategoryOption | 'new'; onClose: () => void }) {
-  const isNew = category === 'new';
-  const [label, setLabel] = useState(isNew ? '' : category.label);
-  const [busy, setBusy] = useState<'save' | 'toggle' | 'delete' | null>(null);
-  const [error, setError] = useState('');
+const EXPENSE_API = { create: createExpenseCategoryApi, update: updateExpenseCategoryApi, remove: deleteExpenseCategoryApi };
 
-  const run = async (kind: 'save' | 'toggle' | 'delete', action: () => Promise<FeeCategoryRow[]>) => {
-    if (busy) return;
-    setBusy(kind);
-    setError('');
-    try {
-      setFeeCategories(await action());
-      onClose();
-    } catch (e: any) {
-      setError(e?.message || 'Could not save. Please try again.');
-      setBusy(null);
-    }
-  };
-
-  const save = () => {
-    const name = label.trim().replace(/\s+/g, ' ');
-    if (!name) {
-      setError('Type a name for the category.');
-      return;
-    }
-    if (!isNew && name === category.label) {
-      onClose();
-      return;
-    }
-    run('save', () => (isNew ? createFeeCategoryApi(name) : updateFeeCategoryApi(category.value, { label: name })));
-  };
-
-  const remove = (c: FeeCategoryOption) => {
-    onClose();
-    afterClose(() =>
-      showAlert(`Delete "${c.label}"?`, 'It will no longer be offered when you add a fee.', [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setFeeCategories(await deleteFeeCategoryApi(c.value));
-            } catch (e: any) {
-              showAlert('Could not delete', e?.message || 'Please try again.');
-            }
-          },
-        },
-      ])
-    );
-  };
+/** The school's own kinds of expense, next to the ones that come with the app. */
+export function ExpenseCategoriesView() {
+  const own = useExpenseCategories();
+  const [editing, setEditing] = useState<ListOptionRow | 'new' | null>(null);
+  const rows = (list: ListOptionRow[]) => (
+    <MenuCard items={list.map((c) => ({ key: c.key, icon: 'tag-outline' as const, title: c.label, onPress: () => setEditing(c) }))} />
+  );
+  const shown = own.filter((c) => c.active);
+  const hidden = own.filter((c) => !c.active);
 
   return (
-    <BottomSheet title={isNew ? 'Add category' : 'Edit category'} onClose={onClose}>
-      <Text style={moneyStyles.label}>Name</Text>
-      <TextInput
-        style={[styles.input, error ? styles.inputError : null]}
-        value={label}
-        onChangeText={(v) => {
-          setLabel(v);
-          setError('');
-        }}
-        placeholder="e.g. Sports"
-        placeholderTextColor="#9CA3AF"
-        maxLength={40}
-        autoFocus={isNew}
-        onSubmitEditing={save}
-        returnKeyType="done"
-        accessibilityLabel="Category name"
-      />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {!isNew ? <Text style={styles.note}>Fees you already added keep the name students see.</Text> : null}
-      <View style={styles.actions}>
-        <MoneyButton label={isNew ? 'Add category' : 'Save'} busy={busy === 'save'} onPress={save} />
-        {!isNew ? (
-          <MoneyButton
-            kind="plain"
-            icon={category.active ? 'eye-off-outline' : 'eye-outline'}
-            label={category.active ? 'Hide from new fees' : 'Show again'}
-            busy={busy === 'toggle'}
-            onPress={() => run('toggle', () => updateFeeCategoryApi(category.value, { active: !category.active }))}
-          />
-        ) : null}
-        {!isNew && !category.builtIn ? (
-          <TouchableOpacity style={styles.delete} onPress={() => remove(category)} accessibilityRole="button">
-            <MaterialCommunityIcons name="trash-can-outline" size={18} color="#B91C1C" />
-            <Text style={styles.deleteText}>Delete</Text>
-          </TouchableOpacity>
-        ) : null}
+    <View style={moneyStyles.page}>
+      <Text style={[moneyStyles.label, styles.intro]}>These are the choices when you add an expense. Expenses are grouped by them too.</Text>
+      <View style={styles.add}>
+        <MoneyButton icon="plus" label="Add category" onPress={() => setEditing('new')} />
       </View>
-    </BottomSheet>
+      {shown.length ? (
+        <>
+          <Text style={moneyStyles.heading}>Added by your school</Text>
+          {rows(shown)}
+        </>
+      ) : null}
+      {hidden.length ? (
+        <>
+          <Text style={moneyStyles.heading}>Hidden</Text>
+          {rows(hidden)}
+        </>
+      ) : null}
+      <Text style={moneyStyles.heading}>Always available</Text>
+      <MenuCard items={EXPENSE_TYPES.map((t) => ({ key: t.key, icon: t.icon, title: t.label }))} />
+      {editing ? (
+        <OptionSheet
+          item={editing}
+          noun="category"
+          placeholder="e.g. Sports equipment"
+          hideLabel="Hide from new expenses"
+          renameNote="Expenses already added under it show the new name too."
+          deleteNote="It will no longer be offered when you add an expense."
+          api={EXPENSE_API}
+          onSaved={setExpenseCategories}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   intro: { marginBottom: 12, lineHeight: 18 },
   add: { flexDirection: 'row', marginBottom: 12 },
-  input: {
-    marginTop: 6,
-    height: 48,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    paddingHorizontal: 14,
-    fontSize: 15,
-    fontFamily: FontFamily.medium,
-    color: '#111827',
-    backgroundColor: '#FFFFFF',
-  },
-  inputError: { borderColor: '#B91C1C' },
-  error: { marginTop: 6, fontSize: 12.5, fontFamily: FontFamily.medium, color: '#B91C1C' },
-  note: { marginTop: 8, fontSize: 12.5, fontFamily: FontFamily.regular, color: '#6B7280' },
-  actions: { gap: 10, marginTop: 16, marginBottom: 6 },
-  delete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
-  deleteText: { fontSize: 13.5, fontFamily: FontFamily.bold, color: '#B91C1C' },
 });

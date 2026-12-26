@@ -27,6 +27,8 @@ interface BulkImportModalProps {
   userRole?: string;
   /** user type only — role picker options (defaults to the current role) */
   roleOptions?: DropdownOption[];
+  /** student type only — schools add students as records, without email or login */
+  recordsOnly?: boolean;
   onImported?: () => void;
 }
 
@@ -47,7 +49,7 @@ const TYPE_META: Record<BulkImportType, { title: string; subtitle: string; icon:
   },
   parent: {
     title: 'Import Parents',
-    subtitle: 'Create parent accounts and link them to students by email.',
+    subtitle: 'Create parent accounts and link them to students by email, roll number or admission number.',
     icon: 'account-group-outline',
     plural: 'Parents',
   },
@@ -59,7 +61,16 @@ const TYPE_META: Record<BulkImportType, { title: string; subtitle: string; icon:
   },
 };
 
-function buildTemplate(type: BulkImportType, userRole?: string): { headers: string[]; exampleRows: string[][] } {
+function buildTemplate(type: BulkImportType, userRole?: string, recordsOnly?: boolean): { headers: string[]; exampleRows: string[][] } {
+  if (type === 'student' && recordsOnly) {
+    return {
+      headers: ['firstName', 'lastName', 'rollNoOrUSN', 'phone', 'department', 'academicYear', 'section'],
+      exampleRows: [
+        ['Aarav', 'Sharma', '601', '+91 98765 43210', 'Class 6', 'A', 'A'],
+        ['Diya', 'Patel', '602', '+91 98765 43211', 'Class 6', 'A', 'A'],
+      ],
+    };
+  }
   if (type === 'student') {
     return {
       headers: ['firstName', 'lastName', 'email', 'phone', 'rollNoOrUSN', 'password', 'department', 'academicYear', 'section'],
@@ -166,6 +177,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
   type,
   userRole,
   roleOptions,
+  recordsOnly = false,
   onImported,
 }) => {
   const meta = TYPE_META[type];
@@ -177,7 +189,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
   }, [visible, type, userRole]);
   const activeRole = type === 'user' ? role : undefined;
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
-  const template = useMemo(() => buildTemplate(type, activeRole), [type, activeRole]);
+  const template = useMemo(() => buildTemplate(type, activeRole, recordsOnly), [type, activeRole, recordsOnly]);
 
   const [picked, setPicked] = useState<{ name: string; size: string; uri: string } | null>(null);
   const [rowCount, setRowCount] = useState(0);
@@ -265,7 +277,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
       const text = await response.text();
       const rows = parseCsvRows(text);
       const header = (rows[0] || []).map((h) => h.trim().toLowerCase());
-      const required = ['firstname', 'lastname', 'email', ...(type === 'parent' ? ['relation', 'childemails'] : [])];
+      const required = ['firstname', 'lastname', recordsOnly ? 'rollnoorusn' : 'email', ...(type === 'parent' ? ['relation', 'childemails'] : [])];
       const missing = required.filter((h) => !header.includes(h));
       if (missing.length) {
         Alert.alert(
@@ -293,7 +305,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         const password = cell(row, 'password');
         if (password) rec.password = password;
         if (type === 'student') {
-          const rollNoOrUSN = cell(row, 'rollnousn');
+          const rollNoOrUSN = cell(row, 'rollnoorusn');
           if (rollNoOrUSN) rec.rollNoOrUSN = rollNoOrUSN;
           const department = cell(row, 'department');
           if (department) rec.department = department;

@@ -487,7 +487,11 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
 
       const { created, warns } = await assignSubjects(teacherId);
       let classTeacherChanges = 0;
-      for (const c of classSections as any[]) {
+      // The old class is given up first, because a teacher can only have one.
+      const giveUpFirst = [...(classSections as any[])].sort(
+        (a, b) => Number(editClassTeacherOf.includes(a.id)) - Number(editClassTeacherOf.includes(b.id))
+      );
+      for (const c of giveUpFirst) {
         const wants = editClassTeacherOf.includes(c.id);
         if (wants === (c.classTeacherId === teacherId)) continue;
         try {
@@ -870,7 +874,8 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
               return chip(
                 other ? `${c.name} (now ${c.classTeacherName || 'another teacher'})` : c.name,
                 editClassTeacherOf.includes(c.id),
-                () => setEditClassTeacherOf((prev) => (prev.includes(c.id) ? prev.filter((x) => x !== c.id) : [...prev, c.id])),
+                // One class per class teacher.
+                () => setEditClassTeacherOf((prev) => (prev.includes(c.id) ? prev.filter((x) => x !== c.id) : [c.id])),
                 c.id
               );
             })}

@@ -27,6 +27,7 @@ import {
 import { showAlert } from '../../shared/utils/showAlert';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { generateIncomeExpenseStatementPdf } from '../utils/financePdfGenerator';
+import { useExpenseCategories } from '../utils/useExpenseCategories';
 import { getExpenseCategoryLabel, getIncomeCategoryLabel } from '../utils/financeUtils';
 import { periodFor, type PeriodKind } from '../utils/period';
 
@@ -45,6 +46,8 @@ interface Props {
 }
 
 export function AccountsTallyView({ section, period: chosen, onPeriodChange, onOpen }: Props) {
+  // Names the school's own expense categories in the breakdown.
+  useExpenseCategories();
   // Reload whenever a payment, income or expense changes elsewhere.
   const accounts = useFinanceStore((s) => s.accounts);
   const loadFees = useFinanceStore((s) => s.loadFees);

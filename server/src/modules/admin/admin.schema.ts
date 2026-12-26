@@ -78,7 +78,14 @@ export const UpdateFeePaymentSchema = z.object({
 
 export const CreateExpenseSchema = z.object({
   title: z.string().min(1, 'title is required').max(255),
-  category: z.enum(['salary', 'bus_fuel', 'bus_maintenance', 'bus_expense', 'hostel_expense', 'utility', 'maintenance', 'other']).optional().default('other'),
+  category: z
+    .union([
+      z.enum(['salary', 'bus_fuel', 'bus_maintenance', 'bus_expense', 'hostel_expense', 'utility', 'maintenance', 'other']),
+      // A category the school added in Settings.
+      z.string().regex(/^opt_[0-9a-f]{12}$/, 'category is not valid'),
+    ])
+    .optional()
+    .default('other'),
   payeeName: z.string().min(1, 'payeeName is required').max(255),
   employeeId: z.string().max(100).optional(),
   designation: z.string().max(100).optional(),
@@ -165,6 +172,15 @@ export const CreateUserSchema = z.object({
       disabledTypes: z.array(z.string().trim().max(50)).max(50).optional(),
     })
     .optional(),
+});
+
+/** Parent added from inside a student's details. */
+export const AddStudentParentSchema = z.object({
+  fullName: z.string().trim().min(1, 'Name is required').max(100),
+  email: z.string().trim().toLowerCase().email('Enter a valid email address').max(255),
+  phone: phoneLike.optional(),
+  relation: z.string().trim().min(1).max(20),
+  password: z.string().trim().max(100).optional(),
 });
 
 export type CreateUserInput = z.infer<typeof CreateUserSchema>;

@@ -215,7 +215,7 @@ export const TeacherHomePeriodsList: React.FC<TeacherHomePeriodsListProps> = ({
             }
 
             const rawSubject = slot?.subject?.name || slot?.subjectName || subjectName;
-            const isMarked = isPeriodMarked(slot.id, todayStr, cls, rawSubject);
+            const isMarked = slot.attendanceMarked || isPeriodMarked(slot.id, todayStr, cls, rawSubject);
 
             return (
               <View key={slot.id || `slot-${i}`}>

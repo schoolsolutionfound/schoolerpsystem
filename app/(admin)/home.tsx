@@ -130,8 +130,11 @@ export default function AdminHomeScreen() {
     if (searchParams.tab) {
       const tab = searchParams.tab as any;
       if (['dashboard', 'institution', 'students', 'teachers', 'users', 'parents', 'academics', 'timetable', 'attendance', 'announcements', 'payments', 'fees', 'transport', 'leaves', 'settings', 'profile'].includes(tab)) {
+        // Timetable and attendance are sections inside Academics, not pages of their own.
+        const inside = tab === 'timetable' || tab === 'attendance';
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setActiveTab(tab);
+        if (inside) setAcademicsTab(tab);
+        setActiveTab(inside ? 'academics' : tab);
       }
     }
   }, [searchParams.tab]);
