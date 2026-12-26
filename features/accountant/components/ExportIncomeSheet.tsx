@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { DateField } from '../../shared/formFields/DateField';
 import { FontFamily } from '../../../constants/fonts';
 import { formatRupees } from '../../../api/fees';
 import { ChoiceChips, isIsoDate } from '../../shared/components/fees/feeUi';
@@ -79,22 +80,14 @@ export function ExportIncomeSheet({
           ].map((f) => (
             <View key={f.label} style={styles.date}>
               <Text style={styles.label}>{f.label}</Text>
-              <TextInput
-                style={styles.input}
-                value={f.value}
-                onChangeText={f.set}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor="#9CA3AF"
-                maxLength={10}
-                accessibilityLabel={`${f.label} date`}
-              />
+              <DateField label="" value={f.value} onChange={f.set} />
             </View>
           ))}
         </View>
       ) : null}
       <View style={[moneyStyles.card, moneyStyles.between, styles.preview]}>
         <View style={moneyStyles.shrink}>
-          <Text style={moneyStyles.label}>{period ? period.label : 'Enter both dates as YYYY-MM-DD'}</Text>
+          <Text style={moneyStyles.label}>{period ? period.label : from && to ? 'The “From” date must be before the “To” date' : 'Choose both dates'}</Text>
           <Text style={moneyStyles.value}>{plural(chosen.length, 'payment')}</Text>
         </View>
         <Text style={moneyStyles.value}>{formatRupees(total)}</Text>

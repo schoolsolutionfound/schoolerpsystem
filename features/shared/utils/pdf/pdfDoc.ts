@@ -201,7 +201,7 @@ export function toPdfHtml(doc: PdfDoc, institution = getInstitutionName()): stri
   .split { display: flex; gap: 24px; } .split > div { flex: 1; }
   .t { margin: 4px 0 14px; } h2 { font-size: 12px; margin: 0 0 4px; break-after: avoid; }
   table { width: 100%; border-collapse: collapse; } thead { display: table-header-group; } tr { break-inside: avoid; }
-  th { background: #F3F4F6; } th, td { text-align: left; padding: 4px 6px; border-bottom: 0.5px solid ${LINE}; vertical-align: top; }
+  th { background: #F3F4F6; } th, td { text-align: left; padding: 4px 6px; border-bottom: 0.5px solid ${LINE}; vertical-align: top; white-space: pre-line; }
   .n { text-align: right; white-space: nowrap; } td.b { font-weight: 700; } .w { width: 40%; }
   .sum td { font-weight: 700; border-top: 1px solid ${INK}; }
   .sign { display: flex; justify-content: space-between; margin-top: 56px; break-inside: avoid; }

@@ -256,12 +256,23 @@ describe('extra salary and bonuses', () => {
     expect(payrollBalance([paid, advance])).toEqual({ pendingAmount: 0, pendingPeriods: 0, paidTotal: 13000, extraPaid: 3000 });
   });
 
-  it('takes extra salary off the next salary, never off a bonus', () => {
+  it('takes extra salary off bonuses and salaries, oldest first', () => {
     const bonus = row({ id: 'bonus', amount: '500', payrollType: 'bonus', dueDate: '2026-11-01' });
-    expect(planAdvance([advance, bonus, row({ id: 'jan' })])).toEqual([{ id: 'jan', advanceUsed: 3000, complete: false }]);
-    const used = [advance, bonus, row({ id: 'jan', advanceUsed: '3000' })];
-    expect(payrollBalance(used)).toEqual({ pendingAmount: 7500, pendingPeriods: 2, paidTotal: 3000, extraPaid: 0 });
+    expect(planAdvance([advance, bonus, row({ id: 'jan' })])).toEqual([
+      { id: 'bonus', advanceUsed: 500, complete: true },
+      { id: 'jan', advanceUsed: 2500, complete: false },
+    ]);
+    const used = [advance, { ...bonus, advanceUsed: '500', status: 'paid' }, row({ id: 'jan', advanceUsed: '2500' })];
+    expect(payrollBalance(used)).toEqual({ pendingAmount: 7500, pendingPeriods: 1, paidTotal: 3000, extraPaid: 0 });
     expect(planAdvance(used)).toEqual([]);
+  });
+
+  it('shows only the net extra: 1,00,000 extra less a 2,000 bonus is 98,000', () => {
+    const extra = row({ ...advance, amount: '100000', paidAmount: '100000' });
+    const bonus = row({ id: 'bonus', amount: '2000', payrollType: 'bonus' });
+    const net = { pendingAmount: 0, pendingPeriods: 0, paidTotal: 100000, extraPaid: 98000 };
+    expect(payrollBalance([extra, bonus])).toEqual(net);
+    expect(payrollBalance([extra, { ...bonus, advanceUsed: '2000', status: 'paid' }])).toEqual(net);
   });
 
   it('counts a new bonus as pending until it is paid', () => {

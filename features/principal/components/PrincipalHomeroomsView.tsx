@@ -470,7 +470,7 @@ export const PrincipalHomeroomsView: React.FC<PrincipalHomeroomsViewProps> = ({
                   >
                     <MaterialCommunityIcons name="account-edit" size={14} color="#000000" />
                     <Text style={styles.reassignTeacherText}>
-                      {selectedClass.homeroomTeacherName ? 'Change Teacher' : 'Assign Teacher'}
+                      {selectedClass.homeroomTeacherName ? 'Change Class Teacher' : 'Assign Class Teacher'}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -966,7 +966,7 @@ export const PrincipalHomeroomsView: React.FC<PrincipalHomeroomsViewProps> = ({
                     </View>
 
                     <View style={[(isDesktop || isTablet) ? styles.dossierItemHalf : styles.dossierRow]}>
-                      <Text style={styles.dossierLabel}>Class / Homeroom Teacher</Text>
+                      <Text style={styles.dossierLabel}>Class Teacher</Text>
                       <Text style={styles.dossierVal}>{selectedStudent.classTeacherName || '—'}</Text>
                     </View>
 

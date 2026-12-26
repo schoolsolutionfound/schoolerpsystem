@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, Text, ScrollView, TouchableOpacity, Alert, Modal } from 'react-native';
+import { View, StyleSheet, Text, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { TeacherTimetableSkeleton } from './skeletons/TeacherTimetableSkeleton';
 import { MaterialCommunityIcons } from './common/Icons';
 import { FontFamily } from '../../../constants/fonts';
@@ -13,20 +13,38 @@ import {
   fetchSubjectTeachersApi,
   type BusyTeacher,
   fetchPeriodsApi,
+  createSubjectTeacherApi,
+  updateSubjectTeacherApi,
 } from '../../../api/academics';
+import { fetchTeachersApi } from '../../../api/admin';
+import { DownloadPdfButton } from '../../shared/components/DownloadPdfButton';
+import { downloadTimetable } from '../../shared/utils/pdf/timetablePdf';
+import { TimetableSlotPicker, type SlotSubject, type SlotTeacher } from './TimetableSlotPicker';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 // Publishing replaces the whole week, so every school day must be here.
 const DAYS_TO_EDIT = [1, 2, 3, 4, 5, 6];
 
+/** People who can be given a subject, as [{ id, name }], by name. */
+function teacherList(res: any): { id: string; name: string }[] {
+  const rows: any[] = Array.isArray(res) ? res : res?.items || res?.data || [];
+  return rows
+    .filter((t) => ['teacher', 'hod', 'faculty'].includes(String(t.role || '').toLowerCase()))
+    .map((t) => ({ id: t.id, name: t.fullName || '' }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 interface ClassTeacherTimetableBuilderProps {
   classSectionId?: string;
   classSectionName?: string;
+  /** Admin and principal also choose who teaches each subject here. */
+  canSetTeachers?: boolean;
 }
 
 export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilderProps> = ({
   classSectionId,
   classSectionName,
+  canSetTeachers = false,
 }) => {
   const [classSection, setClassSection] = useState<any>(null);
   const [periods, setPeriods] = useState<any[]>([]);
@@ -43,7 +61,9 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [picker, setPicker] = useState<{ key: string; options: { id: string; label: string }[]; taken: string[] } | null>(null);
+  const [picker, setPicker] = useState<{ day: number; periodId: string } | null>(null);
+  const [teachers, setTeachers] = useState<{ id: string; name: string }[]>([]);
+  const [changed, setChanged] = useState(false);
   const [view, setView] = useState<'grid' | 'list'>('grid');
 
   const load = useCallback(async () => {
@@ -57,11 +77,13 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
       }
       setClassSection(cls);
 
-      const [periodsRes, subjectsRes, assignmentsRes] = await Promise.all([
+      const [periodsRes, subjectsRes, assignmentsRes, teachersRes] = await Promise.all([
         fetchPeriodsApi().catch(() => []),
         cls ? fetchClassSubjectsApi(cls.id).catch(() => fetchSubjectsApi().catch(() => [])) : fetchSubjectsApi().catch(() => []),
         fetchSubjectTeachersApi().catch(() => []),
+        canSetTeachers ? fetchTeachersApi({ limit: 500 }).catch(() => []) : [],
       ]);
+      setTeachers(teacherList(teachersRes));
       setPeriods(Array.isArray(periodsRes) ? periodsRes : []);
       setSubjects(Array.isArray(subjectsRes) ? subjectsRes : []);
       setAssignments(Array.isArray(assignmentsRes) ? assignmentsRes : []);
@@ -78,46 +100,90 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
           g[`${s.dayOfWeek}:${s.period?.id || s.periodId}`] = s.subject?.id || s.subjectId;
         }
         setGrid(g);
+        setChanged(false);
       }
     } catch (err: any) {
       Alert.alert('Error', err.message);
     } finally {
       setLoading(false);
     }
-  }, [classSectionId, classSectionName]);
+  }, [classSectionId, classSectionName, canSetTeachers]);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  /** A teacher's lesson in another class that overlaps this period. */
+  const lessonAt = (teacherId: string, day: number, periodId: string) => {
+    const period = periods.find((p) => p.id === periodId);
+    if (!period) return undefined;
+    return busy.find(
+      (b) => b.teacherId === teacherId && b.dayOfWeek === day && b.startTime < period.endTime && period.startTime < b.endTime
+    );
+  };
+
   /** The other class this subject's teacher has at that time, if any. */
   const clashAt = (day: number, periodId: string, subjectId?: string) => {
     const teacher = assignments.find((a: any) => a.subjectId === subjectId && a.classSectionId === classSection?.id);
-    const period = periods.find((p) => p.id === periodId);
-    if (!teacher?.teacherId || !period) return null;
-    const lesson = busy.find(
-      (b) => b.teacherId === teacher.teacherId && b.dayOfWeek === day && b.startTime < period.endTime && period.startTime < b.endTime
-    );
+    const lesson = teacher?.teacherId ? lessonAt(teacher.teacherId, day, periodId) : undefined;
     return lesson ? { teacher: teacher.teacherName || 'The teacher', className: lesson.className } : null;
   };
 
-  const getSubjectOptions = (day: number, periodId: string) => {
-    const key = `${day}:${periodId}`;
-    const current = grid[key];
-    // Someone teaching the subject in another class does not count here.
-    const assignedSubjectIds = new Set(
-      assignments.filter((a: any) => a.classSectionId === classSection?.id && a.teacherId).map((a: any) => a.subjectId)
-    );
-    const usedInThisSlot = subjects.filter((s: any) => assignedSubjectIds.has(s.id));
-    const taken: string[] = [];
-    const options: { id: string; label: string }[] = [];
-    for (const s of usedInThisSlot) {
-      const clash = clashAt(day, periodId, s.id);
-      if (clash) taken.push(`${s.name}: ${clash.teacher} has ${clash.className} at this time`);
-      // The current choice stays, so it can be tapped to clear it.
-      if (!clash || current === s.id) options.push({ id: s.id, label: `${s.name}${current === s.id ? ' ✓' : ''}` });
+  const assignmentFor = (subjectId?: string) =>
+    assignments.find((a: any) => a.subjectId === subjectId && a.classSectionId === classSection?.id && a.teacherId);
+  const teacherNameOf = (subjectId?: string): string => {
+    const a = assignmentFor(subjectId);
+    return a?.teacherName || teachers.find((t) => t.id === a?.teacherId)?.name || (a ? 'Teacher' : '');
+  };
+
+  const slotSubjects: SlotSubject[] = !picker
+    ? []
+    : subjects.map((s: any) => ({
+        id: s.id,
+        name: s.name,
+        hasTeacher: !!assignmentFor(s.id),
+        teacherName: teacherNameOf(s.id),
+        busyIn: clashAt(picker.day, picker.periodId, s.id)?.className,
+        selected: grid[`${picker.day}:${picker.periodId}`] === s.id,
+      }));
+
+  /** Every teacher, with the lesson that stops them taking this subject's periods in this class. */
+  const teachersFor = (subjectId: string): SlotTeacher[] => {
+    const lessons = Object.keys(grid).filter((key) => grid[key] === subjectId);
+    if (picker) lessons.push(`${picker.day}:${picker.periodId}`);
+    return teachers.map((t) => {
+      for (const key of lessons) {
+        const [day, periodId] = [Number(key.split(':')[0]), key.slice(key.indexOf(':') + 1)];
+        const other = lessonAt(t.id, day, periodId);
+        if (other) return { ...t, busyIn: `${other.className}, ${DAY_LABELS[day]} ${periods.find((p) => p.id === periodId)?.label || ''}`.trim() };
+      }
+      return t;
+    });
+  };
+
+  const setTeacher = async (subjectId: string, teacherId: string): Promise<boolean> => {
+    const current = assignmentFor(subjectId);
+    try {
+      if (current) await updateSubjectTeacherApi(current.id, { teacherId });
+      else await createSubjectTeacherApi({ classSectionId: classSection.id, subjectId, teacherId });
+      const next = await fetchSubjectTeachersApi();
+      setAssignments(Array.isArray(next) ? next : []);
+      return true;
+    } catch (err: any) {
+      Alert.alert('Teacher Not Set', err?.message || 'Please try again.');
+      return false;
     }
-    return { options, taken };
+  };
+
+  const download = async () => {
+    if (changed) throw new Error('Publish your changes first, so the PDF matches the timetable everyone sees.');
+    const lessons = Object.entries(grid).flatMap(([key, subjectId]) => {
+      const period = periods.find((p) => p.id === key.slice(key.indexOf(':') + 1));
+      const subject = subjects.find((s) => s.id === subjectId);
+      return period && subject ? [{ day: Number(key.split(':')[0]), period, subject: subject.name, with: teacherNameOf(subjectId) }] : [];
+    });
+    if (lessons.length === 0) throw new Error('This class has no timetable yet.');
+    await downloadTimetable({ name: classSection.name, title: 'Class timetable', lessons });
   };
 
   const handleSave = async () => {
@@ -146,7 +212,9 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
       const names = [...new Set(missingTeacher.map((s) => subjects.find((x: any) => x.id === s.subjectId)?.name || 'A removed subject'))];
       Alert.alert(
         'Teacher Needed',
-        `No teacher is assigned in ${classSection.name} for: ${names.join(', ')}. Ask the admin to assign one in Academics > Assign, or choose another subject for those periods.`
+        `No teacher is assigned in ${classSection.name} for: ${names.join(', ')}. ${
+          canSetTeachers ? 'Tap one of those periods and choose “Set teacher”' : 'Ask the principal or admin to set one'
+        }, or choose another subject.`
       );
       return;
     }
@@ -157,6 +225,7 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
         effectiveFrom,
         slots,
       });
+      setChanged(false);
       Alert.alert('Saved', `Timetable version ${res?.timetable?.version} published.`);
     } catch (err: any) {
       Alert.alert('Not Published', err.message);
@@ -181,26 +250,18 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
     );
   }
 
-  const openPicker = (day: number, periodId: string) => {
-    const { options, taken } = getSubjectOptions(day, periodId);
-    if (options.length === 0 && taken.length === 0) {
-      Alert.alert(
-        'No Teachers Assigned',
-        `${classSection.name} has no subject teachers yet. Ask the admin to assign them in Academics > Assign. The subjects will then appear here.`
-      );
-      return;
-    }
-    setPicker({ key: `${day}:${periodId}`, options, taken });
-  };
+  const openPicker = (day: number, periodId: string) => setPicker({ day, periodId });
 
   const selectSubject = (subjectId: string) => {
     if (!picker) return;
+    const key = `${picker.day}:${picker.periodId}`;
+    setChanged(true);
     setGrid((prev) => {
       const copy = { ...prev };
-      if (copy[picker.key] === subjectId) {
-        delete copy[picker.key];
+      if (copy[key] === subjectId) {
+        delete copy[key];
       } else {
-        copy[picker.key] = subjectId;
+        copy[key] = subjectId;
       }
       return copy;
     });
@@ -215,6 +276,7 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
           <Text style={styles.sub}>{classSection.name}</Text>
         </View>
         <View style={styles.viewRow}>
+          <DownloadPdfButton onDownload={download} />
           <TouchableOpacity
             style={[styles.viewChip, view === 'grid' && styles.viewChipActive]}
             onPress={() => setView('grid')}
@@ -266,6 +328,11 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
                         <Text style={[styles.slotSubject, clashAt(d, p.id, subjectId) && styles.clash]} numberOfLines={2}>
                           {sub.name}
                         </Text>
+                      ) : null}
+                      {sub ? (
+                        <Text style={styles.slotTeacher} numberOfLines={1}>
+                          {teacherNameOf(subjectId) || 'No teacher'}
+                        </Text>
                       ) : (
                         <Text style={styles.slotHint}>+ Set</Text>
                       )}
@@ -285,7 +352,6 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
                 const key = `${d}:${p.id}`;
                 const subjectId = grid[key];
                 const sub = subjects.find((s) => s.id === subjectId);
-                const assignment = assignments.find((a) => a.subjectId === subjectId && a.classSectionId === classSection.id);
                 const clash = clashAt(d, p.id, subjectId);
                 return (
                   <TouchableOpacity
@@ -300,9 +366,7 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
                     </View>
                     <View style={styles.listInfoCol}>
                       <Text style={styles.listSubject}>{sub ? sub.name : '— Empty Slot —'}</Text>
-                      {sub && assignment?.teacherName ? (
-                        <Text style={styles.listMeta}>Teacher: {assignment.teacherName}</Text>
-                      ) : null}
+                      {sub ? <Text style={styles.listMeta}>{teacherNameOf(subjectId) || 'No teacher yet'}</Text> : null}
                       {clash ? <Text style={[styles.listMeta, styles.clash]}>Also has {clash.className} at this time</Text> : null}
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={18} color="#9CA3AF" />
@@ -320,24 +384,15 @@ export const ClassTeacherTimetableBuilder: React.FC<ClassTeacherTimetableBuilder
         </TouchableOpacity>
       </View>
 
-      <Modal visible={!!picker} transparent animationType="fade" onRequestClose={() => setPicker(null)}>
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setPicker(null)}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Assign Subject</Text>
-            {picker?.options.map((opt) => (
-              <TouchableOpacity key={opt.id} style={styles.optionRow} onPress={() => selectSubject(opt.id)}>
-                <MaterialCommunityIcons name="book-outline" size={18} color="#F4C430" />
-                <Text style={styles.optionText}>{opt.label}</Text>
-              </TouchableOpacity>
-            ))}
-            {picker?.options.length === 0 ? <Text style={styles.optionText}>No teacher is free at this time.</Text> : null}
-            {picker?.taken.length ? (
-              <Text style={styles.hint}>Not available: {picker.taken.join('; ')}.</Text>
-            ) : null}
-            {picker?.options.some((o) => o.id === grid[picker.key]) ? <Text style={styles.hint}>Tap selected subject again to clear the slot.</Text> : null}
-          </View>
-        </TouchableOpacity>
-      </Modal>
+      <TimetableSlotPicker
+        title={picker ? `${DAY_LABELS[picker.day]} · ${periods.find((p) => p.id === picker.periodId)?.label || ''}` : null}
+        subjects={slotSubjects}
+        canSetTeachers={canSetTeachers}
+        teachersFor={teachersFor}
+        onPick={selectSubject}
+        onSetTeacher={setTeacher}
+        onClose={() => setPicker(null)}
+      />
     </View>
   );
 };
@@ -370,7 +425,7 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     elevation: 1,
   },
-  viewRow: { flexDirection: 'row', gap: 6 },
+  viewRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   viewChip: {
     backgroundColor: '#F3F4F6',
     borderRadius: 5,
@@ -434,7 +489,7 @@ const styles = StyleSheet.create({
   emptySub: { fontSize: 12, fontFamily: FontFamily.regular, color: '#6B7280', textAlign: 'center', lineHeight: 16 },
   gridHeaderRow: { flexDirection: 'row' },
   gridRow: { flexDirection: 'row' },
-  cell: { width: 74, minHeight: 56, justifyContent: 'center', alignItems: 'center', borderWidth: 0.5, borderColor: '#E8E5DC', backgroundColor: '#FFFFFF' },
+  cell: { width: 88, minHeight: 56, justifyContent: 'center', alignItems: 'center', borderWidth: 0.5, borderColor: '#E8E5DC', backgroundColor: '#FFFFFF' },
   dayHeaderCell: { backgroundColor: '#FEF3C7' },
   dayHeaderText: { fontSize: 12, fontFamily: FontFamily.bold, color: '#92400E' },
   periodCell: { backgroundColor: '#F9FAFB', width: 80, alignItems: 'flex-start', paddingLeft: 10 },
@@ -443,6 +498,7 @@ const styles = StyleSheet.create({
   slotCell: { gap: 2, paddingHorizontal: 4 },
   slotCellFilled: { backgroundColor: '#FFFBEA' },
   slotSubject: { fontSize: 11, fontFamily: FontFamily.bold, color: '#111827', textAlign: 'center' },
+  slotTeacher: { fontSize: 9.5, fontFamily: FontFamily.regular, color: '#6B7280', textAlign: 'center' },
   slotHint: { fontSize: 9.5, fontFamily: FontFamily.bold, color: '#B45309' },
   footer: {
     padding: 14,
@@ -463,23 +519,5 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   saveText: { color: '#171717', fontFamily: FontFamily.bold, fontSize: 14 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 30 },
-  modalContent: {
-    width: '100%', maxWidth: 480, alignSelf: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: '#E8E5DC',
-    padding: 18,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  modalTitle: { fontSize: 16, fontFamily: FontFamily.bold, color: '#111827', marginBottom: 10 },
-  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-  optionText: { fontSize: 13.5, fontFamily: FontFamily.medium, color: '#111827', flex: 1 },
   clash: { color: '#B91C1C' },
-  hint: { fontSize: 11, fontFamily: FontFamily.regular, color: '#6B7280', marginTop: 10 },
 });

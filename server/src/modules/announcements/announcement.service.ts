@@ -303,7 +303,8 @@ export class AnnouncementService {
   }
 
   /**
-   * Delete announcement (only DRAFT allowed).
+   * Delete announcement. A draft is erased; one people may have seen is withdrawn
+   * (CANCELLED), which takes it off every feed and keeps the record.
    */
   async deleteAnnouncement(institutionCode: string, id: string, actor: AnnouncementActor): Promise<boolean> {
     const existing = await announcementRepository.findById(institutionCode, id);
@@ -313,15 +314,14 @@ export class AnnouncementService {
 
     this.assertCanManage(actor, existing);
 
-    if (existing.status !== 'DRAFT') {
-      throw new AppError(
-        `Only DRAFT announcements can be deleted. Current status: ${existing.status}`,
-        'ONLY_DRAFT_CAN_BE_DELETED',
-        400
-      );
-    }
+    if (existing.status === 'DRAFT') return await announcementRepository.delete(institutionCode, id);
+    if (existing.status === 'CANCELLED') return true;
 
-    return await announcementRepository.delete(institutionCode, id);
+    const withdrawn = await announcementRepository.update(institutionCode, id, { status: 'CANCELLED' });
+    if (!withdrawn) {
+      throw new AppError('Could not delete this announcement. Please try again.', 'DELETE_FAILED', 500);
+    }
+    return true;
   }
 
   /**

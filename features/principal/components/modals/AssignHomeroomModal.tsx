@@ -90,12 +90,12 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
 
   const handleUnassign = () => {
     Alert.alert(
-      'Confirm Unassignment',
-      `Are you sure you want to unassign ${section.homeroomTeacherName || 'the teacher'} from ${section.name}?`,
+      'Remove Class Teacher',
+      `Remove ${section.homeroomTeacherName || 'the teacher'} as class teacher of ${section.name}?`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Unassign',
+          text: 'Remove',
           style: 'destructive',
           onPress: async () => {
             setSaving(true);
@@ -103,7 +103,7 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
               await onAssign(section.id, '', '');
               onClose();
             } catch (err: any) {
-              Alert.alert('Unassign Failed', err.message || 'Server failed to unassign teacher.');
+              Alert.alert('Not Removed', err.message || 'Server failed to unassign teacher.');
             } finally {
               setSaving(false);
             }
@@ -124,7 +124,7 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
                 <MaterialCommunityIcons name="google-classroom" size={20} color="#111827" />
               </View>
               <View>
-                <Text style={styles.title}>Assign Class Teacher</Text>
+                <Text style={styles.title}>{section.homeroomTeacherId ? 'Change Class Teacher' : 'Assign Class Teacher'}</Text>
                 <Text style={styles.subTitle}>{section.name}</Text>
               </View>
             </View>
@@ -136,9 +136,9 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
           {/* Current Homeroom Status */}
           <View style={styles.currentInfoCard}>
             <View style={styles.currentInfoLeft}>
-              <Text style={styles.infoLabel}>Currently Assigned To:</Text>
+              <Text style={styles.infoLabel}>Current class teacher</Text>
               <Text style={styles.currentTeacherName}>
-                {section.homeroomTeacherName ? section.homeroomTeacherName : 'None (Unassigned Class)'}
+                {section.homeroomTeacherName ? section.homeroomTeacherName : 'None yet'}
               </Text>
             </View>
             {!!section.homeroomTeacherId && (
@@ -149,7 +149,7 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
                 activeOpacity={0.7}
               >
                 <MaterialCommunityIcons name="close-circle-outline" size={14} color="#DC2626" />
-                <Text style={styles.unassignBtnText}>Unassign</Text>
+                <Text style={styles.unassignBtnText}>Remove</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -167,7 +167,7 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
           </View>
 
           {/* Teacher Selection List */}
-          <Text style={styles.listHeaderLabel}>Select Faculty Member ({eligibleTeachers.length} available)</Text>
+          <Text style={styles.listHeaderLabel}>Choose class teacher ({eligibleTeachers.length} available)</Text>
           <ScrollView style={styles.scrollList} contentContainerStyle={styles.scrollContent}>
             {eligibleTeachers.map((teacher) => {
               const isSelected = selectedTeacherId === teacher.id;
@@ -207,7 +207,7 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
                       </Text>
                     ) : teacher.assignedClass ? (
                       <Text style={styles.alreadyAssignedText}>
-                        Current Homeroom: {teacher.assignedClass}
+                        Class teacher of {teacher.assignedClass}
                       </Text>
                     ) : null}
                   </View>
@@ -236,7 +236,7 @@ export const AssignHomeroomModal: React.FC<AssignHomeroomModalProps> = ({
               ) : (
                 <>
                   <MaterialCommunityIcons name="check-bold" size={16} color="#111827" />
-                  <Text style={styles.saveText}>Confirm Assignment</Text>
+                  <Text style={styles.saveText}>Save Class Teacher</Text>
                 </>
               )}
             </TouchableOpacity>

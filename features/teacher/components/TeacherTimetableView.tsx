@@ -10,6 +10,9 @@ import {
   RefreshControl,
 } from 'react-native';
 import { MaterialCommunityIcons, Feather } from './common/Icons';
+import { useUserStore } from '../../../store/useUserStore';
+import { DownloadPdfButton } from '../../shared/components/DownloadPdfButton';
+import { downloadTimetable } from '../../shared/utils/pdf/timetablePdf';
 import { FontFamily } from '../../../constants/fonts';
 import { fetchTeacherTimetableApi } from '../../../api/academics';
 import { useClassTransfers, isRequestForTeacher } from '../services/classTransferStore';
@@ -126,6 +129,7 @@ function findPeriodForHour(periodsForDay: any[], hourStr: string) {
 }
 
 export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOpenAttendance }) => {
+  const fullName = useUserStore((s) => s.fullName);
   const [selectedDate, setSelectedDate] = useState<string>(() => formatDateString(new Date()));
   const [stripAnchorDate, setStripAnchorDate] = useState<Date>(() => new Date());
   const [data, setData] = useState<any>(null);
@@ -223,6 +227,21 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
     }
   }, [view, loadWeek]);
 
+  const download = async () => {
+    const days = [...activeWeekDays, new Date(activeWeekDays[4].getTime() + 86400000)];
+    const results = await Promise.all(days.map((d) => fetchTeacherTimetableApi(formatDateString(d))));
+    const lessons = results.flatMap((r: any, i) =>
+      (r?.periods || []).filter((p: any) => p.period).map((p: any) => ({
+        day: days[i].getDay(),
+        period: p.period,
+        subject: p.subject?.name || '',
+        with: p.classSectionName || p.classSection?.name || '',
+      }))
+    );
+    if (lessons.length === 0) throw new Error('You have no classes in this week.');
+    await downloadTimetable({ name: fullName || 'Teacher', title: 'Teacher timetable', week: formatDateString(days[0]), lessons });
+  };
+
   const shiftStrip = (weeksDelta: number) => {
     const newAnchor = new Date(stripAnchorDate);
     newAnchor.setDate(stripAnchorDate.getDate() + weeksDelta * 7);
@@ -316,6 +335,7 @@ export const TeacherTimetableView: React.FC<TeacherTimetableViewProps> = ({ onOp
         <View style={styles.calendarHeaderRow}>
           <Text style={styles.monthTitle}>{monthYearLabel}</Text>
           <View style={styles.navButtonsRow}>
+            <DownloadPdfButton onDownload={download} />
             <TouchableOpacity
               style={styles.navBtn}
               onPress={() => shiftStrip(-1)}

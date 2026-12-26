@@ -8,7 +8,8 @@
  * OLDEST-FIRST across those rows (partial payments supported via paid_amount);
  * bonuses are one-off rows that wait in the ledger until they are paid.
  * Money paid beyond what is pending becomes a paid `advance` row: it leaves the
- * accounts that day and then settles the next salaries (their `advance_used`).
+ * accounts that day and then settles later salaries and bonuses (their
+ * `advance_used`), so a person is either owed money or has extra, never both.
  *
  * Pure helpers (computeDuePeriods / computeNextDueDate / allocatePayment) are
  * exported for unit tests.
@@ -225,8 +226,8 @@ export interface PayrollLedgerRow extends AllocatableRow {
   payrollType?: string | null;
 }
 
-/** One person's position. Extra salary and money still to pay are kept apart. */
-export function payrollBalance(rows: PayrollLedgerRow[]) {
+/** What is still owed and what was paid extra, before setting one against the other. */
+function payrollTotals(rows: PayrollLedgerRow[]) {
   let pending = 0;
   let periods = 0;
   let paid = 0;
@@ -242,22 +243,29 @@ export function payrollBalance(rows: PayrollLedgerRow[]) {
       periods += 1;
     }
   }
+  return { pending: round2(pending), periods, paid: round2(paid), extra: Math.max(0, round2(extra)) };
+}
+
+/** One person's net position: extra salary covers what is owed, so only one side is ever above zero. */
+export function payrollBalance(rows: PayrollLedgerRow[]) {
+  const t = payrollTotals(rows);
+  const pendingAmount = Math.max(0, round2(t.pending - t.extra));
   return {
-    pendingAmount: round2(pending),
-    pendingPeriods: periods,
-    paidTotal: round2(paid),
-    extraPaid: Math.max(0, round2(extra)),
+    pendingAmount,
+    pendingPeriods: pendingAmount > 0 ? t.periods : 0,
+    paidTotal: t.paid,
+    extraPaid: Math.max(0, round2(t.extra - t.pending)),
   };
 }
 
-/** Uses extra salary for unpaid salaries, oldest first. Bonuses are left alone. */
+/** Uses extra salary for unpaid salaries and bonuses, oldest first. */
 export function planAdvance(rows: PayrollLedgerRow[]): { id: string; advanceUsed: number; complete: boolean }[] {
-  const { extraPaid } = payrollBalance(rows);
-  if (extraPaid <= 0) return [];
-  const salaries = rows.filter((r) => r.status !== 'paid' && r.payrollType !== 'bonus' && r.payrollType !== 'advance');
-  return allocatePayment(salaries, extraPaid).allocations.map((a) => ({
+  const { extra } = payrollTotals(rows);
+  if (extra <= 0) return [];
+  const owed = rows.filter((r) => r.status !== 'paid' && r.payrollType !== 'advance');
+  return allocatePayment(owed, extra).allocations.map((a) => ({
     id: a.id,
-    advanceUsed: round2(Number(salaries.find((r) => r.id === a.id)!.advanceUsed || 0) + a.allocate),
+    advanceUsed: round2(Number(owed.find((r) => r.id === a.id)!.advanceUsed || 0) + a.allocate),
     complete: a.complete,
   }));
 }
@@ -403,7 +411,15 @@ export class PayrollService {
     return { ...updated, amount: round2(Number(updated?.amount ?? 0)) };
   }
 
-  /** Puts any extra salary towards unpaid salaries. The schedule must be locked. */
+  /** Sets extra salary against what is owed for one person, after their ledger changed. */
+  async settleAdvance(scheduleId: string) {
+    await withTransaction(async (tx) => {
+      await tx.select({ id: payrollSchedules.id }).from(payrollSchedules).where(eq(payrollSchedules.id, scheduleId)).for('update');
+      await this.useAdvance(tx, scheduleId);
+    });
+  }
+
+  /** Puts any extra salary towards unpaid salaries and bonuses. The schedule must be locked. */
   private async useAdvance(tx: any, scheduleId: string) {
     const rows = await tx
       .select()
@@ -525,7 +541,8 @@ export class PayrollService {
       payrollType: 'bonus',
     });
     if (!row) throw err(500, 'BONUS_FAILED', 'Could not record bonus.');
-    return row;
+    await this.settleAdvance(schedule.id);
+    return (await payrollRepository.listRowsForSchedule(schedule.id)).find((r) => r.id === row.id) ?? row;
   }
 
   /**
@@ -577,17 +594,16 @@ export class PayrollService {
         if (row) added += 1;
       }
       generated += added;
-      if (added > 0) {
-        await withTransaction(async (tx) => {
-          await tx.select({ id: payrollSchedules.id }).from(payrollSchedules).where(eq(payrollSchedules.id, s.id)).for('update');
-          await this.useAdvance(tx, s.id);
-        });
-      }
 
       const maxKey = periods.reduce((max, p) => (p.key > max ? p.key : max), s.lastGeneratedKey || '');
       if (maxKey && maxKey !== s.lastGeneratedKey) {
         await payrollRepository.bumpLastGeneratedKey(s.id, maxKey);
       }
+    }
+
+    // Also picks up extra salary and bonuses recorded before bonuses were covered.
+    for (const id of await payrollRepository.listSchedulesToSettle(institutionCode)) {
+      await this.settleAdvance(id);
     }
 
     const grace = new Date(today);

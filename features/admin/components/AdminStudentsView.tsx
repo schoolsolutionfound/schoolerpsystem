@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { View, StyleSheet, Text, ScrollView, TextInput, TouchableOpacity, Modal, Alert, RefreshControl } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { DateField } from '../../shared/formFields/DateField';
 import { FontFamily } from '../../../constants/fonts';
 import { BorderRadius } from '../../../constants/theme';
 import { DropdownSelect } from './DropdownSelect';
@@ -20,21 +21,6 @@ interface CreateFeeOption {
   dueDate?: string | null;
 }
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
-
-const parseISODate = (value: string): Date | null => {
-  if (!value) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
-  if (m) {
-    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    return isNaN(d.getTime()) ? null : d;
-  }
-  const fallback = new Date(value);
-  return isNaN(fallback.getTime()) ? null : fallback;
-};
-
-const toISODate = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-
 const CLASS_KEY_SEP = '\u0001';
 const tripleKey = (department: string, academicYear: string, section: string) =>
   `${department.trim()}${CLASS_KEY_SEP}${academicYear.trim()}${CLASS_KEY_SEP}${section.trim()}`;
@@ -53,142 +39,6 @@ const optionsWithCurrent = (
   currentKey: string,
   currentLabel: string
 ) => (currentKey && !options.some((o) => o.key === currentKey) ? [{ key: currentKey, label: currentLabel }, ...options] : options);
-
-interface DateFieldProps {
-  label: string;
-  value: string;
-  onChange: (iso: string) => void;
-  placeholder?: string;
-  style?: any;
-}
-
-const WEEK_DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
-const DateField: React.FC<DateFieldProps> = ({ label, value, onChange, placeholder = 'YYYY-MM-DD', style }) => {
-  const [open, setOpen] = useState(false);
-  const [temp, setTemp] = useState<Date>(new Date());
-  const [viewYear, setViewYear] = useState(new Date().getFullYear());
-  const [viewMonth, setViewMonth] = useState(new Date().getMonth());
-
-  const openPicker = () => {
-    const d = parseISODate(value) || new Date();
-    setTemp(d);
-    setViewYear(d.getFullYear());
-    setViewMonth(d.getMonth());
-    setOpen(true);
-  };
-
-  const shiftMonth = (delta: number) => {
-    let m = viewMonth + delta;
-    let y = viewYear;
-    if (m < 0) { m = 11; y -= 1; }
-    if (m > 11) { m = 0; y += 1; }
-    setViewMonth(m);
-    setViewYear(y);
-  };
-
-  const firstDow = new Date(viewYear, viewMonth, 1).getDay();
-  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-  const cells: (number | null)[] = [];
-  for (let i = 0; i < firstDow; i++) cells.push(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
-
-  const today = new Date();
-  const isSelectedDay = (d: number) =>
-    temp.getFullYear() === viewYear && temp.getMonth() === viewMonth && temp.getDate() === d;
-  const isToday = (d: number) =>
-    today.getFullYear() === viewYear && today.getMonth() === viewMonth && today.getDate() === d;
-
-  return (
-    <View style={[styles.formGroup, style]}>
-      <Text style={styles.label}>{label}</Text>
-      <TouchableOpacity style={styles.inputWithIcon} activeOpacity={0.7} onPress={openPicker}>
-        <MaterialCommunityIcons name="calendar-blank-outline" size={16} color="#9CA3AF" />
-        <Text style={[styles.inputIconText, !value && styles.inputPlaceholder]} numberOfLines={1}>
-          {value || placeholder}
-        </Text>
-        {!!value && (
-          <TouchableOpacity onPress={() => onChange('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <MaterialCommunityIcons name="close-circle" size={16} color="#9CA3AF" />
-          </TouchableOpacity>
-        )}
-      </TouchableOpacity>
-
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <TouchableOpacity style={styles.dateModalOverlay} activeOpacity={1} onPress={() => setOpen(false)}>
-          <View onStartShouldSetResponder={() => true} style={styles.dateModalCard}>
-            <Text style={styles.dateModalTitle}>{label.replace(' *', '')}</Text>
-
-            <View style={styles.dateMonthNav}>
-              <TouchableOpacity style={styles.dateMonthBtn} onPress={() => shiftMonth(-1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <MaterialCommunityIcons name="chevron-left" size={18} color="#6B6B6B" />
-              </TouchableOpacity>
-              <Text style={styles.dateMonthLabel}>{`${MONTH_NAMES[viewMonth]} ${viewYear}`}</Text>
-              <TouchableOpacity style={styles.dateMonthBtn} onPress={() => shiftMonth(1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <MaterialCommunityIcons name="chevron-right" size={18} color="#6B6B6B" />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.dateDowRow}>
-              {WEEK_DAYS.map((d, i) => (
-                <Text key={`dow-${i}`} style={styles.dateDowText}>{d}</Text>
-              ))}
-            </View>
-
-            <View style={styles.dateGrid}>
-              {cells.map((d, i) => {
-                if (d === null) return <View key={`pad-${i}`} style={styles.dateDayCell} />;
-                const sel = isSelectedDay(d);
-                return (
-                  <TouchableOpacity
-                    key={`day-${d}`}
-                    style={[styles.dateDayCell, sel ? styles.dateDaySelected : isToday(d) ? styles.dateDayToday : null]}
-                    onPress={() => setTemp(new Date(viewYear, viewMonth, d))}
-                  >
-                    <Text style={[styles.dateDayText, sel && styles.dateDayTextSelected]}>{d}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <View style={styles.dateModalActions}>
-              {value ? (
-                <TouchableOpacity
-                  onPress={() => {
-                    onChange('');
-                    setOpen(false);
-                  }}
-                >
-                  <Text style={styles.dateClearText}>Clear</Text>
-                </TouchableOpacity>
-              ) : (
-                <View />
-              )}
-              <View style={styles.dateActionBtns}>
-                <TouchableOpacity style={styles.dateCancelBtn} onPress={() => setOpen(false)}>
-                  <Text style={styles.dateCancelText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.dateConfirmBtn}
-                  onPress={() => {
-                    onChange(toISODate(temp));
-                    setOpen(false);
-                  }}
-                >
-                  <Text style={styles.dateConfirmText}>Done</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </TouchableOpacity>
-      </Modal>
-    </View>
-  );
-};
 
 interface StudentItem {
   id: string;
@@ -1490,36 +1340,7 @@ const styles = StyleSheet.create({
   },
   inputIconText: { flex: 1, fontSize: 13, fontFamily: FontFamily.regular, color: '#1A1B1C' },
   inputPlaceholder: { color: '#9CA3AF' },
-  dateModalOverlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center',
-    justifyContent: 'center', padding: 24,
-  },
-  dateModalCard: {
-    width: '100%', maxWidth: 340, backgroundColor: '#FFFFFF',
-    borderRadius: 14, padding: 20, borderWidth: 1, borderColor: '#E8E5DC',
-    shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 }, elevation: 10,
-  },
-  dateModalTitle: { fontSize: 13, fontFamily: FontFamily.extrabold, color: '#1A1B1C', marginBottom: 4 },
-  dateMonthNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginBottom: 6 },
-  dateMonthBtn: {
-    width: 32, height: 32, borderRadius: 5, borderWidth: 1, borderColor: '#E8E5DC',
-    backgroundColor: '#FFFDF7', alignItems: 'center', justifyContent: 'center',
-  },
-  dateMonthLabel: { flex: 1, textAlign: 'center', fontSize: 14, fontFamily: FontFamily.extrabold, color: '#1A1B1C' },
-  dateDowRow: { flexDirection: 'row', marginBottom: 4 },
-  dateDowText: { width: '14.28%', textAlign: 'center', fontSize: 10, fontFamily: FontFamily.extrabold, color: '#9CA3AF' },
-  dateGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  dateDayCell: { width: '14.28%', height: 40, alignItems: 'center', justifyContent: 'center' },
-  dateDaySelected: { backgroundColor: '#F4C430', borderRadius: 5},
-  dateDayToday: { borderWidth: 1, borderColor: '#F4C430', borderRadius: 5},
-  dateDayText: { fontSize: 13, fontFamily: FontFamily.semibold, color: '#1A1B1C' },
-  dateDayTextSelected: { fontFamily: FontFamily.extrabold, color: '#1A1B1C' },
-  dateModalActions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 },
   dateActionBtns: { flexDirection: 'row', gap: 8 },
-  dateClearText: { fontSize: 13, fontFamily: FontFamily.bold, color: '#6B6B6B' },
-  dateCancelBtn: { height: 38, paddingHorizontal: 16, borderRadius: 5, justifyContent: 'center', alignItems: 'center' },
-  dateCancelText: { fontSize: 13, fontFamily: FontFamily.bold, color: '#6B6B6B' },
   dateConfirmBtn: { height: 38, paddingHorizontal: 20, borderRadius: 5, backgroundColor: '#F4C430', justifyContent: 'center', alignItems: 'center' },
   dateConfirmText: { fontSize: 13, fontFamily: FontFamily.extrabold, color: '#1A1B1C' },
   formGroup: { gap: 4, marginBottom: 10 },

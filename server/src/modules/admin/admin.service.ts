@@ -38,6 +38,7 @@ import { invalidateVerifiedTokensForUid } from '../shared/middleware/verifiedTok
 import { resolveProvisionPassword, validatePasswordStrength } from '../shared/utils/password.js';
 import { institutionOptionsService } from '../shared/institutionOptions.js';
 import { payrollRepository } from '../payroll/payroll.repository.js';
+import { payrollService } from '../payroll/payroll.service.js';
 import { hasLogin, noLoginIdentity } from '../shared/utils/noLogin.js';
 import { upsertPreferences } from '../notifications/notification.repository.js';
 import { sendParentInvite, sendLoginCredentialsInvite } from '../notifications/email.service.js';
@@ -2752,10 +2753,12 @@ export class AdminService {
       .where(andSql(eqSql(expenseRecords.id, id), eqSql(expenseRecords.institutionCode, institutionCode)))
       .returning();
     if (!result) throw Object.assign(new Error('Expense not found'), { statusCode: 404 });
-    return result;
+    if (!result.scheduleId) return result;
+    await payrollService.settleAdvance(result.scheduleId);
+    return (await payrollRepository.listRowsForSchedule(result.scheduleId)).find((r) => r.id === id) ?? result;
   }
 
-  /** Extra salary that already settled a later salary cannot be taken back. */
+  /** Extra salary that already settled a later salary or bonus cannot be taken back. */
   private async assertAdvanceFree(institutionCode: string, row: typeof expenseRecords.$inferSelect, keep: number) {
     const others = (await payrollRepository.listRowsForSchedule(row.scheduleId!)).filter(
       (r) => r.id !== row.id && r.institutionCode === institutionCode
@@ -2765,7 +2768,7 @@ export class AdminService {
       keep
     );
     if (net < -0.004) {
-      throw Object.assign(new Error('Part of this extra salary was already used for a later salary, so it cannot be reduced or removed.'), {
+      throw Object.assign(new Error('Part of this extra salary was already used for a later salary or bonus, so it cannot be reduced or removed.'), {
         statusCode: 409,
         code: 'ADVANCE_USED',
       });
@@ -2782,6 +2785,7 @@ export class AdminService {
     await db
       .delete(expenseRecords)
       .where(andSql(eqSql(expenseRecords.id, id), eqSql(expenseRecords.institutionCode, institutionCode)));
+    if (existing?.scheduleId) await payrollService.settleAdvance(existing.scheduleId);
   }
 
   /**

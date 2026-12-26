@@ -15,6 +15,7 @@ import { useRouter, useNavigation } from 'expo-router';
 import { MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { createDrive } from '../../api/placement';
+import { DateField } from '../../features/shared/formFields/DateField';
 import { FontFamily } from '../../constants/fonts';
 import { BorderRadius } from '../../constants/theme';
 import { safeGoBack } from '../../features/shared/utils/safeNavigation';
@@ -223,13 +224,7 @@ export default function CreatePlacementDriveScreen() {
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Application Deadline</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="2026-12-31"
-                placeholderTextColor="#9A9A9A"
-                value={form.applyDeadline}
-                onChangeText={(t) => setForm({ ...form, applyDeadline: t })}
-              />
+              <DateField label="" value={form.applyDeadline} onChange={(t) => setForm({ ...form, applyDeadline: t })} />
             </View>
           </View>
 

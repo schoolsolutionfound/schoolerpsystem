@@ -265,9 +265,9 @@ export default function PrincipalHomeScreen() {
       await assignHomeroomTeacherApi(sectionId, teacherId, teacherName);
       await loadData();
       if (teacherId) {
-        Alert.alert('Homeroom Assigned', `${teacherName} is now the assigned Class Teacher.`);
+        Alert.alert('Class Teacher Saved', `${teacherName} is now the class teacher of ${selectedSection?.name || 'this class'}.`);
       } else {
-        Alert.alert('Homeroom Unassigned', `Class teacher assignment cleared for ${selectedSection?.name || 'this class'}.`);
+        Alert.alert('Class Teacher Removed', `There is no class teacher now for ${selectedSection?.name || 'this class'}.`);
       }
     } catch (err: any) {
       Alert.alert('Assignment Failed', err.message || 'Failed to update homeroom assignment.');
@@ -283,15 +283,24 @@ export default function PrincipalHomeScreen() {
   };
 
   const handleDeleteNotice = async (id: string) => {
-    setNotices((prev) => prev.filter((n) => n.id !== id));
-    await deleteSchoolNoticeApi(id);
+    try {
+      await deleteSchoolNoticeApi(id);
+      setNotices((prev) => prev.filter((n) => n.id !== id));
+    } catch (err: any) {
+      Alert.alert('Not Deleted', err?.message || 'Could not delete this announcement. Please try again.');
+    }
   };
 
   const handleUpdateNotice = async (updatedNotice: SchoolNotice) => {
+    try {
+      await updateSchoolNoticeApi(updatedNotice.id, updatedNotice);
+    } catch (err: any) {
+      Alert.alert('Not Updated', err?.message || 'Could not save your changes. Please try again.');
+      return;
+    }
     setNotices((prev) =>
       prev.map((n) => (n.id === updatedNotice.id ? { ...n, ...updatedNotice } : n))
     );
-    await updateSchoolNoticeApi(updatedNotice.id, updatedNotice);
     Alert.alert('Announcement Updated', `"${updatedNotice.title}" has been updated.`);
   };
 

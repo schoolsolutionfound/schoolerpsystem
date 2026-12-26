@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { DateField } from '../../shared/formFields/DateField';
 import { FontFamily } from '../../../constants/fonts';
 import { formatRupees } from '../../../api/fees';
 import { ChoiceChips, isIsoDate, parseAmount } from '../../shared/components/fees/feeUi';
@@ -141,7 +142,7 @@ function EditSheet({ record, onClose }: { record: ExpenseRecord; onClose: () => 
     if (saving) return;
     const value = parseAmount(amount);
     if (!(value > 0) || (date && !isIsoDate(date))) {
-      showAlert('Check the Form', value > 0 ? 'Enter the date as YYYY-MM-DD.' : 'Enter a valid amount.');
+      showAlert('Check the Form', value > 0 ? 'Choose the date.' : 'Enter a valid amount.');
       return;
     }
     setSaving(true);
@@ -175,7 +176,7 @@ function EditSheet({ record, onClose }: { record: ExpenseRecord; onClose: () => 
         </View>
         <View style={styles.field}>
           <Text style={styles.label}>Date</Text>
-          <TextInput style={styles.input} value={date} onChangeText={setDate} maxLength={10} placeholder="YYYY-MM-DD" placeholderTextColor="#9CA3AF" accessibilityLabel="Date" />
+          <DateField label="" value={date} onChange={setDate} />
         </View>
       </View>
       <Text style={styles.label}>Status</Text>

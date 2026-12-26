@@ -581,7 +581,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                 disabled={isBusy}
               >
                 <Text style={[styles.dateText, !publishAt && styles.placeholderText]}>
-                  {publishAt || 'YYYY-MM-DD'}
+                  {publishAt || 'Select date'}
                 </Text>
                 <Feather
                   name="calendar"
@@ -604,7 +604,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                 disabled={isBusy}
               >
                 <Text style={[styles.dateText, !expiresAt && styles.placeholderText]}>
-                  {expiresAt || 'YYYY-MM-DD'}
+                  {expiresAt || 'Select date'}
                 </Text>
                 <Feather
                   name="calendar"

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { DateField } from '../../shared/formFields/DateField';
 import { FontFamily } from '../../../constants/fonts';
 import { ChoiceChips, isIsoDate, parseAmount } from '../../shared/components/fees/feeUi';
 import { BottomSheet, MoneyButton, SearchField, plural } from '../../shared/components/fees/moneyUi';
@@ -69,7 +70,7 @@ function BillForm({ type, onDone }: { type: ExpenseType; onDone: () => void }) {
         : !(value > 0)
           ? 'Enter a valid amount.'
           : !isIsoDate(date)
-            ? 'Enter the date as YYYY-MM-DD.'
+            ? 'Choose the date.'
             : '';
     if (problem) {
       showAlert('Check the Form', problem);
@@ -122,7 +123,10 @@ function BillForm({ type, onDone }: { type: ExpenseType; onDone: () => void }) {
           <Field label="Amount (₹)" value={amount} onChangeText={setAmount} placeholder="0" keyboardType="decimal-pad" />
         </View>
         <View style={styles.half}>
-          <Field label={status === 'paid' ? 'Date paid' : 'Bill date'} value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" maxLength={10} />
+          <View style={styles.field}>
+            <Text style={styles.label}>{status === 'paid' ? 'Date paid' : 'Bill date'}</Text>
+            <DateField label="" value={date} onChange={setDate} />
+          </View>
         </View>
       </View>
       <View style={styles.field}>
