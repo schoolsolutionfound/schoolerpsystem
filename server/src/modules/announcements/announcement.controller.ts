@@ -80,7 +80,8 @@ export async function listManagementAnnouncementsHandler(
       { limit: 200, offset: 0 },
       actor
     );
-    return reply.send({ success: true, data: data.items });
+    // Deleted announcements are kept as CANCELLED and must not come back on the notice board.
+    return reply.send({ success: true, data: data.items.filter((a) => a.status !== 'CANCELLED') });
   } catch (err) {
     return sendError(reply, err, 'Failed to list announcements');
   }
@@ -194,7 +195,7 @@ export async function updateAnnouncementHandler(
 
 /**
   DELETE /api/v1/announcements/:id
-  Delete a draft announcement.
+  Delete an announcement (one already posted is withdrawn from every feed).
  */
 export async function deleteAnnouncementHandler(
   request: FastifyRequest<{ Params: { id: string } }>,

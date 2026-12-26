@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { DateField } from '../../shared/formFields/DateField';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFinanceStore } from '../store/useFinanceStore';
 import type { IncomeRecord, PaymentMethod } from '../types/finance';
@@ -24,7 +25,7 @@ export function ReceiptEditModal({ record, onClose }: { record: IncomeRecord; on
   const save = async () => {
     if (saving) return;
     if (!isIsoDate(date)) {
-      showAlert('Check the Date', 'Enter the payment date as YYYY-MM-DD.');
+      showAlert('Check the Date', 'Choose the payment date.');
       return;
     }
     setSaving(true);
@@ -63,8 +64,8 @@ export function ReceiptEditModal({ record, onClose }: { record: IncomeRecord; on
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={s.label}>Payment date (YYYY-MM-DD)</Text>
-            <TextInput style={s.input} value={date} onChangeText={setDate} maxLength={10} />
+            <Text style={s.label}>Payment date</Text>
+            <DateField label="" value={date} onChange={setDate} />
             <Text style={s.label}>Notes</Text>
             <TextInput style={s.input} value={notes} onChangeText={setNotes} placeholder="Reference, cheque no. (optional)" placeholderTextColor="#9CA3AF" maxLength={500} />
           </ScrollView>

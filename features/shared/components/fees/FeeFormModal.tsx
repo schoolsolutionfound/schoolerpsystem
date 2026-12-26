@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { DateField } from '../../formFields/DateField';
 import { FontFamily } from '../../../../constants/fonts';
 import { showAlert } from '../../utils/showAlert';
 import {
@@ -174,7 +175,7 @@ export function FeeForm({ editing, classes = [], forStudent, onSaved }: FeeFormP
       if (!row.label.trim()) list.push(`Type a name for payment${n}.`);
       const a = parseAmount(row.amount);
       if (!Number.isFinite(a) || a <= 0) list.push(`Enter the amount for payment${n}.`);
-      if (row.dueDate && !isIsoDate(row.dueDate)) list.push(`The due date for payment${n} must be YYYY-MM-DD.`);
+      if (row.dueDate && !isIsoDate(row.dueDate)) list.push(`The due date for payment${n} is not a valid date.`);
     });
     if (form.lateFeeType !== 'none') {
       const a = parseAmount(form.lateFeeAmount);
@@ -375,14 +376,7 @@ export function FeeForm({ editing, classes = [], forStudent, onSaved }: FeeFormP
                   placeholderTextColor="#9CA3AF"
                   keyboardType="decimal-pad"
                 />
-                <TextInput
-                  style={[styles.input, { flex: 1, minWidth: 0 }]}
-                  value={row.dueDate}
-                  onChangeText={(v) => setInstallment(i, { dueDate: v })}
-                  placeholder="Due YYYY-MM-DD"
-                  placeholderTextColor="#9CA3AF"
-                  maxLength={10}
-                />
+                <DateField label="" style={{ flex: 1, minWidth: 0 }} value={row.dueDate} onChange={(v) => setInstallment(i, { dueDate: v })} placeholder="Due date" />
               </View>
             </View>
           ))}

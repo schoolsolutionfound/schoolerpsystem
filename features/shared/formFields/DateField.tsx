@@ -19,6 +19,12 @@ const parseISODate = (value: string): Date | null => {
 
 const toISODate = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
+/** "28 Dec 2026" */
+const readable = (value: string) => {
+  const d = parseISODate(value);
+  return d ? `${d.getDate()} ${MONTH_NAMES[d.getMonth()].slice(0, 3)} ${d.getFullYear()}` : value;
+};
+
 const WEEK_DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -36,7 +42,7 @@ export interface DateFieldProps {
 }
 
 /** Shared calendar date input (YYYY-MM-DD), same UX as the admin student/teacher forms. */
-export const DateField: React.FC<DateFieldProps> = ({ label, value, onChange, placeholder = 'YYYY-MM-DD', required, style, theme = 'light' }) => {
+export const DateField: React.FC<DateFieldProps> = ({ label, value, onChange, placeholder = 'Select date', required, style, theme = 'light' }) => {
   const dark = theme === 'dark';
   const [open, setOpen] = useState(false);
   const [temp, setTemp] = useState<Date>(new Date());
@@ -80,10 +86,10 @@ export const DateField: React.FC<DateFieldProps> = ({ label, value, onChange, pl
           {required && <Text style={styles.reqMark}> *</Text>}
         </Text>
       )}
-      <TouchableOpacity style={[styles.inputWithIcon, dark && styles.inputWithIconDark]} activeOpacity={0.7} onPress={openPicker}>
+      <TouchableOpacity style={[styles.inputWithIcon, dark && styles.inputWithIconDark]} activeOpacity={0.7} onPress={openPicker} accessibilityRole="button" accessibilityLabel={label || 'Select date'}>
         <MaterialCommunityIcons name="calendar-blank-outline" size={16} color="#9CA3AF" />
         <Text style={[styles.inputIconText, dark && styles.inputIconTextDark, !value && styles.inputPlaceholder]} numberOfLines={1}>
-          {value || placeholder}
+          {value ? readable(value) : placeholder}
         </Text>
         {!!value && (
           <TouchableOpacity onPress={() => onChange('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>

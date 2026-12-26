@@ -106,7 +106,7 @@ export const DynamicProfileFieldsForm: React.FC<DynamicProfileFieldsFormProps> =
             label=""
             value={strValue}
             onChange={(v) => onChange(field.id, v)}
-            placeholder={field.placeholder || 'YYYY-MM-DD'}
+            placeholder={field.placeholder || 'Select date'}
             theme={theme}
           />
         );

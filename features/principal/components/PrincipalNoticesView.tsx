@@ -43,7 +43,6 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
   const [search, setSearch] = useState('');
   const [date, setDate] = useState('');
   const [activeFilter, setActiveFilter] = useState<AudienceFilterKey>('all');
-  const [localDeletedIds, setLocalDeletedIds] = useState<string[]>([]);
 
   const institutionDepartments = useConfigStore((s) => s.institution.departments);
   const departmentOptions = useMemo(() => {
@@ -91,10 +90,6 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
         department: editDepartment.trim() === 'all' ? '' : editDepartment.trim(),
       };
 
-      setLocalNotices((prev) =>
-        prev.map((n) => (n.id === updatedNotice.id ? updatedNotice : n))
-      );
-
       if (onUpdateNotice) {
         await onUpdateNotice(updatedNotice);
       }
@@ -115,8 +110,6 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
           text: 'Delete',
           style: 'destructive',
           onPress: () => {
-            setLocalDeletedIds((prev) => [...prev, id]);
-            setLocalNotices((prev) => prev.filter((n) => n.id !== id));
             if (onDeleteNotice) {
               onDeleteNotice(id);
             }
@@ -128,7 +121,6 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
 
   const filteredNotices = useMemo(() => {
     return localNotices
-      .filter((n) => !localDeletedIds.includes(n.id))
       .filter((n) => {
         const q = search.trim().toLowerCase();
         const matchesSearch =
@@ -145,11 +137,11 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
         if (activeFilter === 'urgent') return n.priority === 'urgent';
         return n.targetAudience === activeFilter || n.targetAudience === 'all';
       });
-  }, [localNotices, localDeletedIds, search, date, activeFilter]);
+  }, [localNotices, search, date, activeFilter]);
 
   const urgentCount = useMemo(
-    () => localNotices.filter((n) => !localDeletedIds.includes(n.id) && n.priority === 'urgent').length,
-    [localNotices, localDeletedIds]
+    () => localNotices.filter((n) => n.priority === 'urgent').length,
+    [localNotices]
   );
 
   return (
@@ -201,7 +193,7 @@ export const PrincipalNoticesView: React.FC<PrincipalNoticesViewProps> = ({
           contentContainerStyle={styles.filterScroll}
         >
           {[
-            { key: 'all' as const, label: `All (${localNotices.length - localDeletedIds.length})` },
+            { key: 'all' as const, label: `All (${localNotices.length})` },
             { key: 'urgent' as const, label: `Urgent (${urgentCount})` },
             { key: 'teachers' as const, label: 'Faculty' },
             { key: 'students' as const, label: 'Students' },

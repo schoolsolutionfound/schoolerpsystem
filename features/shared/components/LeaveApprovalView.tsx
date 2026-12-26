@@ -20,6 +20,7 @@ import { useConfigStore } from '../../../store/useConfigStore';
 import { useUserStore } from '../../../store/useUserStore';
 import { applyLeaveApi, decideLeaveApi, fetchLeavesApi, type LeaveRequestDto } from '../../../api/campus';
 import { toLocalYMD } from '../../../utils/localDate';
+import { DateField } from '../formFields/DateField';
 
 export type LeaveType = 'casual' | 'medical' | 'earned' | 'duty' | 'other';
 export type LeaveStatus = 'pending' | 'approved' | 'rejected';
@@ -279,6 +280,10 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
     const startDate = applyStartDate.trim();
     if (!startDate || !applyReason.trim()) {
       Alert.alert('Required Fields', 'Please provide a start date and a reason.');
+      return;
+    }
+    if (applyEndDate && applyEndDate < startDate) {
+      Alert.alert('Check the Dates', 'The end date cannot be before the start date.');
       return;
     }
     setSubmitting(true);
@@ -779,24 +784,12 @@ export const LeaveApprovalView: React.FC<LeaveApprovalViewProps> = ({
               {/* Dates */}
               <View style={styles.modalRowFields}>
                 <View style={[styles.modalFieldGroup, { flex: 1 }]}>
-                  <Text style={styles.modalLabel}>Start Date (YYYY-MM-DD) *</Text>
-                  <TextInput
-                    style={styles.modalInput}
-                    placeholder="2026-10-25"
-                    placeholderTextColor="#9CA3AF"
-                    value={applyStartDate}
-                    onChangeText={setApplyStartDate}
-                  />
+                  <Text style={styles.modalLabel}>Start Date *</Text>
+                  <DateField label="" value={applyStartDate} onChange={setApplyStartDate} />
                 </View>
                 <View style={[styles.modalFieldGroup, { flex: 1 }]}>
-                  <Text style={styles.modalLabel}>End Date (YYYY-MM-DD) *</Text>
-                  <TextInput
-                    style={styles.modalInput}
-                    placeholder="2026-10-26"
-                    placeholderTextColor="#9CA3AF"
-                    value={applyEndDate}
-                    onChangeText={setApplyEndDate}
-                  />
+                  <Text style={styles.modalLabel}>End Date (optional)</Text>
+                  <DateField label="" value={applyEndDate} onChange={setApplyEndDate} placeholder="Same day" />
                 </View>
               </View>
 

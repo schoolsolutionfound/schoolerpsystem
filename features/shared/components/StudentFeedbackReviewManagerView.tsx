@@ -15,6 +15,7 @@ import {
   Platform,
 } from 'react-native';
 import { MaterialCommunityIcons, Feather } from '@expo/vector-icons';
+import { DateField } from '../formFields/DateField';
 import { FontFamily } from '../../../constants/fonts';
 import { currentAcademicYear } from '../academicStructure';
 import {
@@ -2075,11 +2076,7 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
                 </View>
                 <View style={{ flex: 1, marginLeft: 8 }}>
                   <Text style={styles.inputLabel}>Deadline</Text>
-                  <TextInput
-                    style={styles.modalInput}
-                    value={newCycleEndDate}
-                    onChangeText={setNewCycleEndDate}
-                  />
+                  <DateField label="" value={newCycleEndDate} onChange={setNewCycleEndDate} />
                 </View>
               </View>
 

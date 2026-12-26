@@ -140,7 +140,7 @@ export default function AccountantPayrollPersonScreen() {
       if (res.extra > 0) {
         showAlert(
           'Payment Recorded',
-          `${formatINR(num)} paid, including ${formatINR(res.extra)} extra. The extra will be used for the next salary.`,
+          `${formatINR(num)} paid, including ${formatINR(res.extra)} extra. The extra will cover later salaries and bonuses.`,
         );
       } else {
         showAlert('Payment Recorded', `${formatINR(res.applied)} disbursed across pending periods.`);
@@ -164,12 +164,17 @@ export default function AccountantPayrollPersonScreen() {
     }
     setBonusSaving(true);
     try {
+      const covered = Math.min(num, balance?.extraPaid || 0);
       await addBonus(id!, {
         amount: num,
         note: bonusNote.trim(),
       });
       setBonusOpen(false);
-      showAlert('Bonus Added', `${formatINR(num)} is in the ledger as pending. Use Pay when you give it.`);
+      showAlert('Bonus Added', covered >= num
+        ? `${formatINR(num)} was covered by the extra already paid, so there is nothing more to pay.`
+        : covered > 0
+          ? `${formatINR(covered)} was covered by the extra already paid. ${formatINR(num - covered)} is pending.`
+          : `${formatINR(num)} is in the ledger as pending. Use Pay when you give it.`);
     } catch (err: any) {
       showAlert('Bonus Failed', err?.message || 'Please try again.');
     } finally {
@@ -263,17 +268,16 @@ export default function AccountantPayrollPersonScreen() {
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           {/* Charcoal balance card */}
           <View style={styles.balanceCard}>
-            <Text style={styles.balanceLabel}>PENDING SALARY</Text>
-            <Text style={styles.balanceAmount}>{formatINR(balance?.pendingAmount || 0)}</Text>
+            <Text style={styles.balanceLabel}>{balance?.extraPaid ? 'EXTRA PAID' : 'PENDING SALARY'}</Text>
+            <Text style={styles.balanceAmount}>{formatINR(balance?.extraPaid || balance?.pendingAmount || 0)}</Text>
             <Text style={styles.balanceSub}>
-              {balance?.pendingPeriods ? `${balance.pendingPeriods} period(s) outstanding` : 'All periods cleared'}
+              {balance?.extraPaid
+                ? 'Will cover later salaries and bonuses'
+                : balance?.pendingPeriods
+                  ? `${balance.pendingPeriods} to pay`
+                  : 'Nothing to pay'}
               {balance?.nextDue ? ` · Next due ${balance.nextDue}` : ''}
             </Text>
-            {balance?.extraPaid ? (
-              <Text style={styles.extraText}>
-                {formatINR(balance.extraPaid)} extra paid. It will be used for the next salary.
-              </Text>
-            ) : null}
             <View style={styles.balanceMetaRow}>
               <View style={styles.balanceMetaCell}>
                 <Text style={styles.balanceMetaVal}>{formatINR(balance?.paidTotal || 0)}</Text>
@@ -419,7 +423,7 @@ export default function AccountantPayrollPersonScreen() {
               />
               {extra > 0 ? (
                 <Text style={styles.extraText}>
-                  {formatINR(extra)} more than what is pending. It will be saved as extra and used for the next salary.
+                  {formatINR(extra)} more than what is pending. It will be saved as extra and cover later salaries and bonuses.
                 </Text>
               ) : null}
 
@@ -503,7 +507,9 @@ export default function AccountantPayrollPersonScreen() {
               />
 
               <Text style={styles.hintText}>
-                The bonus is added to the ledger as pending. It counts as paid only after you use Pay.
+                {balance?.extraPaid
+                  ? `${formatINR(balance.extraPaid)} extra is already paid, so this bonus will be taken from it.`
+                  : 'The bonus is added to the ledger as pending. It counts as paid only after you use Pay.'}
               </Text>
             </ScrollView>
             <View style={styles.modalFooter}>

@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { DateField } from '../../shared/formFields/DateField';
 import { FontFamily } from '../../../constants/fonts';
 import { BorderRadius } from '../../../constants/theme';
 import { CreateReviewCyclePayload, ReviewCycleScope } from '../types/reviewCycle.types';
@@ -50,7 +51,7 @@ export const CreateReviewCycleModal: React.FC<CreateReviewCycleModalProps> = ({
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline.trim())) {
-      Alert.alert('Invalid Deadline', 'Enter the deadline in YYYY-MM-DD format.');
+      Alert.alert('Invalid Deadline', 'Choose the deadline.');
       return;
     }
 
@@ -145,14 +146,8 @@ export const CreateReviewCycleModal: React.FC<CreateReviewCycleModalProps> = ({
               </>
             )}
 
-            <Text style={styles.inputLabel}>Completion Deadline (YYYY-MM-DD) *</Text>
-            <TextInput
-              style={styles.textInput}
-              value={deadline}
-              onChangeText={setDeadline}
-              placeholder="2026-04-30"
-              placeholderTextColor="#9CA3AF"
-            />
+            <Text style={styles.inputLabel}>Completion Deadline *</Text>
+            <DateField label="" value={deadline} onChange={setDeadline} />
 
             <Text style={styles.inputLabel}>Cycle Objectives & Instructions</Text>
             <TextInput

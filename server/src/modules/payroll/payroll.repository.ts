@@ -169,6 +169,23 @@ export const payrollRepository = {
       );
   },
 
+  /** People who have both extra salary left and something unpaid. */
+  async listSchedulesToSettle(institutionCode?: string): Promise<string[]> {
+    const d = requireDb();
+    const rows = await d
+      .select({ id: expenseRecords.scheduleId })
+      .from(expenseRecords)
+      .where(
+        and(isNotNull(expenseRecords.scheduleId), institutionCode ? eq(expenseRecords.institutionCode, institutionCode) : undefined)
+      )
+      .groupBy(expenseRecords.scheduleId)
+      .having(
+        sql`sum(case when ${expenseRecords.payrollType} = 'advance' then ${expenseRecords.paidAmount} else 0 end - coalesce(${expenseRecords.advanceUsed}, 0)) > 0
+          and bool_or(${expenseRecords.status} <> 'paid')`
+      );
+    return rows.map((r) => r.id).filter((id): id is string => !!id);
+  },
+
   async listDueDates(scheduleId: string, dates: string[]) {
     if (dates.length === 0) return [] as string[];
     const d = requireDb();

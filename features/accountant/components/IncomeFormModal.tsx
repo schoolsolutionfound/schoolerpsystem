@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { DateField } from '../../shared/formFields/DateField';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { OTHER_INCOME_CATEGORIES, type IncomeCategory, type PaymentMethod } from '../types/finance';
 import { formatINR, getIncomeCategoryLabel } from '../utils/financeUtils';
@@ -37,7 +38,7 @@ export function IncomeFormModal({ onClose }: { onClose: () => void }) {
         : !(value > 0)
           ? 'Enter a valid amount.'
           : !isIsoDate(date)
-            ? 'Enter the date as YYYY-MM-DD.'
+            ? 'Choose the date.'
             : '';
     if (problem) {
       showAlert('Check the Form', problem);
@@ -86,7 +87,7 @@ export function IncomeFormModal({ onClose }: { onClose: () => void }) {
               </View>
               <View style={s.formCol}>
                 <Text style={s.label}>Date received *</Text>
-                <TextInput style={s.input} value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" placeholderTextColor="#9CA3AF" maxLength={10} />
+                <DateField label="" value={date} onChange={setDate} />
               </View>
             </View>
             <Text style={s.label}>Payment method</Text>

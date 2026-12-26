@@ -13,6 +13,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { fetchMyTimetableApi } from '../../../api/academics';
 import { TimetableSkeleton } from './skeletons';
 import { ShimmerProvider } from './ShimmerSkeleton';
+import { DownloadPdfButton } from '../../shared/components/DownloadPdfButton';
+import { downloadTimetable } from '../../shared/utils/pdf/timetablePdf';
 import { FontFamily } from '../../../constants/fonts';
 import { useUserStore } from '../../../store/useUserStore';
 import { toLocalYMD } from '../../../utils/localDate';
@@ -185,6 +187,14 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
     return '';
   };
 
+  const download = async () => {
+    const lessons = slotsFromApi
+      .filter((s: any) => s.period)
+      .map((s: any) => ({ day: s.dayOfWeek, period: s.period, subject: s.subject?.name || '', with: s.teacher?.fullName || '' }));
+    if (lessons.length === 0) throw new Error('There is no timetable for this class yet.');
+    await downloadTimetable({ name: className || studentName || 'Class', title: 'Class timetable', lessons });
+  };
+
   if (loading && !refreshing) {
     return (
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -216,6 +226,8 @@ export const StudentTimetableView: React.FC<StudentTimetableViewProps> = ({
             <Text style={styles.pageTitle}>Class Timetable</Text>
             <Text style={styles.pageSubtitle}>{[studentName, className].filter(Boolean).join(' • ')}</Text>
           </View>
+
+          <DownloadPdfButton onDownload={download} />
 
           {/* This Week Dropdown Pill */}
           <TouchableOpacity

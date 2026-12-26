@@ -308,6 +308,15 @@ describe('ownership enforcement (fix 3: staff can only manage their own)', () =>
     expect(repo.delete).toHaveBeenCalledWith(INST, 'ann1');
   });
 
+  it.each(['PUBLISHED', 'SCHEDULED', 'EXPIRED'])('withdraws a %s announcement when it is deleted', async (status) => {
+    repo.findById.mockResolvedValue(makeAnnouncement({ status }));
+    repo.update.mockResolvedValue(makeAnnouncement({ status: 'CANCELLED' }));
+
+    expect(await announcementService.deleteAnnouncement(INST, 'ann1', admin)).toBe(true);
+    expect(repo.update).toHaveBeenCalledWith(INST, 'ann1', { status: 'CANCELLED' });
+    expect(repo.delete).not.toHaveBeenCalled();
+  });
+
   it('blocks a teacher from publishing someone else\'s announcement', async () => {
     repo.findById.mockResolvedValue(makeAnnouncement({ status: 'DRAFT', createdBy: 'uid-other' }));
 

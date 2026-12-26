@@ -13,6 +13,7 @@ import {
 import { MaterialCommunityIcons, Feather } from './common/Icons';
 import { TeacherLeaveSkeleton } from './skeletons/TeacherLeaveSkeleton';
 import { FontFamily } from '../../../constants/fonts';
+import { DateField } from '../../shared/formFields/DateField';
 import { BorderRadius } from '../../../constants/theme';
 import { useUserStore } from '../../../store/useUserStore';
 
@@ -328,24 +329,12 @@ export const TeacherAttendanceView: React.FC<TeacherAttendanceViewProps> = ({ on
             <View style={styles.dateInputsRow}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.inputLabel}>Start Date</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#9CA3AF"
-                  value={leaveFrom}
-                  onChangeText={setLeaveFrom}
-                />
+                <DateField label="" value={leaveFrom} onChange={setLeaveFrom} />
               </View>
 
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.inputLabel}>End Date (Optional)</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#9CA3AF"
-                  value={leaveTo}
-                  onChangeText={setLeaveTo}
-                />
+                <DateField label="" value={leaveTo} onChange={setLeaveTo} placeholder="Same day" />
               </View>
             </View>
 

@@ -72,7 +72,7 @@ export const AdminTimetableView: React.FC<AdminTimetableViewProps> = ({
             {assignedCount} subject{assignedCount === 1 ? '' : 's'} assigned · tap any cell to schedule
           </Text>
           <View style={styles.builderWrap}>
-            <ClassTeacherTimetableBuilder key={cls.id} classSectionId={cls.id} classSectionName={cls.name} />
+            <ClassTeacherTimetableBuilder key={cls.id} classSectionId={cls.id} classSectionName={cls.name} canSetTeachers />
           </View>
         </>
       ) : (
@@ -121,7 +121,7 @@ export const PrincipalTimetableView: React.FC<{ classSections: any[] }> = ({ cla
 
           {cls ? (
             <View style={principalStyles.builderWrap}>
-              <ClassTeacherTimetableBuilder key={cls.id} classSectionId={cls.id} classSectionName={cls.name} />
+              <ClassTeacherTimetableBuilder key={cls.id} classSectionId={cls.id} classSectionName={cls.name} canSetTeachers />
             </View>
           ) : (
             <View style={principalStyles.emptyCard}>

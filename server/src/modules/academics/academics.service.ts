@@ -326,9 +326,15 @@ export class AcademicsService {
   public async listSubjectTeachers(institutionCode: string, classSectionId?: string, teacherId?: string, opts?: { limit: number; offset: number }) {
     if (opts) {
       const { items, total } = await academicsRepository.listSubjectTeachersPaged(institutionCode, opts, classSectionId, teacherId);
-      return { data: items, total, limit: opts.limit, offset: opts.offset };
+      return { data: await this.withTeacherNames(items), total, limit: opts.limit, offset: opts.offset };
     }
-    return academicsRepository.listSubjectTeachers(institutionCode, classSectionId, teacherId);
+    return this.withTeacherNames(await academicsRepository.listSubjectTeachers(institutionCode, classSectionId, teacherId));
+  }
+
+  private async withTeacherNames<T extends { teacherId: string }>(rows: T[]) {
+    const users = await dbFindUsersByIdsOrUids([...new Set(rows.map((r) => r.teacherId))]);
+    const names = new Map(users.flatMap((u) => [[u.id, u.fullName] as const, [u.firebaseUid, u.fullName] as const]));
+    return rows.map((r) => ({ ...r, teacherName: names.get(r.teacherId) || '' }));
   }
 
   public async createSubjectTeacher(institutionCode: string, input: CreateSubjectTeacherInput) {

@@ -18,6 +18,7 @@ import {
   createAdmissionApplication,
   getAdmissionFormConfigs,
 } from '../../../api/admission';
+import { DateField } from '../../shared/formFields/DateField';
 import { FontFamily } from '../../../constants/fonts';
 import { BorderRadius } from '../../../constants/theme';
 import { useUserStore } from '../../../store/useUserStore';
@@ -217,13 +218,7 @@ export const AdmissionStudentFormModal: React.FC<AdmissionStudentFormModalProps>
               </View>
               <View style={[styles.inputGroup, styles.col]}>
                 <Text style={styles.label}>Date of Birth</Text>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#9CA3AF"
-                  value={dob}
-                  onChangeText={setDob}
-                />
+                <DateField label="" value={dob} onChange={setDob} />
               </View>
             </View>
 

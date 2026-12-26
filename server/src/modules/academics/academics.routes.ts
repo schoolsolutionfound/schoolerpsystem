@@ -86,8 +86,8 @@ export async function academicsRoutes(fastify: FastifyInstance) {
 
   // Subject Teachers
   fastify.get('/subject-teachers', { preHandler: [authenticate] }, (req, reply) => listSubjectTeachersHandler(req, reply));
-  fastify.post('/subject-teachers', { preHandler: [requireAdmin] }, (req, reply) => createSubjectTeacherHandler(req, reply));
-  fastify.put('/subject-teachers/:id', { preHandler: [requireAdmin] }, (req, reply) => updateSubjectTeacherHandler(req as any, reply));
+  fastify.post('/subject-teachers', { preHandler: [requireAdminOrPrincipal] }, (req, reply) => createSubjectTeacherHandler(req, reply));
+  fastify.put('/subject-teachers/:id', { preHandler: [requireAdminOrPrincipal] }, (req, reply) => updateSubjectTeacherHandler(req as any, reply));
   fastify.delete('/subject-teachers/:id', { preHandler: [requireAdmin] }, (req, reply) => deleteSubjectTeacherHandler(req as any, reply));
 
   // Periods
