@@ -9,6 +9,8 @@ const ymd = (name: string) =>
 const amount = z.coerce.number().positive('must be greater than 0').max(999999999).multipleOf(0.01, 'can have at most 2 decimals');
 
 export const INCOME_CATEGORIES = ['donation', 'grant', 'rent', 'interest', 'sale', 'misc'] as const;
+/** One that comes with the app, or one the school added in Settings. */
+const incomeCategory = z.union([z.enum(INCOME_CATEGORIES), z.string().regex(/^opt_[0-9a-f]{12}$/, 'category is not valid')]);
 const method = z.enum(['upi', 'cash', 'card', 'bank_transfer', 'cheque']);
 
 export const StatementQuerySchema = z
@@ -17,7 +19,7 @@ export const StatementQuerySchema = z
 
 export const CreateIncomeSchema = z.object({
   title: z.string().trim().min(1, 'is required').max(255),
-  category: z.enum(INCOME_CATEGORIES).default('misc'),
+  category: incomeCategory.default('misc'),
   payerName: z.string().trim().min(1, 'is required').max(255),
   amount,
   paymentMethod: method.default('cash'),
@@ -27,7 +29,7 @@ export const CreateIncomeSchema = z.object({
 
 /** Amounts are fixed once recorded; cancel the entry and record it again. */
 export const UpdateIncomeSchema = CreateIncomeSchema.omit({ amount: true, category: true, paymentMethod: true })
-  .extend({ category: z.enum(INCOME_CATEGORIES), paymentMethod: method })
+  .extend({ category: incomeCategory, paymentMethod: method })
   .partial();
 
 export const CancelIncomeSchema = z.object({ reason: z.string().trim().min(3, 'is required').max(500) });

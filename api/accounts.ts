@@ -88,6 +88,22 @@ export interface ListOptionRow {
   active: boolean;
 }
 
+export function fetchIncomeCategoriesApi(): Promise<ListOptionRow[]> {
+  return apiClient('/accounts/income-categories');
+}
+
+export function createIncomeCategoryApi(label: string): Promise<ListOptionRow[]> {
+  return apiClient('/accounts/income-categories', { method: 'POST', body: JSON.stringify({ label }) });
+}
+
+export function updateIncomeCategoryApi(key: string, patch: { label?: string; active?: boolean }): Promise<ListOptionRow[]> {
+  return apiClient(`/accounts/income-categories/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify(patch) });
+}
+
+export function deleteIncomeCategoryApi(key: string): Promise<ListOptionRow[]> {
+  return apiClient(`/accounts/income-categories/${encodeURIComponent(key)}`, { method: 'DELETE' });
+}
+
 export function fetchExpenseCategoriesApi(): Promise<ListOptionRow[]> {
   return apiClient('/accounts/expense-categories');
 }

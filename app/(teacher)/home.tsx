@@ -24,7 +24,7 @@ import { TeacherReportsView } from '../../features/teacher/components/TeacherRep
 import { TeacherDrawer } from '../../features/teacher/components/TeacherDrawer';
 import { TeacherProfileView } from '../../features/teacher/components/profile/TeacherProfileView';
 import { TeacherAttendanceView } from '../../features/teacher/components/TeacherAttendanceView';
-import { StudentFeedbackReviewManagerView } from '../../features/shared/components/StudentFeedbackReviewManagerView';
+import { TeacherFeedbackView } from '../../features/teacher/components/TeacherFeedbackView';
 import { TeacherLeaveView } from '../../features/teacher/components/TeacherLeaveView';
 import { TeacherLibraryView } from '../../features/teacher/components/TeacherLibraryView';
 import { TeacherSettingsView } from '../../features/teacher/components/TeacherSettingsView';
@@ -352,7 +352,7 @@ export default function TeacherHomeScreen() {
       case 'reports':
         return <TeacherReportsView />;
       case 'reviews':
-        return <StudentFeedbackReviewManagerView userRole="teacher" currentUserName={fullName} />;
+        return <TeacherFeedbackView />;
       case 'leave':
         return <TeacherLeaveView onBack={() => setActiveTab('home')} />;
       case 'teacher-attendance':

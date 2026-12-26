@@ -2,6 +2,7 @@
  * Accounts & Tally: one cash book built from the same rows the Fees, Income,
  * Expenses and Payroll screens write, so their totals always agree.
  */
+import { institutionOptionsService } from '../shared/institutionOptions.js';
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db, withTransaction } from '../shared/db/index.js';
 import {
@@ -104,7 +105,7 @@ class AccountsService {
         id: p.id,
         kind: 'fee',
         date: day(p.paymentDate, p.createdAt),
-        title: [...new Set((paidFor.get(p.id) || []).map((a) => a.title))].join(', ') || title || 'Fee payment',
+        title: [...new Set((paidFor.get(p.id) || []).map((a) => a.title))].join(', ') || title || 'Fees paid in advance',
         party: studentName || '',
         category: feeCategory(category),
         method: p.paymentMethod,
@@ -113,7 +114,8 @@ class AccountsService {
         split: splitReceipt(
           toPaise(p.amount),
           (paidFor.get(p.id) || []).map((a) => ({ category: feeCategory(a.category), amountPaise: toPaise(a.amount) })),
-          feeCategory(category)
+          // Receipts from before the ledger name their fee but have no parts.
+          paidFor.has(p.id) || !p.feeStructureId ? 'fee_advance' : feeCategory(category)
         ),
       });
     }
@@ -148,7 +150,7 @@ class AccountsService {
       });
     }
     for (const e of expenses) {
-      const paid = expensePaidPaise(e.status, toPaise(e.amount), toPaise(e.paidAmount));
+      const paid = expensePaidPaise(e.status, toPaise(e.amount), toPaise(e.paidAmount), toPaise(e.advanceUsed));
       if (paid <= 0) continue;
       entries.push({
         id: e.id,
@@ -207,9 +209,19 @@ class AccountsService {
     }
   }
 
+  /** A category the school added has to exist there. */
+  private async assertCategory(institutionCode: string, category?: string) {
+    if (!category?.startsWith('opt_')) return;
+    const own = await institutionOptionsService.list(institutionCode, 'income_category');
+    if (!own.some((c) => c.key === category)) {
+      throw httpError(400, 'INVALID_CATEGORY', 'This income category no longer exists. Choose another one.');
+    }
+  }
+
   async createIncome(institutionCode: string, input: CreateIncomeInput, actorUid?: string) {
     requireDb();
     await this.assertNotFuture(institutionCode, input.paymentDate);
+    await this.assertCategory(institutionCode, input.category);
     const amount = money(toPaise(input.amount));
     return withTransaction(async (tx) => {
       // One writer per institution: unique voucher numbers, no double entries.
@@ -260,6 +272,7 @@ class AccountsService {
 
   async updateIncome(institutionCode: string, id: string, patch: UpdateIncomeInput) {
     await this.assertNotFuture(institutionCode, patch.paymentDate);
+    await this.assertCategory(institutionCode, patch.category);
     const [updated] = await requireDb()
       .update(incomeRecords)
       .set({ ...patch, updatedAt: new Date() })

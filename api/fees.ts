@@ -117,6 +117,8 @@ export interface FeeReceipt {
   cancelReason: string | null;
   cancelledAt: string | null;
   createdAt: string;
+  /** Not used for any fee yet. */
+  advance?: number;
   allocations: { chargeId: string; feeStructureId: string; title: string; category?: string; amount: string }[];
 }
 
@@ -216,6 +218,8 @@ export function collectFeeApi(input: {
   amount: number;
   paymentMethod: string;
   chargeIds?: string[];
+  /** Collect more than is due; what is left over is kept as an advance. */
+  allowExcess?: boolean;
   paymentDate?: string;
   notes?: string;
 }): Promise<FeeReceipt> {

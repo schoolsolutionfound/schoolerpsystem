@@ -84,7 +84,7 @@ function parseScope(scope: StudentRow['scope']): Record<string, string> {
   return scope as Record<string, string>;
 }
 
-/** Splits a receipt by the kind of fee it paid; money paid in advance goes under `fallback`. */
+/** Splits a receipt by the kind of fee it paid. `fallback` is for old receipts that only name their fee. */
 function receiptParts(p: FeePaymentRow, fallback: IncomeCategory): NonNullable<IncomeRecord['parts']> {
   const parts = (p.allocations || []).map((a) => ({
     category: normalizeCategory(a.category || fallback),
@@ -92,7 +92,10 @@ function receiptParts(p: FeePaymentRow, fallback: IncomeCategory): NonNullable<I
     amount: toNumber(a.amount),
   }));
   const left = Math.round((toNumber(p.amount) - parts.reduce((sum, a) => sum + a.amount, 0)) * 100) / 100;
-  if (left > 0) parts.push({ category: fallback, title: parts.length ? 'Paid in advance' : '', amount: left });
+  if (left > 0) {
+    const advance = parts.length > 0 || !p.feeStructureId;
+    parts.push({ category: advance ? 'fee_advance' : fallback, title: advance ? 'Paid in advance' : '', amount: left });
+  }
   return parts;
 }
 
@@ -118,7 +121,7 @@ export function mapFeeData(
     const scope = parseScope(student?.scope);
     records.push({
       id: p.id,
-      title: [...new Set((p.allocations || []).map((a) => a.title).filter(Boolean))].join(', ') || fee?.title || 'Fee Payment',
+      title: [...new Set((p.allocations || []).map((a) => a.title).filter(Boolean))].join(', ') || fee?.title || (p.feeStructureId ? 'Fee Payment' : 'Paid in advance'),
       category: normalizeCategory(fee?.category),
       payerName: student?.fullName || p.studentName || p.studentId,
       studentId: p.studentId,
@@ -205,6 +208,7 @@ export interface ExpenseRow {
   userId?: string | null;
   paidAmount?: string | number | null;
   payrollType?: string | null;
+  advanceUsed?: string | number | null;
 }
 
 const VALID_EXPENSE_CATEGORIES: string[] = [
@@ -241,7 +245,8 @@ export function mapExpenseRecords(rows: ExpenseRow[]): ExpenseRecord[] {
       userId: row.userId || undefined,
       paidAmount: row.paidAmount === null || row.paidAmount === undefined ? undefined : toNumber(row.paidAmount),
       payrollType:
-        row.payrollType === 'salary' || row.payrollType === 'bonus' ? row.payrollType : undefined,
+        row.payrollType === 'salary' || row.payrollType === 'bonus' || row.payrollType === 'advance' ? row.payrollType : undefined,
+      advanceUsed: toNumber(row.advanceUsed) || undefined,
     };
   });
 }

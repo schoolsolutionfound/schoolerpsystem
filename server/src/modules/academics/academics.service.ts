@@ -2185,18 +2185,22 @@ export class AcademicsService {
   }
 
   /** Adds the subject and teacher names the homework screens show. */
-  private async withHomeworkNames<T extends { subjectId: string; teacherId: string }>(rows: T[]) {
+  private async withHomeworkNames<T extends { subjectId: string; teacherId: string; classSectionId: string }>(rows: T[]) {
     const subjectIds = Array.from(new Set(rows.map((r) => r.subjectId)));
-    const [subjects, teachers] = await Promise.all([
+    const classIds = Array.from(new Set(rows.map((r) => r.classSectionId)));
+    const [subjects, teachers, classes] = await Promise.all([
       Promise.all(subjectIds.map((id) => academicsRepository.getSubjectById(id))),
       dbFindUsersByIdsOrUids(rows.map((r) => r.teacherId)),
+      Promise.all(classIds.map((id) => academicsRepository.getClassSectionById(id))),
     ]);
     const subjectName = new Map(subjects.flatMap((s) => (s ? [[s.id, s.name] as const] : [])));
+    const className = new Map(classes.flatMap((c) => (c ? [[c.id, c.name] as const] : [])));
     const teacherName = new Map(
       teachers.flatMap((t) => [[t.id, t.fullName] as const, [t.firebaseUid, t.fullName] as const])
     );
     return rows.map((r) => ({
       ...r,
+      className: className.get(r.classSectionId) || '',
       subjectName: subjectName.get(r.subjectId) || '',
       teacherName: teacherName.get(r.teacherId) || '',
     }));
@@ -2207,7 +2211,44 @@ export class AcademicsService {
   }
 
   public async listHomeworkByTeacher(institutionCode: string, teacherId: string) {
-    return this.withHomeworkNames(await academicsRepository.listHomeworkByTeacher(teacherId, institutionCode));
+    const rows = await this.withHomeworkNames(await academicsRepository.listHomeworkByTeacher(teacherId, institutionCode));
+    const counts = new Map<string, number>();
+    for (const s of await academicsRepository.listHomeworkSubmissions(rows.map((r) => r.id))) {
+      counts.set(s.homeworkId, (counts.get(s.homeworkId) || 0) + 1);
+    }
+    return rows.map((r) => ({ ...r, submittedCount: counts.get(r.id) || 0 }));
+  }
+
+  /** The class list of one homework, with who has handed it in. */
+  public async listHomeworkStudents(institutionCode: string, id: string, actorId: string, role: string) {
+    const hw = await this.assertHomeworkEditable(institutionCode, id, actorId, role);
+    const [students, submissions] = await Promise.all([
+      this.getStudentsForClassSection(hw.classSectionId),
+      academicsRepository.listHomeworkSubmissions([id]),
+    ]);
+    const submittedAt = new Map(submissions.map((s) => [s.studentId, s.submittedAt]));
+    return students.map((s) => ({
+      id: s.id,
+      fullName: s.fullName,
+      rollNoOrUSN: s.rollNoOrUSN,
+      submitted: submittedAt.has(s.id),
+      submittedAt: submittedAt.get(s.id) ?? null,
+    }));
+  }
+
+  public async markHomeworkSubmitted(
+    institutionCode: string,
+    id: string,
+    input: { studentIds: string[]; submitted: boolean },
+    actorId: string,
+    role: string
+  ) {
+    const hw = await this.assertHomeworkEditable(institutionCode, id, actorId, role);
+    const inClass = new Set((await this.getStudentsForClassSection(hw.classSectionId)).map((s) => s.id));
+    if (input.studentIds.some((s) => !inClass.has(s))) {
+      throw { statusCode: 400, code: 'NOT_IN_CLASS', message: 'A selected student is not in this class any more. Refresh and try again.' };
+    }
+    await academicsRepository.setHomeworkSubmitted(id, institutionCode, input.studentIds, input.submitted, actorId);
   }
 
   public async getHomeworkById(institutionCode: string, id: string) {
@@ -2236,12 +2277,12 @@ export class AcademicsService {
     return academicsRepository.deleteHomework(id);
   }
 
-  public async listHomeworkForStudent(institutionCode: string, classSectionId: string) {
-    return this.withHomeworkNames(await academicsRepository.listHomeworkByClass(classSectionId, institutionCode));
-  }
-
-  public async listHomeworkForParent(institutionCode: string, classSectionId: string) {
-    return this.withHomeworkNames(await academicsRepository.listHomeworkByClass(classSectionId, institutionCode));
+  /** A class's homework as one student sees it, with whether the teacher has received theirs. */
+  public async listHomeworkForStudent(institutionCode: string, classSectionId: string, studentId: string) {
+    const rows = await this.withHomeworkNames(await academicsRepository.listHomeworkByClass(classSectionId, institutionCode));
+    const submissions = await academicsRepository.listHomeworkSubmissions(rows.map((r) => r.id), studentId);
+    const submittedAt = new Map(submissions.map((s) => [s.homeworkId, s.submittedAt]));
+    return rows.map((r) => ({ ...r, submitted: submittedAt.has(r.id), submittedAt: submittedAt.get(r.id) ?? null }));
   }
 }
 

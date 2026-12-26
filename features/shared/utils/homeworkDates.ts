@@ -21,6 +21,8 @@ export function dueLabel(days: number): string {
   return days === -1 ? '1 day overdue' : `${-days} days overdue`;
 }
 
+export const SUBMITTED_TONE = { bg: '#DCFCE7', text: '#166534' };
+
 export function dueTone(days: number) {
   if (days < 0) return { bg: '#FEE2E2', text: '#B91C1C' };
   if (days <= 1) return { bg: '#FEF3C7', text: '#92400E' };

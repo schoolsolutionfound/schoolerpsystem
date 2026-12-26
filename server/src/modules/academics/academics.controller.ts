@@ -17,6 +17,7 @@ import {
   SaveMarksSchema,
   CreateHomeworkSchema,
   UpdateHomeworkSchema,
+  MarkHomeworkSubmittedSchema,
   CreateAcademicSessionSchema,
   UpdateAcademicSessionSchema,
 } from './academics.schema.js';
@@ -795,6 +796,27 @@ export async function updateHomeworkHandler(request: FastifyRequest, reply: Fast
   }
 }
 
+export async function listHomeworkStudentsHandler(request: FastifyRequest, reply: FastifyReply) {
+  try {
+    const { id } = request.params as { id: string };
+    const data = await academicsService.listHomeworkStudents(getInstCode(request), id, getUserId(request), getRole(request));
+    return reply.send({ success: true, data });
+  } catch (err: any) {
+    return sendError(reply, err, 'Failed to fetch the class list');
+  }
+}
+
+export async function markHomeworkSubmittedHandler(request: FastifyRequest, reply: FastifyReply) {
+  try {
+    const { id } = request.params as { id: string };
+    const body = MarkHomeworkSubmittedSchema.parse(request.body);
+    await academicsService.markHomeworkSubmitted(getInstCode(request), id, body, getUserId(request), getRole(request));
+    return reply.send({ success: true, data: null });
+  } catch (err: any) {
+    return sendError(reply, err, 'Failed to save who submitted');
+  }
+}
+
 export async function deleteHomeworkHandler(request: FastifyRequest, reply: FastifyReply) {
   try {
     await academicsService.deleteHomework(getInstCode(request), (request.params as any).id, getUserId(request), getRole(request));
@@ -813,7 +835,8 @@ export async function listStudentHomeworkHandler(request: FastifyRequest, reply:
     const cls = await (await import('./academics.service.js')).academicsService.getMyClassSection(instCode, userId);
     const classSectionId = cls?.id || '';
     if (!classSectionId) return reply.send({ success: true, data: [] });
-    const data = await academicsService.listHomeworkForStudent(instCode, classSectionId);
+    const student = await (await import('../shared/db/index.js')).dbFindUserByIdOrUid(userId);
+    const data = await academicsService.listHomeworkForStudent(instCode, classSectionId, student?.id || userId);
     return reply.send({ success: true, data });
   } catch (err: any) {
     return sendError(reply, err, 'Failed to fetch homework');
@@ -834,7 +857,7 @@ export async function listParentHomeworkHandler(request: FastifyRequest, reply: 
     if (!student) return reply.send({ success: true, data: [] });
     const enrollment = await (await import('../shared/db/index.js')).dbFindStudentClassSectionId(student.id);
     if (!enrollment) return reply.send({ success: true, data: [] });
-    const data = await academicsService.listHomeworkForParent(instCode, enrollment);
+    const data = await academicsService.listHomeworkForStudent(instCode, enrollment, student.id);
     return reply.send({ success: true, data });
   } catch (err: any) {
     return sendError(reply, err, 'Failed to fetch homework');

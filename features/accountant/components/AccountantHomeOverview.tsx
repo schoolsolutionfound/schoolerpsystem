@@ -20,7 +20,7 @@ import {
 } from '../../shared/components/fees/moneyUi';
 import { HomeShortcuts } from '../../shared/components/HomeShortcuts';
 import { useFinanceStore } from '../store/useFinanceStore';
-import { expensePaidAmount } from '../utils/financeUtils';
+import { expenseLeftAmount } from '../utils/financeUtils';
 import { ExpenseFormModal } from './ExpenseFormModal';
 
 export function AccountantHomeOverview({ onOpen }: { onOpen: (tab: string) => void }) {
@@ -30,7 +30,7 @@ export function AccountantHomeOverview({ onOpen }: { onOpen: (tab: string) => vo
   const [addingExpense, setAddingExpense] = useState(false);
 
   const unpaid = expenses.filter((r) => r.status !== 'paid');
-  const owed = unpaid.reduce((sum, r) => sum + r.amount - expensePaidAmount(r), 0);
+  const owed = unpaid.reduce((sum, r) => sum + expenseLeftAmount(r), 0);
 
   const attention: MenuItem[] = [];
   if (summary && summary.totals.pending > 0) {

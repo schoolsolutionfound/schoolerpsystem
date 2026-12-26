@@ -29,6 +29,7 @@ import {
 import { uploadHomeworkFileApi } from '../../../api/upload';
 import { HomeworkDetailModal } from '../../shared/components/HomeworkDetailModal';
 import { attachmentCountLabel, fileIcon, isImageAttachment } from '../../shared/utils/attachments';
+import { HomeworkStudentList } from './HomeworkStudentList';
 import { TeacherHomeworkSkeleton } from './skeletons';
 
 export interface ReferenceImageItem {
@@ -52,6 +53,8 @@ interface HomeworkItem {
   assignedDate?: string;
   subjectName?: string;
   teacherName?: string;
+  className?: string;
+  submittedCount?: number;
 }
 
 const MAX_FILES = 10;
@@ -76,6 +79,8 @@ export const TeacherHomeworkView: React.FC = () => {
   const [homework, setHomework] = useState<HomeworkItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [classFilter, setClassFilter] = useState('');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
 
   const [classes, setClasses] = useState<any[]>([]);
@@ -419,6 +424,12 @@ export const TeacherHomeworkView: React.FC = () => {
     ]);
   };
 
+  const homeworkClasses = Array.from(
+    new Map(homework.filter((h) => h.className).map((h) => [h.classSectionId, h.className as string])),
+    ([value, label]) => ({ value, label }),
+  ).sort((a, b) => a.label.localeCompare(b.label));
+  const shown = homework.filter((h) => !classFilter || h.classSectionId === classFilter);
+
   return (
     <View style={styles.container}>
       {/* 1. Top Header */}
@@ -445,7 +456,24 @@ export const TeacherHomeworkView: React.FC = () => {
           />
         }
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
+        {!loading && homework.length > 0 && (
+          <InlineSearchDropdown
+            label="Class"
+            placeholder="Search class..."
+            selectedValue={homeworkClasses.find((c) => c.value === classFilter)?.label || 'All classes'}
+            options={[{ label: 'All classes', value: '' }, ...homeworkClasses]}
+            isOpen={isFilterOpen}
+            onToggle={() => setIsFilterOpen((open) => !open)}
+            onSelect={(value) => {
+              setClassFilter(value);
+              setIsFilterOpen(false);
+            }}
+            iconName="school"
+            iconType="material"
+          />
+        )}
         {loading ? (
           <TeacherHomeworkSkeleton />
         ) : homework.length === 0 ? (
@@ -457,7 +485,7 @@ export const TeacherHomeworkView: React.FC = () => {
             </Text>
           </View>
         ) : (
-          homework.map((hw) => (
+          shown.map((hw) => (
             <TouchableOpacity
               key={hw.id}
               style={styles.card}
@@ -479,6 +507,10 @@ export const TeacherHomeworkView: React.FC = () => {
                 </View>
               </View>
 
+              {hw.className || hw.subjectName ? (
+                <Text style={styles.cardClass}>{[hw.className, hw.subjectName].filter(Boolean).join(' · ')}</Text>
+              ) : null}
+
               {hw.description ? (
                 <Text style={styles.cardDesc} numberOfLines={2}>
                   {hw.description}
@@ -489,6 +521,9 @@ export const TeacherHomeworkView: React.FC = () => {
                 <View style={styles.metaChip}>
                   <Text style={styles.metaText}>Due: {hw.dueDate}</Text>
                 </View>
+                <Text style={[styles.metaText, !!hw.submittedCount && styles.metaDone]}>
+                  {hw.submittedCount ? `${hw.submittedCount} submitted` : 'None submitted'}
+                </Text>
                 {hw.attachments && hw.attachments.length > 0 && (
                   <View style={styles.cardImageBadge}>
                     <MaterialCommunityIcons name="paperclip" size={12} color="#0284C7" />
@@ -548,6 +583,16 @@ export const TeacherHomeworkView: React.FC = () => {
               keyboardDismissMode="on-drag"
               automaticallyAdjustKeyboardInsets={true}
             >
+              {/* A saved homework keeps its class and subject */}
+              {editingHomeworkId ? (
+                <Text style={styles.cardClass}>
+                  {[
+                    classes.find((c) => c.id === selectedClass)?.name,
+                    homework.find((h) => h.id === editingHomeworkId)?.subjectName,
+                  ].filter(Boolean).join(' · ')}
+                </Text>
+              ) : (
+              <>
               {/* Class Dropdown - Single Search with Dropdown */}
               <View style={styles.fieldBlock}>
                 <InlineSearchDropdown
@@ -605,6 +650,8 @@ export const TeacherHomeworkView: React.FC = () => {
                   />
                 </View>
               ) : null}
+              </>
+              )}
 
             {/* Title */}
             <Text style={styles.label}>Title *</Text>
@@ -852,7 +899,17 @@ export const TeacherHomeworkView: React.FC = () => {
         </KeyboardAvoidingView>
       </Modal>
 
-      <HomeworkDetailModal homework={openHomework} onClose={() => setOpenHomework(null)} />
+      <HomeworkDetailModal homework={openHomework} onClose={() => setOpenHomework(null)}>
+        {openHomework && (
+          <HomeworkStudentList
+            key={openHomework.id}
+            homeworkId={openHomework.id}
+            onCount={(submittedCount) =>
+              setHomework((prev) => prev.map((h) => (h.id === openHomework.id ? { ...h, submittedCount } : h)))
+            }
+          />
+        )}
+      </HomeworkDetailModal>
 
       {/* Full-screen Reference Image Preview Modal */}
       <Modal
@@ -990,6 +1047,7 @@ const styles = StyleSheet.create({
   },
   cardMeta: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 12,
   },
@@ -1003,6 +1061,8 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.medium,
     color: '#6B7280',
   },
+  metaDone: { color: '#15803D', fontFamily: FontFamily.semibold },
+  cardClass: { fontSize: 12, fontFamily: FontFamily.semibold, color: '#6B7280', marginBottom: 4 },
   fieldBlock: {
     marginBottom: 6,
   },

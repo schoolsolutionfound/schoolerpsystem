@@ -6,7 +6,7 @@ import { BorderRadius } from '../../../constants/theme';
 import { FontFamily } from '../../../constants/fonts';
 import { fileExtension, fileIcon, isImageAttachment, type Attachment } from '../utils/attachments';
 import { ArticleText } from './ArticleText';
-import { daysUntil, dueLabel, dueTone, formatDate } from '../utils/homeworkDates';
+import { daysUntil, dueLabel, dueTone, formatDate, SUBMITTED_TONE } from '../utils/homeworkDates';
 
 export type HomeworkAttachment = Attachment;
 
@@ -20,16 +20,21 @@ export interface HomeworkDetail {
   teacherName?: string;
   priority?: string;
   attachments?: HomeworkAttachment[] | null;
+  className?: string;
+  /** The teacher ticked this student's homework as received. */
+  submitted?: boolean;
 }
 
 interface Props {
   homework: HomeworkDetail | null;
   subjectName?: string;
   onClose: () => void;
+  /** Extra section under the dates, such as the teacher's class list. */
+  children?: React.ReactNode;
 }
 
 /** One homework laid out as an article, with its pictures and files. Shared by the student and parent screens. */
-export const HomeworkDetailModal: React.FC<Props> = ({ homework, subjectName, onClose }) => {
+export const HomeworkDetailModal: React.FC<Props> = ({ homework, subjectName, onClose, children }) => {
   const insets = useSafeAreaInsets();
   const [openImage, setOpenImage] = useState<HomeworkAttachment | null>(null);
   const [failed, setFailed] = useState<Record<string, boolean>>({});
@@ -37,7 +42,7 @@ export const HomeworkDetailModal: React.FC<Props> = ({ homework, subjectName, on
   if (!homework) return null;
 
   const days = daysUntil(homework.dueDate);
-  const tone = dueTone(days);
+  const tone = homework.submitted ? SUBMITTED_TONE : dueTone(days);
   const attachments = homework.attachments || [];
   const images = attachments.filter((a) => isImageAttachment(a) && !failed[a.url]);
   // A picture this device cannot show (HEIC, for example) is still offered as a file.
@@ -58,9 +63,9 @@ export const HomeworkDetailModal: React.FC<Props> = ({ homework, subjectName, on
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false} />
         <View style={styles.modal}>
           <View style={styles.header}>
-            <Text style={styles.subject} numberOfLines={1}>{homework.subjectName || subjectName || 'Homework'}</Text>
+            <Text style={styles.subject} numberOfLines={1}>{[homework.className, homework.subjectName || subjectName].filter(Boolean).join(' · ') || 'Homework'}</Text>
             <View style={[styles.badge, { backgroundColor: tone.bg }]}>
-              <Text style={[styles.badgeText, { color: tone.text }]}>{dueLabel(days)}</Text>
+              <Text style={[styles.badgeText, { color: tone.text }]}>{homework.submitted ? 'Submitted' : dueLabel(days)}</Text>
             </View>
             <TouchableOpacity onPress={close} style={styles.iconBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close homework">
               <MaterialCommunityIcons name="close" size={20} color="#111827" />
@@ -86,6 +91,8 @@ export const HomeworkDetailModal: React.FC<Props> = ({ homework, subjectName, on
                 </View>
               </View>
             </View>
+
+            {children}
 
             <ArticleText text={homework.description?.trim() || 'Your teacher did not add any instructions.'} />
 

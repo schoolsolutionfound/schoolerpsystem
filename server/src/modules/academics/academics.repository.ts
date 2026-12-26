@@ -16,6 +16,7 @@ import {
   attendanceRecords,
   attendanceEntries,
   homework,
+  homeworkSubmissions,
   AcademicSessionRecord,
   ClassSectionRecord,
   SubjectRecord,
@@ -1770,6 +1771,37 @@ export class AcademicsRepository {
     }
     this.hwMem.save(updated);
     return updated;
+  }
+
+  public async listHomeworkSubmissions(homeworkIds: string[], studentId?: string) {
+    if (!db || homeworkIds.length === 0) return [];
+    return db
+      .select({
+        homeworkId: homeworkSubmissions.homeworkId,
+        studentId: homeworkSubmissions.studentId,
+        submittedAt: homeworkSubmissions.createdAt,
+      })
+      .from(homeworkSubmissions)
+      .where(
+        and(
+          inArray(homeworkSubmissions.homeworkId, homeworkIds),
+          studentId ? eq(homeworkSubmissions.studentId, studentId) : undefined
+        )
+      );
+  }
+
+  public async setHomeworkSubmitted(homeworkId: string, institutionCode: string, studentIds: string[], submitted: boolean, markedBy: string) {
+    if (!db) throw { statusCode: 503, code: 'DB_UNAVAILABLE', message: 'Database not available' };
+    if (submitted) {
+      await db
+        .insert(homeworkSubmissions)
+        .values(studentIds.map((studentId) => ({ homeworkId, studentId, institutionCode, markedBy })))
+        .onConflictDoNothing();
+    } else {
+      await db
+        .delete(homeworkSubmissions)
+        .where(and(eq(homeworkSubmissions.homeworkId, homeworkId), inArray(homeworkSubmissions.studentId, studentIds)));
+    }
   }
 
   public async deleteHomework(id: string): Promise<boolean> {

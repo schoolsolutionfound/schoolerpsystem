@@ -37,6 +37,7 @@ import { admin, isFirebaseAdminInitialized } from '../shared/config/firebase.js'
 import { invalidateVerifiedTokensForUid } from '../shared/middleware/verifiedTokenCache.js';
 import { resolveProvisionPassword, validatePasswordStrength } from '../shared/utils/password.js';
 import { institutionOptionsService } from '../shared/institutionOptions.js';
+import { payrollRepository } from '../payroll/payroll.repository.js';
 import { hasLogin, noLoginIdentity } from '../shared/utils/noLogin.js';
 import { upsertPreferences } from '../notifications/notification.repository.js';
 import { sendParentInvite, sendLoginCredentialsInvite } from '../notifications/email.service.js';
@@ -392,6 +393,10 @@ export class AdminService {
     } catch (err: any) {
       if (err.code === 'auth/email-already-exists') {
         throw { statusCode: 409, code: 'EMAIL_EXISTS', message: `A user with email "${email}" already exists in Firebase Auth.` };
+      } else if (err.code === 'auth/invalid-email') {
+        throw { statusCode: 400, code: 'INVALID_EMAIL', message: `"${email}" is not a valid email address. Check the spelling and try again.` };
+      } else if (err.code === 'auth/invalid-password') {
+        throw { statusCode: 400, code: 'INVALID_PASSWORD', message: 'The password must have at least 6 characters.' };
       } else {
         throw { statusCode: 500, code: 'FIREBASE_USER_CREATE_FAILED', message: `Failed to create Firebase user: ${err.message}` };
       }
@@ -1146,7 +1151,8 @@ export class AdminService {
     return { data: items, total, limit, offset };
   }
 
-  public async createTeacher(payload: CreateTeacherPayload) {
+  public async createTeacher(input: CreateTeacherPayload) {
+    const payload = { ...input, email: (input.email || '').trim().toLowerCase() };
     if (!payload.email || !payload.firstName || !payload.lastName) {
       throw { statusCode: 400, code: 'INVALID_INPUT', message: 'Missing required teacher fields (email, firstName, lastName)' };
     }
@@ -1354,7 +1360,8 @@ export class AdminService {
     return { data: await this.attachParentChildren(institutionCode, items), total, limit, offset };
   }
 
-  public async createUser(payload: CreateUserPayload, actorEmail?: string) {
+  public async createUser(input: CreateUserPayload, actorEmail?: string) {
+    const payload = { ...input, email: (input.email || '').trim().toLowerCase() };
     if (!payload.fullName || !payload.email || !payload.role) {
       throw { statusCode: 400, code: 'INVALID_INPUT', message: 'fullName, email, and role are required' };
     }
@@ -2728,7 +2735,14 @@ export class AdminService {
       // follow the status: paid in full, or (when un-paid) nothing.
       if (existing.scheduleId) {
         const status = data.status ?? existing.status;
-        if (status === 'paid') patch.paidAmount = String(data.amount ?? existing.amount);
+        const amount = Number(data.amount ?? existing.amount);
+        if (existing.payrollType === 'advance') {
+          await this.assertAdvanceFree(institutionCode, existing, status === 'paid' ? amount : 0);
+        }
+        // Extra salary used here already left the accounts when it was paid.
+        const used = Math.min(Number(existing.advanceUsed) || 0, amount);
+        if (used !== Number(existing.advanceUsed)) patch.advanceUsed = String(used);
+        if (status === 'paid') patch.paidAmount = (amount - used).toFixed(2);
         else if (existing.status === 'paid') patch.paidAmount = '0';
       }
     }
@@ -2741,8 +2755,30 @@ export class AdminService {
     return result;
   }
 
+  /** Extra salary that already settled a later salary cannot be taken back. */
+  private async assertAdvanceFree(institutionCode: string, row: typeof expenseRecords.$inferSelect, keep: number) {
+    const others = (await payrollRepository.listRowsForSchedule(row.scheduleId!)).filter(
+      (r) => r.id !== row.id && r.institutionCode === institutionCode
+    );
+    const net = others.reduce(
+      (sum, r) => sum + (r.payrollType === 'advance' ? Number(r.paidAmount) : 0) - Number(r.advanceUsed || 0),
+      keep
+    );
+    if (net < -0.004) {
+      throw Object.assign(new Error('Part of this extra salary was already used for a later salary, so it cannot be reduced or removed.'), {
+        statusCode: 409,
+        code: 'ADVANCE_USED',
+      });
+    }
+  }
+
   async deleteExpense(id: string, institutionCode: string) {
     if (!db) throw Object.assign(new Error('Database not available'), { statusCode: 500 });
+    const [existing] = await db
+      .select()
+      .from(expenseRecords)
+      .where(andSql(eqSql(expenseRecords.id, id), eqSql(expenseRecords.institutionCode, institutionCode)));
+    if (existing?.scheduleId && existing.payrollType === 'advance') await this.assertAdvanceFree(institutionCode, existing, 0);
     await db
       .delete(expenseRecords)
       .where(andSql(eqSql(expenseRecords.id, id), eqSql(expenseRecords.institutionCode, institutionCode)));
@@ -2796,8 +2832,9 @@ export class AdminService {
       .map((r) => ({
         id: r.id,
         date: r.paymentDate || r.createdAt?.toISOString().slice(0, 10) || '',
-        particulars: Array.from(new Set(r.allocations.map((a) => a.title))).join(', ') || 'School fees',
+        particulars: Array.from(new Set(r.allocations.map((a) => a.title))).join(', ') || (r.feeStructureId ? 'School fees' : 'Paid in advance'),
         amount: Number(r.amount) || 0,
+        advance: r.status === 'paid' ? r.advance : 0,
         status: r.status,
         receiptNo: r.receiptNo || '',
         method: r.paymentMethod,

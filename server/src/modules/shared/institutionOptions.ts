@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { db, withTransaction } from './db/index.js';
-import { expenseRecords, institutionOptions } from './db/schema.js';
+import { expenseRecords, incomeRecords, institutionOptions } from './db/schema.js';
 
 /** Short lists a school fills in itself. */
-export type OptionKind = 'expense_category' | 'venue';
+export type OptionKind = 'expense_category' | 'income_category' | 'venue';
 
 export interface InstitutionOption {
   key: string;
@@ -17,6 +17,7 @@ export interface InstitutionOption {
 const KINDS: Record<OptionKind, { noun: string; taken: string[] }> = {
   // The names of the types that come with the app.
   expense_category: { noun: 'category', taken: ['Salaries', 'Bus', 'Utilities', 'Maintenance', 'Hostel', 'Other'] },
+  income_category: { noun: 'category', taken: ['Donation', 'Grant', 'Rent', 'Interest', 'Sales', 'Other Income'] },
   venue: { noun: 'venue', taken: [] },
 };
 
@@ -97,15 +98,16 @@ export const institutionOptionsService = {
 
   remove(institutionCode: string, kind: OptionKind, key: string) {
     return change(institutionCode, kind, async (tx) => {
-      // Events keep the venue's name, but an expense only keeps its category's key.
-      if (kind === 'expense_category') {
+      // Events keep the venue's name, but money records only keep their category's key.
+      if (kind !== 'venue') {
+        const records = kind === 'income_category' ? incomeRecords : expenseRecords;
         const used = await tx
-          .select({ id: expenseRecords.id })
-          .from(expenseRecords)
-          .where(and(eq(expenseRecords.institutionCode, institutionCode), eq(expenseRecords.category, key)))
+          .select({ id: records.id })
+          .from(records)
+          .where(and(eq(records.institutionCode, institutionCode), eq(records.category, key)))
           .limit(1);
         if (used.length) {
-          throw httpError(409, 'IN_USE', 'Some expenses use this category, so it cannot be deleted. You can hide it instead.');
+          throw httpError(409, 'IN_USE', `Some ${kind === 'income_category' ? 'income' : 'expenses'} already recorded under this category, so it cannot be deleted. You can hide it instead.`);
         }
       }
       await tx.delete(institutionOptions).where(mine(institutionCode, kind, key));

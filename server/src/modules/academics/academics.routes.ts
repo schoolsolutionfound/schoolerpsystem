@@ -57,6 +57,8 @@ import {
   getHomeworkByIdHandler,
   updateHomeworkHandler,
   deleteHomeworkHandler,
+  listHomeworkStudentsHandler,
+  markHomeworkSubmittedHandler,
   listStudentHomeworkHandler,
   listParentHomeworkHandler,
 } from './academics.controller.js';
@@ -142,6 +144,8 @@ export async function academicsRoutes(fastify: FastifyInstance) {
   fastify.get('/homework/student', { preHandler: [requireRole('student')] }, (req, reply) => listStudentHomeworkHandler(req, reply));
   fastify.get('/homework/parent', { preHandler: [requireRole('parent')] }, (req, reply) => listParentHomeworkHandler(req, reply));
   fastify.get('/homework/:id', { preHandler: [authenticate] }, (req, reply) => getHomeworkByIdHandler(req as any, reply));
+  fastify.get('/homework/:id/students', { preHandler: [requireTeacherOrAdmin] }, listHomeworkStudentsHandler);
+  fastify.put('/homework/:id/students', { preHandler: [requireTeacherOrAdmin] }, markHomeworkSubmittedHandler);
   fastify.put('/homework/:id', { preHandler: [requireTeacherOrAdmin] }, (req, reply) => updateHomeworkHandler(req as any, reply));
   fastify.delete('/homework/:id', { preHandler: [requireTeacherOrAdmin] }, (req, reply) => deleteHomeworkHandler(req as any, reply));
 }

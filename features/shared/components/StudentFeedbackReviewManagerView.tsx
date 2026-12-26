@@ -22,7 +22,6 @@ import {
   FacultyReviewSubmission,
   CollegeReviewSubmission,
   FeedbackRole,
-  TeacherFeedbackSummary,
   InstitutionalFeedbackSummary,
   CreateFeedbackCyclePayload,
   FacultyRatingParameters,
@@ -38,11 +37,12 @@ import {
   submitFacultyReviewApi,
   submitCollegeReviewApi,
   updateReviewActionNoteApi,
-  fetchTeacherFeedbackStatsApi,
   fetchInstitutionalFeedbackSummaryApi,
   fetchOpenFeedbackApi,
   matchesDepartment,
 } from '../../../api/studentFeedback';
+import { SubjectFeedback } from './SubjectFeedback';
+import { useUserStore } from '../../../store/useUserStore';
 import { toLocalYMD } from '../../../utils/localDate';
 
 export function getRatingLabel(score: number): string {
@@ -84,6 +84,8 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
   userDepartment = '',
 }) => {
   const { width: windowWidth } = useWindowDimensions();
+  // Schools have no semesters or departments to pick from.
+  const isCollege = useUserStore((s) => s.institutionType) === 'college';
   const isDesktop = windowWidth >= 768;
   const maxContentWidth = Math.min(windowWidth, 1200);
 
@@ -93,7 +95,6 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
   const [cycles, setCycles] = useState<StudentReviewCycle[]>([]);
   const [facultyReviews, setFacultyReviews] = useState<FacultyReviewSubmission[]>([]);
   const [collegeReviews, setCollegeReviews] = useState<CollegeReviewSubmission[]>([]);
-  const [teacherSummary, setTeacherSummary] = useState<TeacherFeedbackSummary | null>(null);
   const [instSummary, setInstSummary] = useState<InstitutionalFeedbackSummary | null>(null);
 
   // Student course allocations (each subject evaluated separately)
@@ -101,7 +102,7 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
   const [selectedAllocation, setSelectedAllocation] = useState<CourseSubjectAllocation | null>(null);
 
   // Active sub-tab for Principal / HOD
-  const [adminTab, setAdminTab] = useState<'reviews' | 'faculty_overview' | 'complaints' | 'cycles' | 'analytics'>('reviews');
+  const [adminTab, setAdminTab] = useState<'subjects' | 'reviews' | 'faculty_overview' | 'complaints' | 'cycles' | 'analytics'>('subjects');
   const [reviewTypeTab, setReviewTypeTab] = useState<'faculty' | 'college'>('faculty');
 
   // Clubbed faculty drilldown selection & subject sub-filters
@@ -120,7 +121,6 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>('all');
   const [selectedFacultyFilter, setSelectedFacultyFilter] = useState<string>('all');
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('all');
-  const [teacherSubjectFilter, setTeacherSubjectFilter] = useState<string>('all');
   const [ratingFilter, setRatingFilter] = useState<'all' | '5' | '4' | '3' | '2' | '1'>('all');
   const [complaintsOnlyFilter, setComplaintsOnlyFilter] = useState(false);
   const [filterModalVisible, setFilterModalVisible] = useState(false);
@@ -240,9 +240,6 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
       if (userRole === 'student') {
         const { allocations } = await fetchOpenFeedbackApi();
         setStudentAllocations(allocations);
-      } else if (userRole === 'teacher') {
-        const stats = await fetchTeacherFeedbackStatsApi();
-        setTeacherSummary(stats);
       } else if (userRole === 'principal' || userRole === 'hod') {
         const inst = await fetchInstitutionalFeedbackSummaryApi();
         setInstSummary(inst);
@@ -282,7 +279,6 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
       if (trimmed && trimmed.toLowerCase() !== 'all') set.add(trimmed);
     };
     add(userDepartment);
-    add(teacherSummary?.department);
     cycles.forEach((cycle) => cycle.targetDepartments?.forEach(add));
     facultyReviews.forEach((review) => {
       add(review.facultyDepartment);
@@ -294,7 +290,6 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [
     userDepartment,
-    teacherSummary,
     cycles,
     facultyReviews,
     collegeReviews,
@@ -428,14 +423,6 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
     adminTab,
   ]);
 
-  const teacherFilteredReviews = useMemo(() => {
-    if (!teacherSummary) return [];
-    if (teacherSubjectFilter === 'all') return teacherSummary.recentReviews;
-    return teacherSummary.recentReviews.filter(
-      (r) => r.subjectName.toLowerCase() === teacherSubjectFilter.toLowerCase()
-    );
-  }, [teacherSummary, teacherSubjectFilter]);
-
   const filteredCollegeReviews = useMemo(() => {
     return collegeReviews.filter((r) => {
       const matchSearch =
@@ -568,7 +555,7 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
       const payload: CreateFeedbackCyclePayload = {
         title: newCycleTitle.trim(),
         academicYear: newCycleAcadYear,
-        semester: newCycleSemester,
+        semester: isCollege ? newCycleSemester : '',
         scope: newCycleScope,
         targetDepartments: newCycleDept === 'all' ? ['all'] : [newCycleDept],
         startDate: toLocalYMD(),
@@ -898,38 +885,6 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
 
       {/* COMPACT BRAND KPI SUMMARY STRIP */}
       <View style={styles.summaryStrip}>
-        {userRole === 'teacher' ? (
-          <>
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Rating</Text>
-              <View style={styles.summaryValRow}>
-                <MaterialCommunityIcons name="star" size={13} color="#F4C430" />
-                <Text style={styles.summaryVal}>{teacherSummary?.averageRating || 4.8}</Text>
-              </View>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Reviews</Text>
-              <Text style={styles.summaryVal}>{teacherSummary?.totalReviews || 42}</Text>
-            </View>
-            <View style={styles.summaryDivider} />
-            <View style={styles.summaryItem}>
-              <Text style={styles.summaryLabel}>Complaints</Text>
-              <Text
-                style={[
-                  styles.summaryVal,
-                  {
-                    color: teacherSummary?.recentReviews.filter((r) => r.hasComplaint).length
-                      ? '#DC2626'
-                      : '#0F172A',
-                  },
-                ]}
-              >
-                {teacherSummary?.recentReviews.filter((r) => r.hasComplaint).length || 0}
-              </Text>
-            </View>
-          </>
-        ) : (
           <>
             <View style={styles.summaryItem}>
               <Text style={styles.summaryLabel}>Campus</Text>
@@ -963,7 +918,6 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
               </Text>
             </View>
           </>
-        )}
       </View>
 
       {/* ============================================================== */}
@@ -1219,146 +1173,27 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
       )}
 
       {/* ============================================================== */}
-      {/* ROLE 2: TEACHER VIEW                                           */}
-      {/* ============================================================== */}
-      {userRole === 'teacher' && teacherSummary && (
-        <View style={styles.teacherSection}>
-          {/* Parameter Breakdown Card */}
-          <View style={styles.cardContainer}>
-            <Text style={styles.cardSectionTitle}>Pedagogy & Performance Breakdown</Text>
-            <View style={styles.progressRow}>
-              <Text style={styles.progressLabel}>Subject Knowledge</Text>
-              <View style={styles.progressBarBg}>
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    {
-                      width: `${(teacherSummary.parameterAverages.subjectKnowledge / 5) * 100}%`,
-                      backgroundColor: '#0F172A',
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={styles.progressScore}>
-                {teacherSummary.parameterAverages.subjectKnowledge.toFixed(1)} / 5.0
-              </Text>
-            </View>
-
-            <View style={styles.progressRow}>
-              <Text style={styles.progressLabel}>Teaching Clarity & Pedagogy</Text>
-              <View style={styles.progressBarBg}>
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    {
-                      width: `${(teacherSummary.parameterAverages.teachingClarity / 5) * 100}%`,
-                      backgroundColor: '#0F172A',
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={styles.progressScore}>
-                {teacherSummary.parameterAverages.teachingClarity.toFixed(1)} / 5.0
-              </Text>
-            </View>
-
-            <View style={styles.progressRow}>
-              <Text style={styles.progressLabel}>Punctuality & Discipline</Text>
-              <View style={styles.progressBarBg}>
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    {
-                      width: `${(teacherSummary.parameterAverages.punctuality / 5) * 100}%`,
-                      backgroundColor: '#10B981',
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={styles.progressScore}>
-                {teacherSummary.parameterAverages.punctuality.toFixed(1)} / 5.0
-              </Text>
-            </View>
-
-            <View style={styles.progressRow}>
-              <Text style={styles.progressLabel}>Doubt Resolution & Mentoring</Text>
-              <View style={styles.progressBarBg}>
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    {
-                      width: `${(teacherSummary.parameterAverages.doubtResolution / 5) * 100}%`,
-                      backgroundColor: '#F59E0B',
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={styles.progressScore}>
-                {teacherSummary.parameterAverages.doubtResolution.toFixed(1)} / 5.0
-              </Text>
-            </View>
-
-            <View style={styles.progressRow}>
-              <Text style={styles.progressLabel}>Course Coverage & Syllabus</Text>
-              <View style={styles.progressBarBg}>
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    {
-                      width: `${(teacherSummary.parameterAverages.courseCoverage / 5) * 100}%`,
-                      backgroundColor: '#8B5CF6',
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={styles.progressScore}>
-                {teacherSummary.parameterAverages.courseCoverage.toFixed(1)} / 5.0
-              </Text>
-            </View>
-          </View>
-
-          {/* Student Comments & Testimonials */}
-          <Text style={[styles.sectionTitle, { marginTop: 20 }]}>Student Feedback & Remarks</Text>
-          <View style={styles.submissionsList}>
-            {teacherSummary.recentReviews.map((rev) => {
-              const commentText = [rev.strengths, rev.areasOfImprovement].filter(Boolean).join(' ');
-              return (
-                <View key={rev.id} style={styles.reviewCard}>
-                  <View style={styles.reviewCardHeader}>
-                    <View style={styles.reviewHeaderLeft}>
-                      <View style={styles.starRowWithScore}>
-                        {renderVisualStars(rev.overallRating, 14)}
-                        <Text style={styles.starRatingNumber}>{rev.overallRating.toFixed(1)}</Text>
-                      </View>
-                      <View style={styles.reviewMetaRow}>
-                        <Feather name={rev.isAnonymous ? 'shield' : 'user'} size={11} color="#64748B" />
-                        <Text style={styles.reviewAuthor}>
-                          {rev.isAnonymous ? 'Verified Student (Anonymous)' : rev.studentName}
-                        </Text>
-                        <Text style={styles.metaDot}>•</Text>
-                        <Text style={styles.metaSemester}>
-                          {rev.subjectName} • {rev.studentSemester}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                  {commentText ? (
-                    <Text style={styles.naturalCommentText}>{commentText}</Text>
-                  ) : null}
-                </View>
-              );
-            })}
-          </View>
-        </View>
-      )}
-
-      {/* ============================================================== */}
       {/* ROLE 3 & 4: PRINCIPAL & HOD VIEW                               */}
       {/* ============================================================== */}
       {(userRole === 'principal' || userRole === 'hod') && (
         <View style={styles.adminSection}>
           {/* UNIFIED FULL-WIDTH SEGMENTED CONTROL (NO HORIZONTAL SCROLL) */}
           <View style={styles.unifiedSegmentRow}>
+            <TouchableOpacity
+              style={[styles.unifiedSegmentBtn, adminTab === 'subjects' && styles.unifiedSegmentBtnActive]}
+              onPress={() => handleSwitchAdminTab('subjects')}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons
+                name="book-open-variant"
+                size={16}
+                color={adminTab === 'subjects' ? '#FFFFFF' : '#475569'}
+              />
+              <Text style={[styles.unifiedSegmentBtnText, adminTab === 'subjects' && styles.unifiedSegmentBtnTextActive]}>
+                Subjects
+              </Text>
+            </TouchableOpacity>
+
             <TouchableOpacity
               style={[
                 styles.unifiedSegmentBtn,
@@ -1438,6 +1273,17 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
           {/* ============================================================== */}
           {/* TAB: REVIEWS (FACULTY DIRECTORY & CAMPUS)                      */}
           {/* ============================================================== */}
+          {adminTab === 'subjects' && (
+            <SubjectFeedback
+              reviews={facultyReviews}
+              showTeacher
+              emptyText={
+                cycles.some((c) => c.status === 'active')
+                  ? 'Feedback from students and parents will appear here, subject by subject.'
+                  : 'Tap Launch Survey to let students and parents give feedback.'
+              }
+            />
+          )}
           {(adminTab === 'reviews' || adminTab === 'complaints') && (
             <View>
               {/* Clean Single Search & Action Row */}
@@ -2033,7 +1879,7 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
                       <View style={{ flex: 1 }}>
                         <Text style={styles.cycleTitle}>{c.title}</Text>
                         <Text style={styles.cycleMeta}>
-                          {c.academicYear} • {c.semester} • Scope: {c.scope.toUpperCase()}
+                          {[c.academicYear, c.semester, c.scope === 'both' ? 'Teachers and campus' : c.scope === 'faculty_only' ? 'Teachers only' : 'Campus only'].filter(Boolean).join(' • ')}
                         </Text>
                       </View>
                       <View
@@ -2212,7 +2058,7 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
               <Text style={styles.inputLabel}>Survey Campaign Title</Text>
               <TextInput
                 style={styles.modalInput}
-                placeholder="e.g. End-Semester Faculty & Campus Appraisal 2026"
+                placeholder={isCollege ? 'e.g. End-Semester Faculty & Campus Appraisal' : 'e.g. Term 1 Feedback'}
                 value={newCycleTitle}
                 onChangeText={setNewCycleTitle}
                 placeholderTextColor="#94A3B8"
@@ -2251,12 +2097,14 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
                         newCycleScope === sc && styles.scopeBtnTextActive,
                       ]}
                     >
-                      {sc === 'both' ? 'Both' : sc === 'faculty_only' ? 'Faculty Only' : 'College Only'}
+                      {sc === 'both' ? 'Both' : sc === 'faculty_only' ? isCollege ? 'Faculty Only' : 'Teachers Only' : isCollege ? 'College Only' : 'Campus Only'}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
+              {isCollege && (
+              <>
               <Text style={styles.inputLabel}>Target Department</Text>
               <TouchableOpacity
                 style={[
@@ -2331,6 +2179,8 @@ export const StudentFeedbackReviewManagerView: React.FC<StudentFeedbackReviewMan
                     ))}
                   </ScrollView>
                 </View>
+              )}
+              </>
               )}
 
               <Text style={styles.inputLabel}>Description / Instructions</Text>

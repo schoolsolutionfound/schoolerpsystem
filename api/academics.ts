@@ -282,6 +282,8 @@ export interface FeePaymentDto {
   status: string;
   receiptNo: string;
   method: string;
+  /** Paid in advance and not used for a fee yet. */
+  advance?: number;
 }
 
 /** Receipts of the signed-in student, or of a parent's linked child. */
@@ -473,6 +475,25 @@ export async function updateHomeworkApi(id: string, payload: Partial<{
   return apiClient(`/admin/homework/${id}`, {
     method: 'PUT',
     body: JSON.stringify(payload),
+  });
+}
+
+export interface HomeworkStudent {
+  id: string;
+  fullName: string;
+  rollNoOrUSN: string;
+  submitted: boolean;
+}
+
+/** The homework's class, with who has handed it in. */
+export async function fetchHomeworkStudentsApi(id: string): Promise<HomeworkStudent[]> {
+  return apiClient(`/admin/homework/${encodeURIComponent(id)}/students`);
+}
+
+export async function markHomeworkSubmittedApi(id: string, studentIds: string[], submitted: boolean): Promise<void> {
+  return apiClient(`/admin/homework/${encodeURIComponent(id)}/students`, {
+    method: 'PUT',
+    body: JSON.stringify({ studentIds, submitted }),
   });
 }
 

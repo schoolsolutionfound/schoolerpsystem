@@ -11,7 +11,7 @@ import { useTabInUrl } from '../../features/shared/hooks/useTabInUrl';
 import { AccountantDrawer } from '../../features/accountant/components/AccountantDrawer';
 import { AccountantHomeOverview } from '../../features/accountant/components/AccountantHomeOverview';
 import { FeeFormPage, StudentPage, StudentSearchPage } from '../../features/accountant/components/StudentFeePages';
-import { ExpenseCategoriesView, FeeCategoriesView, SettingsView } from '../../features/accountant/components/SettingsView';
+import { ExpenseCategoriesView, FeeCategoriesView, IncomeCategoriesView, SettingsView } from '../../features/accountant/components/SettingsView';
 import { FeesHubView } from '../../features/accountant/components/FeesHubView';
 import { IncomeManagementView, IncomeTypeView, ReceiptsView } from '../../features/accountant/components/IncomeManagementView';
 import { AccountsTallyView, type AccountsPeriod } from '../../features/accountant/components/AccountsTallyView';
@@ -26,6 +26,7 @@ import { FeeDuesView } from '../../features/shared/components/fees/FeeDuesView';
 import { feePermissionsFor } from '../../features/shared/components/fees/StudentLedgerModal';
 import { moneyStyles } from '../../features/shared/components/fees/moneyUi';
 import { getExpenseCategoryLabel, getIncomeCategoryLabel } from '../../features/accountant/utils/financeUtils';
+import { useIncomeCategories } from '../../features/accountant/utils/useIncomeCategories';
 import { useLoadedExpenseCategories } from '../../features/accountant/utils/useExpenseCategories';
 import { EXPENSE_TYPES, type ExpenseType } from '../../features/accountant/utils/expenseTypes';
 import { UserAnnouncementFeedView } from '../../features/announcements';
@@ -54,6 +55,7 @@ const SUB_PAGES: Record<string, { title: string; parent: string }> = {
   announcements: { title: 'News', parent: 'overview' },
   settings: { title: 'Settings', parent: 'overview' },
   'settings-categories': { title: 'Fee Categories', parent: 'settings' },
+  'settings-income': { title: 'Income Categories', parent: 'settings' },
   'settings-expenses': { title: 'Expense Categories', parent: 'settings' },
   'income-other': { title: 'Other income', parent: 'income' },
   'expenses-unpaid': { title: 'To pay', parent: 'expenses' },
@@ -82,7 +84,7 @@ const pageOf = (tab: string) => {
 const isPage = (tab: string) => !!pageOf(tab) || BOTTOM_TABS.some((t) => t.key === tab);
 
 /** Pages that load their own data instead of waiting for the finance store. */
-const SELF_LOADING = ['announcements', 'settings', 'settings-categories', 'settings-expenses', 'setup', 'approvals', 'dues', 'payments', 'newfee', 'fees-collect', 'fees-add', 'fees-find'];
+const SELF_LOADING = ['announcements', 'settings', 'settings-categories', 'settings-income', 'settings-expenses', 'setup', 'approvals', 'dues', 'payments', 'newfee', 'fees-collect', 'fees-add', 'fees-find'];
 
 export default function AccountantHomeScreen() {
   const router = useRouter();
@@ -100,6 +102,7 @@ export default function AccountantHomeScreen() {
   useTabInUrl(activeTab);
   // Names the pages of the school's own expense categories.
   useLoadedExpenseCategories();
+  useIncomeCategories();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   // Kept here so a type page shows the same month as the page it opened from.
@@ -217,6 +220,7 @@ export default function AccountantHomeScreen() {
         return <AccountsTallyView section={section} period={accountsPeriod} onPeriodChange={setAccountsPeriod} onOpen={open} />;
       case 'settings':
         if (section === 'expenses') return <ExpenseCategoriesView />;
+        if (section === 'income') return <IncomeCategoriesView />;
         return section ? <FeeCategoriesView /> : <SettingsView onOpen={open} onChangePassword={() => router.push('/change-password')} />;
       case 'announcements':
         return <UserAnnouncementFeedView />;

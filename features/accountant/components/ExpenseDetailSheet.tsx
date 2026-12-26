@@ -8,7 +8,7 @@ import { BottomSheet, DetailSheet, MoneyButton, afterClose, dayLabel } from '../
 import { showAlert } from '../../shared/utils/showAlert';
 import { useFinanceStore } from '../store/useFinanceStore';
 import type { ExpenseRecord, PaymentMethod } from '../types/finance';
-import { expensePaidAmount, getExpenseCategoryLabel, paymentMethodLabel } from '../utils/financeUtils';
+import { expenseLeftAmount, expensePaidAmount, getExpenseCategoryLabel, paymentMethodLabel } from '../utils/financeUtils';
 import { expenseDate } from '../utils/expenseTypes';
 import { expenseStatus } from '../utils/expenseStatus';
 
@@ -24,7 +24,8 @@ export function ExpenseDetailSheet({ record, onClose }: { record: ExpenseRecord;
   const [view, setView] = useState<'details' | 'none' | 'pay' | 'edit'>('details');
 
   const paid = record.status === 'paid';
-  const left = record.amount - expensePaidAmount(record);
+  const left = expenseLeftAmount(record);
+  const paidSoFar = expensePaidAmount(record);
   const status = expenseStatus(record);
 
   const go = (next: 'pay' | 'edit') => {
@@ -66,8 +67,9 @@ export function ExpenseDetailSheet({ record, onClose }: { record: ExpenseRecord;
         { label: 'Department', value: record.department },
         { label: 'Vehicle no.', value: record.vehicleNo },
         { label: paid ? 'Date paid' : 'Date', value: dayLabel(expenseDate(record)) },
-        { label: 'Method', value: paid || left < record.amount ? paymentMethodLabel(record.paymentMethod) : '' },
-        { label: 'Paid so far', value: !paid && left < record.amount ? formatRupees(record.amount - left) : '' },
+        { label: 'Method', value: paidSoFar > 0 ? paymentMethodLabel(record.paymentMethod) : '' },
+        { label: 'Paid so far', value: (!paid || record.advanceUsed) && paidSoFar > 0 ? formatRupees(paidSoFar) : '' },
+        { label: 'From extra paid earlier', value: record.advanceUsed ? formatRupees(record.advanceUsed) : '' },
         { label: 'Left to pay', value: !paid && left < record.amount ? formatRupees(left) : '', tone: 'orange' },
         { label: 'Voucher no.', value: record.invoiceNo },
         { label: 'Notes', value: record.notes },

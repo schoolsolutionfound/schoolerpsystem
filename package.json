@@ -58,6 +58,7 @@
     "expo-video": "~58.0.12",
     "expo-web-browser": "~58.0.6",
     "firebase": "^12.12.0",
+    "pdfmake": "^0.3.16",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-hook-form": "^7.82.0",

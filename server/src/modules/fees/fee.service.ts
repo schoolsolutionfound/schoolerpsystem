@@ -98,6 +98,8 @@ export interface PaymentInput {
   paymentDate?: string;
   notes?: string;
   chargeIds?: string[];
+  /** Collect more than is due: other dues first, then kept as an advance. */
+  allowExcess?: boolean;
   /** Legacy single-fee collection: pay this structure's charges. */
   feeStructureId?: string;
 }
@@ -151,7 +153,7 @@ function scopeClassName(scope: unknown): string {
 export class FeeService {
   // ─────────────────────────────────────────────────────────── charge sync
 
-  /** Create missing charges for active structures. Idempotent. */
+  /** Create missing charges for active structures, and pay them from any advance. Idempotent. */
   async syncCharges(
     institutionCode: string,
     opts: { studentId?: string; structureId?: string } = {},
@@ -199,7 +201,94 @@ export class FeeService {
         ${structureFilter}
       ON CONFLICT (institution_code, student_id, installment_id) DO NOTHING
     `);
+    await this.applyAdvances(institutionCode, opts.studentId, exec);
     return Number(result?.count ?? 0);
+  }
+
+  // ─────────────────────────────────────────────────────────── advances
+
+  /** Valid receipts holding money that has not gone to any fee yet, oldest first. */
+  private async openAdvances(institutionCode: string, studentId: string | undefined, exec: Exec) {
+    const result = await exec.execute(sql`
+      SELECT p.id, p.student_id, p.amount - COALESCE(SUM(a.amount), 0) AS free
+      FROM fee_payments p
+      LEFT JOIN fee_payment_allocations a ON a.institution_code = p.institution_code AND a.payment_id = p.id
+      WHERE p.institution_code = ${institutionCode}
+        AND p.status = 'paid'
+        ${studentId ? sql`AND p.student_id = ${studentId}` : sql``}
+      GROUP BY p.id
+      HAVING p.amount > COALESCE(SUM(a.amount), 0)
+      ORDER BY p.payment_date NULLS FIRST, p.created_at
+    `);
+    return rows(result).map((r: any) => ({
+      paymentId: String(r.id),
+      studentId: String(r.student_id),
+      freePaise: toPaise(r.free),
+    }));
+  }
+
+  /** Pays open fees with money a student paid in advance. */
+  private async applyAdvances(institutionCode: string, studentId: string | undefined, exec: Exec) {
+    const waiting = await this.openAdvances(institutionCode, studentId, exec);
+    if (waiting.length === 0) return;
+    const today = await institutionToday(institutionCode);
+    const students = [...new Set(waiting.map((w) => w.studentId))];
+    const owing = new Set(
+      (await this.loadLedger(institutionCode, { studentIds: students }, today, exec))
+        .filter((r) => r.balance.balancePaise > 0)
+        .map((r) => r.charge.studentId)
+    );
+
+    const settle = async (tx: Exec, id: string) => {
+      await tx
+        .select({ id: studentFeeCharges.id })
+        .from(studentFeeCharges)
+        .where(and(eq(studentFeeCharges.institutionCode, institutionCode), eq(studentFeeCharges.studentId, id)))
+        .for('update');
+      // Read again under the lock: another request may have just used it.
+      const receipts = await this.openAdvances(institutionCode, id, tx);
+      const targets = (await this.loadLedger(institutionCode, { studentId: id }, today, tx)).map((r) => ({
+        chargeId: r.charge.id,
+        balancePaise: r.balance.balancePaise,
+        dueDate: r.charge.dueDate ? dateOnly(r.charge.dueDate) : null,
+      }));
+      for (const receipt of receipts) {
+        for (const a of allocateFifo(receipt.freePaise, targets).allocations) {
+          targets.find((t) => t.chargeId === a.chargeId)!.balancePaise -= a.amountPaise;
+          await tx
+            .insert(feePaymentAllocations)
+            .values({
+              institutionCode,
+              paymentId: receipt.paymentId,
+              chargeId: a.chargeId,
+              amount: money(a.amountPaise),
+              fromAdvance: true,
+            })
+            .onConflictDoUpdate({
+              target: [feePaymentAllocations.paymentId, feePaymentAllocations.chargeId],
+              set: { amount: sql`${feePaymentAllocations.amount} + excluded.amount` },
+            });
+        }
+      }
+    };
+    for (const id of students) {
+      if (!owing.has(id)) continue;
+      if (exec === db) await withTransaction((tx) => settle(tx, id));
+      else await settle(exec, id);
+    }
+  }
+
+  /** Gives advances back before a fee changes or goes; the next sync uses them again. */
+  private async releaseAdvances(tx: Exec, institutionCode: string, structureId: string) {
+    await tx.execute(sql`
+      DELETE FROM fee_payment_allocations a
+      USING student_fee_charges c
+      WHERE a.institution_code = ${institutionCode}
+        AND a.from_advance
+        AND c.institution_code = a.institution_code
+        AND c.id = a.charge_id
+        AND c.fee_structure_id = ${structureId}
+    `);
   }
 
   /** Push installment amount/date and structure labels onto active charges. */
@@ -484,6 +573,7 @@ export class FeeService {
         .where(and(eq(feeStructures.institutionCode, institutionCode), eq(feeStructures.id, id)))
         .for('update');
       if (!existing) throw httpError(404, 'FEE_NOT_FOUND', 'Fee not found.');
+      await this.releaseAdvances(tx, institutionCode, id);
       const currentInstallments = await tx
         .select()
         .from(feeInstallments)
@@ -607,6 +697,7 @@ export class FeeService {
         .where(and(eq(feeStructures.institutionCode, institutionCode), eq(feeStructures.id, id)))
         .for('update');
       if (!existing) throw httpError(404, 'FEE_NOT_FOUND', 'Fee not found.');
+      await this.releaseAdvances(tx, institutionCode, id);
       if (await this.structureInUse(tx, institutionCode, id)) {
         throw httpError(409, 'FEE_IN_USE', 'This fee already has payments or concessions. Archive it instead of deleting it.');
       }
@@ -669,8 +760,11 @@ export class FeeService {
     }
     return payments.map((p) => {
       const allocs = byPayment.get(p.id) || [];
+      const allocated = allocs.reduce((sum, a) => sum + toPaise(a.amount), 0);
       return {
         ...p,
+        /** Not used for any fee yet. */
+        advance: fromPaise(Math.max(toPaise(p.amount) - allocated, 0)),
         studentName: personById.get(p.studentId)?.fullName || '',
         rollNo: personById.get(p.studentId)?.rollNo || '',
         className: scopeClassName(personById.get(p.studentId)?.scope),
@@ -732,8 +826,8 @@ export class FeeService {
       }
 
       const open = targets.reduce((sum, r) => sum + r.balance.balancePaise, 0);
-      if (open <= 0) throw httpError(409, 'ALREADY_PAID', 'Nothing is due on the selected fees.');
-      if (amountPaise > open) {
+      if (open <= 0 && !input.allowExcess) throw httpError(409, 'ALREADY_PAID', 'Nothing is due on the selected fees.');
+      if (amountPaise > open && !input.allowExcess) {
         throw httpError(
           400,
           'PAYMENT_EXCEEDS_BALANCE',
@@ -764,16 +858,17 @@ export class FeeService {
         );
       }
 
-      const { allocations } = allocateFifo(
-        amountPaise,
-        targets.map((r) => ({
-          chargeId: r.charge.id,
-          balancePaise: r.balance.balancePaise,
-          dueDate: r.charge.dueDate ? dateOnly(r.charge.dueDate) : null,
-        }))
-      );
+      const target = (r: LedgerRow) => ({
+        chargeId: r.charge.id,
+        balancePaise: r.balance.balancePaise,
+        dueDate: r.charge.dueDate ? dateOnly(r.charge.dueDate) : null,
+      });
+      const chosen = allocateFifo(amountPaise, targets.map(target));
+      // Anything extra clears the student's other dues; the rest is an advance.
+      const others = allocateFifo(chosen.remainderPaise, ledger.filter((r) => !targets.includes(r)).map(target));
+      const allocations = [...chosen.allocations, ...others.allocations];
       const structureIds = new Set(
-        allocations.map((a) => targets.find((r) => r.charge.id === a.chargeId)!.charge.feeStructureId)
+        allocations.map((a) => ledger.find((r) => r.charge.id === a.chargeId)!.charge.feeStructureId)
       );
 
       const receiptNo = await nextReceiptNo(tx, institutionCode);
@@ -792,16 +887,19 @@ export class FeeService {
           createdBy: actorUid,
         })
         .returning();
-      await tx.insert(feePaymentAllocations).values(
-        allocations.map((a) => ({
-          institutionCode,
-          paymentId: payment.id,
-          chargeId: a.chargeId,
-          amount: money(a.amountPaise),
-        }))
-      );
+      if (allocations.length > 0) {
+        await tx.insert(feePaymentAllocations).values(
+          allocations.map((a) => ({
+            institutionCode,
+            paymentId: payment.id,
+            chargeId: a.chargeId,
+            amount: money(a.amountPaise),
+          }))
+        );
+      }
       return {
         ...payment,
+        advance: fromPaise(others.remainderPaise),
         allocations: allocations.map((a) => ({ chargeId: a.chargeId, amount: money(a.amountPaise) })),
       };
     });
@@ -1043,11 +1141,17 @@ export class FeeService {
       this.listAdjustments(institutionCode, { studentId }),
       this.listReceipts(institutionCode, { studentId }),
     ]);
-    const active = ledger.filter((r) => r.charge.status === 'active');
+    const totals = totalsOf(ledger.filter((r) => r.charge.status === 'active'));
+    // Money on receipts that no fee has used yet is paid too.
+    const advancePaise = receipts.reduce((sum, r) => sum + (r.status === 'paid' ? toPaise(r.advance) : 0), 0);
     return {
       student: { id: student.id, fullName: student.fullName, rollNo: student.rollNoOrUSN || '' },
       asOf: today,
-      totals: totalsOf(active),
+      totals: {
+        ...totals,
+        paid: fromPaise(toPaise(totals.paid) + advancePaise),
+        advance: fromPaise(toPaise(totals.advance) + advancePaise),
+      },
       charges: ledger.map((r) => chargeView(r)),
       adjustments,
       receipts,
@@ -1073,6 +1177,10 @@ export class FeeService {
       list.push(r);
       byStudent.set(r.charge.studentId, list);
     }
+    const advances = new Map<string, number>();
+    for (const a of await this.openAdvances(institutionCode, undefined, db)) {
+      advances.set(a.studentId, (advances.get(a.studentId) || 0) + a.freePaise);
+    }
     for (const [studentId, list] of byStudent) {
       const t = totalsOf(list);
       const open = list.filter((r) => r.balance.balancePaise > 0);
@@ -1087,7 +1195,7 @@ export class FeeService {
       const nextDue = open.map((r) => dateOnly(r.charge.dueDate)).filter(Boolean).sort()[0] || '';
       result.set(studentId, {
         totalFee: t.totalDue,
-        paidFee: t.paid,
+        paidFee: fromPaise(toPaise(t.paid) + (advances.get(studentId) || 0)),
         pendingFee: t.balance,
         concession: t.concessions,
         lateFee: t.lateFee,

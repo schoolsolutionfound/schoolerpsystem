@@ -135,6 +135,9 @@ export const payrollRepository = {
         scheduleId: expenseRecords.scheduleId,
         amount: expenseRecords.amount,
         paidAmount: expenseRecords.paidAmount,
+        advanceUsed: expenseRecords.advanceUsed,
+        payrollType: expenseRecords.payrollType,
+        id: expenseRecords.id,
         status: expenseRecords.status,
       })
       .from(expenseRecords)
@@ -172,7 +175,14 @@ export const payrollRepository = {
     const rows = await d
       .select({ dueDate: expenseRecords.dueDate })
       .from(expenseRecords)
-      .where(and(eq(expenseRecords.scheduleId, scheduleId), inArray(expenseRecords.dueDate, dates)));
+      .where(
+        and(
+          eq(expenseRecords.scheduleId, scheduleId),
+          inArray(expenseRecords.dueDate, dates),
+          // A bonus or extra payment on the same day is not that period's salary.
+          sql`coalesce(${expenseRecords.payrollType}, 'salary') not in ('bonus', 'advance')`
+        )
+      );
     return rows.map((r) => r.dueDate).filter(Boolean) as string[];
   },
 

@@ -20,7 +20,7 @@ import {
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { FontFamily } from '../../../constants/fonts';
 import { useUserStore } from '../../../store/useUserStore';
-import { generateStudentFeeReceiptPdf } from '../utils/receiptPdfGenerator';
+import { downloadFeeReceipt } from '../../shared/utils/pdf/feeReceiptPdf';
 import { fetchMyFeesApi, fetchMyFeePaymentsApi, type FeePaymentDto } from '../../../api/academics';
 import { FeeSummarySkeleton } from '../../shared/components/skeletons/SharedSkeletons';
 import { FeeCheckoutView, type FeeCheckoutLine } from '../../shared/payments/FeeCheckoutView';
@@ -75,17 +75,6 @@ interface StudentHomeFeeSummaryProps {
   studentUsn?: string;
   /** Set when someone else pays, so receipts name them too. */
   payerName?: string;
-  generateReceipt?: (receipt: {
-    id: string;
-    receiptNo: string;
-    date: string;
-    particulars: string;
-    amount: number;
-    method: string;
-    studentName: string;
-    rollNo: string;
-    payerName?: string;
-  }) => Promise<void>;
 }
 
 export const StudentHomeFeeSummary: React.FC<StudentHomeFeeSummaryProps> = ({
@@ -93,7 +82,6 @@ export const StudentHomeFeeSummary: React.FC<StudentHomeFeeSummaryProps> = ({
   studentName: studentNameProp,
   studentUsn,
   payerName,
-  generateReceipt = generateStudentFeeReceiptPdf,
 }) => {
   const institutionName = useUserStore((s) => s.institutionName);
   const ownName = useUserStore((s) => s.fullName) || '';
@@ -169,13 +157,12 @@ export const StudentHomeFeeSummary: React.FC<StudentHomeFeeSummaryProps> = ({
   const handleDownloadReceipt = async (item: PaymentHistoryItem) => {
     try {
       setDownloadingId(item.id);
-      await generateReceipt({
-        id: item.id,
+      await downloadFeeReceipt({
         receiptNo: item.receiptNo,
-        date: item.date,
-        particulars: item.particulars,
+        paymentDate: item.date,
+        title: item.particulars,
         amount: item.amount,
-        method: item.method,
+        paymentMethod: item.method,
         studentName,
         rollNo: rollNoOrUSN,
         payerName,
@@ -199,6 +186,9 @@ export const StudentHomeFeeSummary: React.FC<StudentHomeFeeSummaryProps> = ({
     const pending = feeTypes.reduce((sum, item) => sum + item.pending, 0);
     return { total, paid, pending };
   }, [feeTypes]);
+
+  // Collected at school beyond what was due
+  const advance = useMemo(() => (payments || []).reduce((sum, p) => sum + (p.advance || 0), 0), [payments]);
 
   // Structure Total
   const structureTotal = useMemo(() => {
@@ -326,6 +316,11 @@ export const StudentHomeFeeSummary: React.FC<StudentHomeFeeSummaryProps> = ({
           <View style={styles.cardContainer}>
             {/* Header: Make a Payment (NO ICON) */}
             <Text style={styles.cardHeaderTitle}>Make a Payment</Text>
+            {advance > 0 && (
+              <Text style={styles.advanceText}>
+                ₹{advance.toLocaleString('en-IN')} is paid in advance. It will be used for the next fee.
+              </Text>
+            )}
 
             {/* Select Fee Type Dropdown */}
             <Text style={styles.inputSectionLabel}>Select Fee Type</Text>
@@ -985,6 +980,7 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.bold,
     color: '#15803D',
   },
+  advanceText: { fontSize: 13, lineHeight: 19, color: '#1D4ED8', fontFamily: FontFamily.semibold, marginBottom: 12 },
   paidPlainText: {
     fontSize: 12,
     fontFamily: FontFamily.bold,

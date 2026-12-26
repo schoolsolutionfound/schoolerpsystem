@@ -206,7 +206,7 @@ export const StudentFeedbackView: React.FC<{ onReviewCampus?: () => void }> = ({
               <View style={styles.selectHeaderCard}>
                 <Text style={styles.selectHeaderTitle}>Select Subject</Text>
                 <Text style={styles.subjectTeacher}>
-                  {loadError || (cycle ? `${cycle.title} · closes ${cycle.endDate}` : 'No feedback survey is open right now.')}
+                  {loadError || (cycle ? `${cycle.title} · closes ${cycle.endDate}` : 'Feedback is closed right now. It opens when the school starts a survey.')}
                 </Text>
               </View>
 
@@ -263,7 +263,8 @@ export const StudentFeedbackView: React.FC<{ onReviewCampus?: () => void }> = ({
 
               {/* Continue Button */}
               <TouchableOpacity
-                style={styles.continueBtn}
+                style={[styles.continueBtn, (!cycle || !activeSubject) && { opacity: 0.5 }]}
+                disabled={!cycle || !activeSubject}
                 activeOpacity={0.85}
                 onPress={() => activeSubject && openSubjectForm(activeSubject)}
               >

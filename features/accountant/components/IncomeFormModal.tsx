@@ -7,6 +7,7 @@ import { showAlert } from '../../shared/utils/showAlert';
 import { isIsoDate, parseAmount } from '../../shared/components/fees/feeUi';
 import { BottomSheet, MoneyButton } from '../../shared/components/fees/moneyUi';
 import { toLocalYMD } from '../../../utils/localDate';
+import { useIncomeCategories } from '../utils/useIncomeCategories';
 import { sharedFinanceStyles as s } from './financeStyles';
 
 const METHODS: PaymentMethod[] = ['cash', 'upi', 'card', 'bank_transfer', 'cheque'];
@@ -14,6 +15,8 @@ const METHODS: PaymentMethod[] = ['cash', 'upi', 'card', 'bank_transfer', 'chequ
 /** Records money received that is not a student fee. */
 export function IncomeFormModal({ onClose }: { onClose: () => void }) {
   const addIncome = useFinanceStore((st) => st.addIncome);
+  const own = useIncomeCategories().filter((c) => c.active);
+  const categories = [...OTHER_INCOME_CATEGORIES, ...own.map((c) => c.key as IncomeCategory)];
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<IncomeCategory>('misc');
   const [payer, setPayer] = useState('');
@@ -67,12 +70,13 @@ export function IncomeFormModal({ onClose }: { onClose: () => void }) {
             <TextInput style={s.input} value={title} onChangeText={setTitle} placeholder="e.g. Hall rent for December" placeholderTextColor="#9CA3AF" maxLength={255} />
             <Text style={s.label}>Category</Text>
             <View style={s.radioRow}>
-              {OTHER_INCOME_CATEGORIES.map((c) => (
+              {categories.map((c) => (
                 <TouchableOpacity key={c} style={[s.radioBtn, category === c && s.radioBtnActive]} onPress={() => setCategory(c)}>
                   <Text style={[s.radioText, category === c && s.radioTextActive]}>{getIncomeCategoryLabel(c)}</Text>
                 </TouchableOpacity>
               ))}
             </View>
+            <Text style={s.hint}>To add your own, go to Settings → Income categories.</Text>
             <Text style={s.label}>Received from *</Text>
             <TextInput style={s.input} value={payer} onChangeText={setPayer} placeholder="Person or organisation" placeholderTextColor="#9CA3AF" maxLength={255} />
             <View style={s.formRow}>

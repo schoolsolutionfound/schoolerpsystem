@@ -33,12 +33,15 @@ export const PayScheduleSchema = z.object({
   amount: z.number().positive().max(100_000_000),
   paymentMethod: PaymentMethodSchema,
   reference: z.string().max(120).optional(),
+  /** Needed to pay more than is pending; the extra is used for the next salary. */
+  allowExcess: z.boolean().optional(),
 });
 
 export const AddBonusSchema = z.object({
   amount: z.number().positive().max(100_000_000),
   note: z.string().min(1).max(200),
-  paymentMethod: PaymentMethodSchema,
+  /** Chosen when the bonus is paid. Older app builds still send it. */
+  paymentMethod: PaymentMethodSchema.optional(),
 });
 
 export type CreatePayrollScheduleInput = z.infer<typeof CreatePayrollScheduleSchema>;

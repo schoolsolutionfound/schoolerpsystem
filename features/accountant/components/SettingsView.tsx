@@ -3,10 +3,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import {
   createExpenseCategoryApi,
   createFeeCategoryApi,
+  createIncomeCategoryApi,
   deleteExpenseCategoryApi,
   deleteFeeCategoryApi,
+  deleteIncomeCategoryApi,
   updateExpenseCategoryApi,
   updateFeeCategoryApi,
+  updateIncomeCategoryApi,
   type ListOptionRow,
 } from '../../../api/accounts';
 import { setFeeCategories, type FeeCategoryOption } from '../../shared/components/fees/feeCategories';
@@ -15,6 +18,10 @@ import { MenuCard, MoneyButton, moneyStyles, plural } from '../../shared/compone
 import { OptionSheet } from '../../shared/components/OptionSheet';
 import { setExpenseCategories } from '../utils/expenseCategories';
 import { useExpenseCategories } from '../utils/useExpenseCategories';
+import { setIncomeCategories } from '../utils/incomeCategories';
+import { useIncomeCategories } from '../utils/useIncomeCategories';
+import { getIncomeCategoryLabel } from '../utils/financeUtils';
+import { OTHER_INCOME_CATEGORIES } from '../types/finance';
 import { EXPENSE_TYPES } from '../utils/expenseTypes';
 
 const FEE_API = { create: createFeeCategoryApi, update: updateFeeCategoryApi, remove: deleteFeeCategoryApi };
@@ -22,6 +29,7 @@ const FEE_API = { create: createFeeCategoryApi, update: updateFeeCategoryApi, re
 /** Accountant settings: one row per thing that can be set up. */
 export function SettingsView({ onOpen, onChangePassword }: { onOpen: (tab: string) => void; onChangePassword: () => void }) {
   const shown = useFeeCategories().filter((c) => c.active).length;
+  const ownIncome = useIncomeCategories().filter((c) => c.active).length;
   const ownExpenses = useExpenseCategories().filter((c) => c.active).length;
   return (
     <View style={moneyStyles.page}>
@@ -42,6 +50,18 @@ export function SettingsView({ onOpen, onChangePassword }: { onOpen: (tab: strin
             title: 'Fee setup',
             sub: 'Fees for a class, the school or one student',
             onPress: () => onOpen('setup'),
+          },
+        ]}
+      />
+      <Text style={moneyStyles.heading}>Income</Text>
+      <MenuCard
+        items={[
+          {
+            key: 'income-categories',
+            icon: 'shape-outline',
+            title: 'Income categories',
+            sub: ownIncome ? `${ownIncome} added by your school` : 'Add your own, such as Canteen or Events',
+            onPress: () => onOpen('settings-income'),
           },
         ]}
       />
@@ -114,11 +134,16 @@ export function FeeCategoriesView() {
   );
 }
 
-const EXPENSE_API = { create: createExpenseCategoryApi, update: updateExpenseCategoryApi, remove: deleteExpenseCategoryApi };
-
-/** The school's own kinds of expense, next to the ones that come with the app. */
-export function ExpenseCategoriesView() {
-  const own = useExpenseCategories();
+/** The school's own categories, next to the ones that come with the app. */
+function OwnCategories({
+  own,
+  intro,
+  builtIn,
+  ...sheet
+}: { own: ListOptionRow[]; intro: string; builtIn: React.ComponentProps<typeof MenuCard>['items'] } & Pick<
+  React.ComponentProps<typeof OptionSheet<ListOptionRow>>,
+  'placeholder' | 'hideLabel' | 'renameNote' | 'deleteNote' | 'api' | 'onSaved'
+>) {
   const [editing, setEditing] = useState<ListOptionRow | 'new' | null>(null);
   const rows = (list: ListOptionRow[]) => (
     <MenuCard items={list.map((c) => ({ key: c.key, icon: 'tag-outline' as const, title: c.label, onPress: () => setEditing(c) }))} />
@@ -128,7 +153,7 @@ export function ExpenseCategoriesView() {
 
   return (
     <View style={moneyStyles.page}>
-      <Text style={[moneyStyles.label, styles.intro]}>These are the choices when you add an expense. Expenses are grouped by them too.</Text>
+      <Text style={[moneyStyles.label, styles.intro]}>{intro}</Text>
       <View style={styles.add}>
         <MoneyButton icon="plus" label="Add category" onPress={() => setEditing('new')} />
       </View>
@@ -145,21 +170,44 @@ export function ExpenseCategoriesView() {
         </>
       ) : null}
       <Text style={moneyStyles.heading}>Always available</Text>
-      <MenuCard items={EXPENSE_TYPES.map((t) => ({ key: t.key, icon: t.icon, title: t.label }))} />
-      {editing ? (
-        <OptionSheet
-          item={editing}
-          noun="category"
-          placeholder="e.g. Sports equipment"
-          hideLabel="Hide from new expenses"
-          renameNote="Expenses already added under it show the new name too."
-          deleteNote="It will no longer be offered when you add an expense."
-          api={EXPENSE_API}
-          onSaved={setExpenseCategories}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
+      <MenuCard items={builtIn} />
+      {editing ? <OptionSheet item={editing} noun="category" {...sheet} onClose={() => setEditing(null)} /> : null}
     </View>
+  );
+}
+
+const EXPENSE_API = { create: createExpenseCategoryApi, update: updateExpenseCategoryApi, remove: deleteExpenseCategoryApi };
+const INCOME_API = { create: createIncomeCategoryApi, update: updateIncomeCategoryApi, remove: deleteIncomeCategoryApi };
+
+export function ExpenseCategoriesView() {
+  return (
+    <OwnCategories
+      own={useExpenseCategories()}
+      intro="These are the choices when you add an expense. Expenses are grouped by them too."
+      builtIn={EXPENSE_TYPES.map((t) => ({ key: t.key, icon: t.icon, title: t.label }))}
+      placeholder="e.g. Sports equipment"
+      hideLabel="Hide from new expenses"
+      renameNote="Expenses already added under it show the new name too."
+      deleteNote="It will no longer be offered when you add an expense."
+      api={EXPENSE_API}
+      onSaved={setExpenseCategories}
+    />
+  );
+}
+
+export function IncomeCategoriesView() {
+  return (
+    <OwnCategories
+      own={useIncomeCategories()}
+      intro="These are the choices when you add income other than fees. Income is grouped by them too."
+      builtIn={OTHER_INCOME_CATEGORIES.map((c) => ({ key: c, icon: 'hand-coin-outline', title: getIncomeCategoryLabel(c) }))}
+      placeholder="e.g. Canteen"
+      hideLabel="Hide from new income"
+      renameNote="Income already added under it shows the new name too."
+      deleteNote="It will no longer be offered when you add income."
+      api={INCOME_API}
+      onSaved={setIncomeCategories}
+    />
   );
 }
 

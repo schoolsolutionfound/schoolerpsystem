@@ -6,7 +6,9 @@
  * sweep (and the accountant-login catch-up) inserts a PENDING salary expense row
  * linked to the schedule — visible immediately in Pending Dues. Payments allocate
  * OLDEST-FIRST across those rows (partial payments supported via paid_amount);
- * bonuses are one-off rows created PAID on the spot.
+ * bonuses are one-off rows that wait in the ledger until they are paid.
+ * Money paid beyond what is pending becomes a paid `advance` row: it leaves the
+ * accounts that day and then settles the next salaries (their `advance_used`).
  *
  * Pure helpers (computeDuePeriods / computeNextDueDate / allocatePayment) are
  * exported for unit tests.
@@ -182,6 +184,8 @@ export interface AllocatableRow {
   id: string;
   amount: string | number;
   paidAmount?: string | number | null;
+  /** Already settled with extra salary paid earlier. */
+  advanceUsed?: string | number | null;
   notes?: string | null;
 }
 
@@ -204,15 +208,58 @@ export function allocatePayment(
     if (remaining <= 0) break;
     const amount = round2(Number(row.amount));
     const paid = round2(Number(row.paidAmount || 0));
-    const due = round2(amount - paid);
+    const owed = round2(amount - Number(row.advanceUsed || 0));
+    const due = round2(owed - paid);
     if (due <= 0) continue;
     const allocate = round2(Math.min(remaining, due));
     const newPaid = round2(paid + allocate);
-    allocations.push({ id: row.id, allocate, newPaid, complete: newPaid >= amount, notes: row.notes ?? null });
+    allocations.push({ id: row.id, allocate, newPaid, complete: newPaid >= owed, notes: row.notes ?? null });
     remaining = round2(remaining - allocate);
   }
   const applied = round2(payment - remaining);
   return { allocations, applied, unallocated: remaining };
+}
+
+export interface PayrollLedgerRow extends AllocatableRow {
+  status: string;
+  payrollType?: string | null;
+}
+
+/** One person's position. Extra salary and money still to pay are kept apart. */
+export function payrollBalance(rows: PayrollLedgerRow[]) {
+  let pending = 0;
+  let periods = 0;
+  let paid = 0;
+  let extra = 0;
+  for (const r of rows) {
+    const amount = Number(r.amount);
+    const rowPaid = Number(r.paidAmount || 0);
+    const used = Number(r.advanceUsed || 0);
+    paid += rowPaid;
+    extra += (r.payrollType === 'advance' ? rowPaid : 0) - used;
+    if (r.status !== 'paid') {
+      pending += Math.max(0, amount - used - rowPaid);
+      periods += 1;
+    }
+  }
+  return {
+    pendingAmount: round2(pending),
+    pendingPeriods: periods,
+    paidTotal: round2(paid),
+    extraPaid: Math.max(0, round2(extra)),
+  };
+}
+
+/** Uses extra salary for unpaid salaries, oldest first. Bonuses are left alone. */
+export function planAdvance(rows: PayrollLedgerRow[]): { id: string; advanceUsed: number; complete: boolean }[] {
+  const { extraPaid } = payrollBalance(rows);
+  if (extraPaid <= 0) return [];
+  const salaries = rows.filter((r) => r.status !== 'paid' && r.payrollType !== 'bonus' && r.payrollType !== 'advance');
+  return allocatePayment(salaries, extraPaid).allocations.map((a) => ({
+    id: a.id,
+    advanceUsed: round2(Number(salaries.find((r) => r.id === a.id)!.advanceUsed || 0) + a.allocate),
+    complete: a.complete,
+  }));
 }
 
 function configFromRow(row: PayrollScheduleRow): ScheduleConfig {
@@ -290,28 +337,19 @@ export class PayrollService {
   async listSchedules(institutionCode: string) {
     const schedules = await payrollRepository.listSchedules(institutionCode);
     const balances = await payrollRepository.getScheduleBalances(institutionCode);
-    const map = new Map<string, { pending: number; periods: number; paid: number }>();
+    const map = new Map<string, typeof balances>();
     for (const b of balances) {
       if (!b.scheduleId) continue;
-      const e = map.get(b.scheduleId) || { pending: 0, periods: 0, paid: 0 };
-      const amount = round2(Number(b.amount));
-      const paid = round2(Number(b.paidAmount || 0));
-      if (b.status !== 'paid') {
-        e.pending = round2(e.pending + Math.max(0, amount - paid));
-        e.periods += 1;
-      }
-      e.paid = round2(e.paid + paid);
-      map.set(b.scheduleId, e);
+      const list = map.get(b.scheduleId);
+      if (list) list.push(b);
+      else map.set(b.scheduleId, [b]);
     }
     const today = new Date();
     return schedules.map((s) => {
-      const bal = map.get(s.id) || { pending: 0, periods: 0, paid: 0 };
       return {
         ...s,
         amount: round2(Number(s.amount)),
-        pendingAmount: bal.pending,
-        pendingPeriods: bal.periods,
-        paidTotal: bal.paid,
+        ...payrollBalance(map.get(s.id) || []),
         nextDue: s.active ? computeNextDueDate(configFromRow(s), today) : null,
       };
     });
@@ -321,18 +359,6 @@ export class PayrollService {
     const schedule = await payrollRepository.getSchedule(id, institutionCode);
     if (!schedule) throw err(404, 'NOT_FOUND', 'Payroll schedule not found.');
     const rows = await payrollRepository.listRowsForSchedule(id);
-    let pendingAmount = 0;
-    let pendingPeriods = 0;
-    let paidTotal = 0;
-    for (const r of rows) {
-      const amount = round2(Number(r.amount));
-      const paid = round2(Number(r.paidAmount || 0));
-      paidTotal = round2(paidTotal + paid);
-      if (r.status !== 'paid') {
-        pendingAmount = round2(pendingAmount + Math.max(0, amount - paid));
-        pendingPeriods += 1;
-      }
-    }
     const today = new Date();
     return {
       schedule: {
@@ -341,9 +367,7 @@ export class PayrollService {
       },
       rows,
       balance: {
-        pendingAmount,
-        pendingPeriods,
-        paidTotal,
+        ...payrollBalance(rows),
         nextDue: schedule.active ? computeNextDueDate(configFromRow(schedule), today) : null,
       },
     };
@@ -379,7 +403,23 @@ export class PayrollService {
     return { ...updated, amount: round2(Number(updated?.amount ?? 0)) };
   }
 
-  async pay(institutionCode: string, id: string, input: PayScheduleInput) {
+  /** Puts any extra salary towards unpaid salaries. The schedule must be locked. */
+  private async useAdvance(tx: any, scheduleId: string) {
+    const rows = await tx
+      .select()
+      .from(expenseRecords)
+      .where(eq(expenseRecords.scheduleId, scheduleId))
+      .orderBy(sql`${expenseRecords.dueDate} asc nulls last`, sql`${expenseRecords.createdAt} asc`)
+      .for('update');
+    for (const a of planAdvance(rows)) {
+      await tx
+        .update(expenseRecords)
+        .set({ advanceUsed: String(a.advanceUsed), ...(a.complete ? { status: 'paid' } : {}), updatedAt: new Date() })
+        .where(eq(expenseRecords.id, a.id));
+    }
+  }
+
+  async pay(institutionCode: string, id: string, input: PayScheduleInput, createdBy?: string) {
     // Lock the schedule row so concurrent payments for the same payroll are
     // serialized. Without this, two requests read the same paid_amount and the
     // last write wins, losing part of a payment (or over-allocating it).
@@ -391,6 +431,7 @@ export class PayrollService {
         .for('update');
       if (!schedule) throw err(404, 'NOT_FOUND', 'Payroll schedule not found.');
 
+      await this.useAdvance(tx, id);
       const pendingRows = await tx
         .select()
         .from(expenseRecords)
@@ -399,9 +440,45 @@ export class PayrollService {
         .for('update');
 
       const { allocations, applied, unallocated } = allocatePayment(pendingRows, input.amount);
-      if (applied <= 0) throw err(400, 'NOTHING_DUE', 'No pending amount available to pay.');
-
       const todayK = dateKey(new Date());
+      if (unallocated > 0) {
+        if (!input.allowExcess) {
+          throw err(400, 'EXCEEDS_PENDING', `Only ${applied} is pending. Confirm the extra amount to pay more than that.`);
+        }
+        // A double tap would otherwise pay the extra twice.
+        const [repeat] = await tx
+          .select({ id: expenseRecords.id })
+          .from(expenseRecords)
+          .where(
+            and(
+              eq(expenseRecords.scheduleId, id),
+              eq(expenseRecords.payrollType, 'advance'),
+              sql`${expenseRecords.createdAt} > now() - interval '20 seconds'`,
+            ),
+          )
+          .limit(1);
+        if (repeat) throw err(409, 'DUPLICATE_PAYMENT', 'Extra salary was just recorded. Wait a few seconds if you are paying more again.');
+        await tx.insert(expenseRecords).values({
+          institutionCode,
+          title: 'Extra salary paid',
+          category: 'salary',
+          payeeName: schedule.payeeName,
+          amount: String(unallocated),
+          paymentMethod: input.paymentMethod,
+          paymentDate: todayK,
+          dueDate: todayK,
+          status: 'paid',
+          invoiceNo: makeInvoiceNo(),
+          notes: input.reference ?? null,
+          createdBy: createdBy || null,
+          scheduleId: schedule.id,
+          userId: schedule.userId,
+          periodKey: `advance_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          paidAmount: String(unallocated),
+          payrollType: 'advance',
+        });
+      }
+
       for (const a of allocations) {
         const row = pendingRows.find((r: ExpenseRecordRow) => r.id === a.id);
         const notes = input.reference
@@ -419,7 +496,7 @@ export class PayrollService {
           })
           .where(eq(expenseRecords.id, a.id));
       }
-      return { applied, unallocated, updatedRows: allocations.length };
+      return { applied, extra: unallocated, unallocated: 0, updatedRows: allocations.length };
     });
   }
 
@@ -434,17 +511,17 @@ export class PayrollService {
       category: 'salary',
       payeeName: schedule.payeeName,
       amount: String(input.amount),
-      paymentMethod: input.paymentMethod,
+      paymentMethod: 'bank_transfer',
       paymentDate: todayK,
       dueDate: todayK,
-      status: 'paid',
+      status: 'pending',
       invoiceNo: makeInvoiceNo(),
       notes: input.note,
       createdBy: createdBy || null,
       scheduleId: schedule.id,
       userId: schedule.userId,
       periodKey: `bonus_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      paidAmount: String(input.amount),
+      paidAmount: '0',
       payrollType: 'bonus',
     });
     if (!row) throw err(500, 'BONUS_FAILED', 'Could not record bonus.');
@@ -475,6 +552,7 @@ export class PayrollService {
       if (periods.length === 0) continue;
 
       const existing = new Set(await payrollRepository.listDueDates(s.id, periods.map((p) => p.date)));
+      let added = 0;
       for (const p of periods) {
         if (existing.has(p.date)) continue;
         const row = await payrollRepository.insertExpenseRow({
@@ -496,7 +574,14 @@ export class PayrollService {
           paidAmount: '0',
           payrollType: 'salary',
         });
-        if (row) generated += 1;
+        if (row) added += 1;
+      }
+      generated += added;
+      if (added > 0) {
+        await withTransaction(async (tx) => {
+          await tx.select({ id: payrollSchedules.id }).from(payrollSchedules).where(eq(payrollSchedules.id, s.id)).for('update');
+          await this.useAdvance(tx, s.id);
+        });
       }
 
       const maxKey = periods.reduce((max, p) => (p.key > max ? p.key : max), s.lastGeneratedKey || '');
