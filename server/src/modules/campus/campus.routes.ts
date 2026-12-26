@@ -104,9 +104,9 @@ export async function campusRoutes(fastify: FastifyInstance) {
   fastify.get('/feedback/cycles', read(...readers), handle((a) => feedback.listCycles(a)));
   fastify.post('/feedback/cycles', write(...DESK), handle((a, r) => feedback.createCycle(a, parseBody(CreateCycleSchema, r.body)), 201));
   fastify.patch('/feedback/cycles/:id', write(...DESK), handle((a, r, p) => feedback.setCycleStatus(a, p.id, parseBody(CycleStatusSchema, r.body).status)));
-  fastify.get('/feedback/allocations', read('student'), handle((a) => feedback.listAllocations(a)));
+  fastify.get('/feedback/allocations', read('student', 'parent'), handle((a) => feedback.listAllocations(a)));
   fastify.get('/feedback/reviews/:kind', read(...readers), handle((a, _r, p) => feedback.listReviews(a, reviewKind(p.kind))));
-  fastify.post('/feedback/reviews/faculty', write('student'), handle((a, r) => feedback.submitFacultyReview(a, parseBody(FacultyReviewSchema, r.body)), 201));
+  fastify.post('/feedback/reviews/faculty', write('student', 'parent'), handle((a, r) => feedback.submitFacultyReview(a, parseBody(FacultyReviewSchema, r.body)), 201));
   fastify.post('/feedback/reviews/college', write('student'), handle((a, r) => feedback.submitCollegeReview(a, parseBody(CollegeReviewSchema, r.body)), 201));
   fastify.patch('/feedback/reviews/:kind/:id', write(...DESK), handle((a, r, p) => feedback.setActionNote(a, reviewKind(p.kind), p.id, parseBody(ActionNoteSchema, r.body).actionNote)));
   fastify.get('/feedback/teacher-summary', read('teacher', 'hod', 'principal'), handle((a) => feedback.teacherSummary(a)));

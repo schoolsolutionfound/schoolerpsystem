@@ -149,7 +149,7 @@ describe('receipts that pay several kinds of fee', () => {
     expect(record.parts).toEqual([
       { category: 'student_fee', title: 'Term 1', amount: 600 },
       { category: 'uniform_fee', title: 'Shirt', amount: 300 },
-      { category: 'student_fee', title: 'Paid in advance', amount: 100 },
+      { category: 'fee_advance', title: 'Paid in advance', amount: 100 },
     ]);
   });
 
@@ -160,7 +160,7 @@ describe('receipts that pay several kinds of fee', () => {
     expect(lines.map((l) => [l[type], l[amount]])).toEqual([
       ['School fees', 600],
       ['Uniform', 300],
-      ['School fees', 100],
+      ['Paid in advance', 100],
     ]);
   });
 });

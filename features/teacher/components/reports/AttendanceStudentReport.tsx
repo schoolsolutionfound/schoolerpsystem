@@ -3,7 +3,7 @@ import { Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
 import Svg, { Rect, Line, Text as SvgText } from 'react-native-svg';
 import { fetchClassAttendanceReportApi, type ClassAttendanceReport } from '../../../../api/academics';
 import { toLocalYMD } from '../../../../utils/localDate';
-import { attendanceHtml, downloadReport } from '../../utils/classReportPdf';
+import { attendanceDoc, downloadReport } from '../../utils/classReportPdf';
 import { TeacherShimmerSkeleton } from '../common/TeacherShimmer';
 import { ReportFilter } from './ReportFilter';
 import { ReportStudentList } from './ReportStudentList';
@@ -73,7 +73,7 @@ export const AttendanceStudentReport: React.FC<{ classSectionId: string }> = ({ 
     if (!report) return;
     setBusy(true);
     try {
-      await downloadReport(attendanceHtml(report, periodText(period), studentId), 'Download Attendance');
+      await downloadReport(attendanceDoc(report, periodText(period), studentId));
     } catch (err: any) {
       Alert.alert('Download Failed', err?.message || 'Could not prepare the PDF.');
     } finally {

@@ -2,7 +2,6 @@ import React from 'react';
 import { fetchParentFeesApi } from '../../../api/academics';
 import { useUserStore } from '../../../store/useUserStore';
 import { StudentHomeFeeSummary } from '../../student/components/StudentHomeFeeSummary';
-import { generateParentFeeReceiptPdf } from '../utils/receiptPdfGenerator';
 
 export const ParentHomeFeeSummary: React.FC = () => {
   const childName = useUserStore((s) => s.childName) || '';
@@ -14,7 +13,6 @@ export const ParentHomeFeeSummary: React.FC = () => {
       studentName={childName}
       studentUsn={childUsn}
       payerName={parentName}
-      generateReceipt={generateParentFeeReceiptPdf}
     />
   );
 };

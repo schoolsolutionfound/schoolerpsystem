@@ -54,6 +54,8 @@ export const CreateFeePaymentSchema = z
     studentId: z.string().min(1, 'studentId is required').max(100),
     // Pay these charges (statement row ids), oldest due first...
     chargeIds: idList(50).optional(),
+    // Needed to collect more than is due; the extra is kept as an advance.
+    allowExcess: z.boolean().optional(),
     // ...or this fee's charges (older app builds)...
     feeStructureId: z.string().min(1).max(100).optional(),
     // ...or, with neither, the student's oldest open charges.

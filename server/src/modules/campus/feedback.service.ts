@@ -11,6 +11,7 @@ import {
   type FeedbackReviewRecord,
 } from '../shared/db/schema.js';
 import { average, averageByKey, cycleStatusOn, cycleTargets, isLeadership, sameDept, type Actor } from './campus.rules.js';
+import { getPrimaryParentChild } from '../users/parent-links.js';
 import { departmentOf, fail, getDb, institutionToday, isUniqueViolation } from './campus.shared.js';
 import { CollegeReviewSchema, CreateCycleSchema, FacultyReviewSchema } from './campus.schema.js';
 
@@ -32,6 +33,17 @@ export const COLLEGE_KEYS = [
 ] as const;
 
 type Kind = 'faculty' | 'college';
+
+/** Whose feedback this is: a parent answers for their linked child. */
+async function reviewerFor(actor: Actor): Promise<Actor> {
+  if (actor.role !== 'parent') return actor;
+  const link = await getPrimaryParentChild(actor.id);
+  const [child] = link ? await dbFindUsersByIdsOrUids([link.studentId]) : [];
+  if (!child || child.institutionCode !== actor.institutionCode) {
+    fail(404, 'CHILD_NOT_FOUND', 'No student is linked to your account yet.');
+  }
+  return { ...actor, id: child.id, name: child.fullName, role: 'student', department: departmentOf(child) };
+}
 
 // ---------------------------------------------------------------------------
 // Cycles
@@ -122,12 +134,16 @@ export async function setCycleStatus(actor: Actor, id: string, status: 'active' 
 function toReview(actor: Actor, row: FeedbackReviewRecord, cycleTitle: string, studentNames: Map<string, string>) {
   const isAuthor = row.studentId === actor.id;
   const named = isAuthor || !row.isAnonymous;
+  const byParent = row.givenBy === 'parent';
+  // Complaints go to the principal; the teacher they are about does not see them.
+  const seesComplaint = isAuthor || isLeadership(actor.role) || actor.role === 'hod';
   return {
     id: row.id,
     cycleId: row.cycleId,
     cycleTitle,
     studentId: named ? row.studentId : '',
-    studentName: named ? studentNames.get(row.studentId) || '' : 'Anonymous Student',
+    givenBy: row.givenBy,
+    studentName: !named ? (byParent ? 'Anonymous Parent' : 'Anonymous Student') : `${byParent ? 'Parent of ' : ''}${studentNames.get(row.studentId) || ''}`,
     studentUSN: named ? undefined : 'Confidential',
     studentDepartment: row.studentDepartment,
     studentSemester: '',
@@ -143,8 +159,8 @@ function toReview(actor: Actor, row: FeedbackReviewRecord, cycleTitle: string, s
     ratings: row.ratings,
     overallRating: Number(row.overallRating),
     ...row.comments,
-    hasComplaint: Boolean(row.complaintText),
-    complaintText: row.complaintText || undefined,
+    hasComplaint: seesComplaint && Boolean(row.complaintText),
+    complaintText: (seesComplaint && row.complaintText) || undefined,
     status: row.actionNote ? 'action_taken' : 'submitted',
     actionNote: row.actionNote || undefined,
     actionBy: row.actionBy || undefined,
@@ -249,7 +265,8 @@ const acceptsReview = (cycle: FeedbackCycleRecord, kind: Kind, actor: Actor, tod
   cycle.scope !== (kind === 'faculty' ? 'college_only' : 'faculty_only') &&
   cycleTargets(cycle.targetDepartments, actor.department);
 
-export async function listAllocations(actor: Actor) {
+export async function listAllocations(signedIn: Actor) {
+  const actor = await reviewerFor(signedIn);
   const [allocations, cycle, mine] = await Promise.all([
     studentSubjects(actor),
     openCycleFor(actor, 'faculty'),
@@ -292,7 +309,8 @@ async function insertReview(actor: Actor, values: typeof feedbackReviews.$inferI
 const compact = (fields: Record<string, string | undefined>): Record<string, string> =>
   Object.fromEntries(Object.entries(fields).flatMap(([k, v]) => (v?.trim() ? [[k, v.trim()]] : [])));
 
-export async function submitFacultyReview(actor: Actor, input: z.output<typeof FacultyReviewSchema>) {
+export async function submitFacultyReview(signedIn: Actor, input: z.output<typeof FacultyReviewSchema>) {
+  const actor = await reviewerFor(signedIn);
   await requireOpenCycle(actor, input.cycleId, 'faculty');
   const target = facultyTarget(input.facultyId, input.subjectName);
   const allocation = (await studentSubjects(actor)).find((a) => facultyTarget(a.facultyId, a.subjectName) === target);
@@ -304,6 +322,7 @@ export async function submitFacultyReview(actor: Actor, input: z.output<typeof F
     kind: 'faculty',
     targetKey: target,
     studentId: actor.id,
+    givenBy: signedIn.role === 'parent' ? 'parent' : 'student',
     studentDepartment: actor.department,
     isAnonymous: input.isAnonymous,
     facultyId: allocation!.facultyId,

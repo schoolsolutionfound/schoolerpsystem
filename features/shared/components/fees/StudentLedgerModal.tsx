@@ -33,7 +33,7 @@ import {
   type StudentLedger,
 } from '../../../../api/fees';
 import { FeeFormModal } from './FeeFormModal';
-import { generateStudentFeeReceiptPdf } from '../../../accountant/utils/financePdfGenerator';
+import { downloadFeeReceipt } from '../../utils/pdf/feeReceiptPdf';
 import {
   ButtonRow,
   DetailSheet,
@@ -193,9 +193,11 @@ export function StudentLedgerView({
   const collectError =
     collectAmount && (!Number.isFinite(collectValue) || collectValue <= 0)
       ? 'Enter a valid amount.'
-      : collectValue > maxCollect + 0.001
-        ? `The most that is due is ${formatRupees(maxCollect)}.`
-        : null;
+      : null;
+  const excess = Number.isFinite(collectValue) ? Math.max(0, Math.round((collectValue - maxCollect) * 100) / 100) : 0;
+  const toAdvance = Number.isFinite(collectValue)
+    ? Math.max(0, Math.round((collectValue - (ledger?.totals.balance || 0)) * 100) / 100)
+    : 0;
 
   const submitCollect = async () => {
     if (!collectFor || collectError || !Number.isFinite(collectValue) || collectValue <= 0) return;
@@ -207,9 +209,12 @@ export function StudentLedgerView({
         paymentMethod: collectMethod,
         chargeIds: collectFor === 'all' ? undefined : [collectFor.id],
         notes: collectNote.trim() || undefined,
+        allowExcess: excess > 0,
       });
       setCollectFor(null);
-      showAlert('Payment recorded', `Receipt ${receipt.receiptNo || ''} for ${formatRupees(receipt.amount)}.`);
+      showAlert('Payment recorded', `Receipt ${receipt.receiptNo || ''} for ${formatRupees(receipt.amount)}.${
+        receipt.advance ? ` ${formatRupees(receipt.advance)} is kept in advance for the next fee.` : ''
+      }`);
       await changed();
     } catch (e: any) {
       showAlert('Could not record payment', e?.message || 'Please try again.');
@@ -421,11 +426,14 @@ export function StudentLedgerView({
     if (!current) return;
     setPrinting(true);
     try {
-      await generateStudentFeeReceiptPdf({
+      await downloadFeeReceipt({
         receiptNo: r.receiptNo || '',
         amount: Number(r.amount),
-        title: r.allocations.map((a) => a.title).join(', ') || 'Fee payment',
-        parts: r.allocations.map((a) => ({ title: a.title, amount: Number(a.amount) })),
+        title: r.allocations.map((a) => a.title).join(', ') || 'Paid in advance',
+        parts: [
+          ...r.allocations.map((a) => ({ title: a.title, amount: Number(a.amount) })),
+          ...(r.advance ? [{ title: 'Paid in advance', amount: r.advance }] : []),
+        ],
         paymentDate: localDay(r.paymentDate || r.createdAt),
         paymentMethod: methodName(r),
         payerName: current.student.fullName,
@@ -468,9 +476,10 @@ export function StudentLedgerView({
             </View>
           ))}
         </View>
+        {t!.advance > 0 ? <Text style={styles.advance}>{formatRupees(t!.advance)} paid in advance</Text> : null}
         {permissions.canCollect ? (
           <ButtonRow>
-            {t!.balance > 0 ? <MoneyButton label="Collect Fee" onPress={() => openCollect('all')} /> : null}
+            <MoneyButton label="Collect Fee" onPress={() => openCollect('all')} />
             <MoneyButton kind="plain" label="Add Fee" onPress={() => openFee('new')} />
           </ButtonRow>
         ) : null}
@@ -551,6 +560,7 @@ export function StudentLedgerView({
           onClose={() => setOpenReceipt(null)}
           rows={[
             ...openReceipt.allocations.map((a) => ({ label: a.title, value: formatRupees(a.amount) })),
+            { label: 'Paid in advance', value: openReceipt.advance && openReceipt.status === 'paid' ? formatRupees(openReceipt.advance) : '', tone: 'blue' },
             { label: 'Date', value: dayLabel(localDay(openReceipt.paymentDate || openReceipt.createdAt)) },
             { label: 'Method', value: methodName(openReceipt) },
             { label: 'Notes', value: openReceipt.notes },
@@ -590,7 +600,7 @@ export function StudentLedgerView({
                 : collectFor
                   ? `For ${collectFor.title}`
                   : ''}{' '}
-              Up to {formatRupees(maxCollect)}.
+              {formatRupees(maxCollect)} is due.
             </Text>
             <Text style={styles.label}>Amount (₹)</Text>
             <TextInput
@@ -602,6 +612,13 @@ export function StudentLedgerView({
               placeholderTextColor="#9CA3AF"
             />
             {collectError ? <Text style={feeUiStyles.error}>{collectError}</Text> : null}
+            {!collectError && excess > 0 ? (
+              <Text style={styles.advance}>
+                {formatRupees(excess)} more than what is due.
+                {excess > toAdvance ? ' It pays the other dues first.' : ''}
+                {toAdvance > 0 ? ` ${formatRupees(toAdvance)} is kept in advance for the next fee.` : ''}
+              </Text>
+            ) : null}
             <Text style={styles.label}>Method</Text>
             <ChoiceChips options={[...METHODS]} value={collectMethod as any} onChange={setCollectMethod} />
             <Text style={styles.label}>Note</Text>
@@ -756,6 +773,7 @@ export function StudentLedgerView({
 }
 
 const styles = StyleSheet.create({
+  advance: { fontSize: 12.5, lineHeight: 18, color: '#1D4ED8', fontFamily: FontFamily.semibold, marginTop: 6 },
   screen: { flex: 1, backgroundColor: '#FAF8F5' },
   header: {
     flexDirection: 'row',

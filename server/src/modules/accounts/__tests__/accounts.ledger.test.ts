@@ -88,3 +88,11 @@ describe('income input', () => {
     expect(UpdateIncomeSchema.parse({ title: 'New' })).toEqual({ title: 'New' });
   });
 });
+
+describe('expensePaidPaise with extra salary', () => {
+  it('does not count money twice when a salary is covered by an earlier extra payment', () => {
+    // 3,000 left the bank as extra pay; the 10,000 salary then only takes 7,000 more.
+    expect(expensePaidPaise('paid', 10000_00, 10000_00, 3000_00)).toBe(7000_00);
+    expect(expensePaidPaise('pending', 10000_00, 0, 3000_00)).toBe(0);
+  });
+});

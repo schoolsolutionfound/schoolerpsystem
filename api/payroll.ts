@@ -44,7 +44,7 @@ export async function updatePayrollScheduleApi(
 
 export async function payPayrollScheduleApi(
   id: string,
-  payload: { amount: number; paymentMethod: string; reference?: string },
+  payload: { amount: number; paymentMethod: string; reference?: string; allowExcess?: boolean },
 ) {
   return apiClient(`/payroll/schedules/${id}/pay`, {
     method: 'POST',
@@ -54,7 +54,7 @@ export async function payPayrollScheduleApi(
 
 export async function addPayrollBonusApi(
   id: string,
-  payload: { amount: number; note: string; paymentMethod: string },
+  payload: { amount: number; note: string },
 ) {
   return apiClient(`/payroll/schedules/${id}/bonus`, {
     method: 'POST',

@@ -78,6 +78,19 @@ export async function accountsRoutes(fastify: FastifyInstance) {
     handle((req, code) => institutionOptionsService.update(code, 'expense_category', keyOf(req), OptionPatchSchema.parse(req.body)))
   );
   fastify.delete('/expense-categories/:key', write, handle((req, code) => institutionOptionsService.remove(code, 'expense_category', keyOf(req))));
+  // Income categories the school added to the built-in ones.
+  fastify.get('/income-categories', guard, handle((_req, code) => institutionOptionsService.list(code, 'income_category')));
+  fastify.post(
+    '/income-categories',
+    write,
+    handle((req, code) => institutionOptionsService.create(code, 'income_category', OptionSchema.parse(req.body).label, req.user?.uid))
+  );
+  fastify.put(
+    '/income-categories/:key',
+    write,
+    handle((req, code) => institutionOptionsService.update(code, 'income_category', keyOf(req), OptionPatchSchema.parse(req.body)))
+  );
+  fastify.delete('/income-categories/:key', write, handle((req, code) => institutionOptionsService.remove(code, 'income_category', keyOf(req))));
   fastify.get('/income', guard, handle((_req, code) => accountsService.listIncome(code)));
   fastify.post('/income', write, handle((req, code) => accountsService.createIncome(code, CreateIncomeSchema.parse(req.body), req.user?.uid)));
   fastify.put('/income/:id', write, handle((req, code) => accountsService.updateIncome(code, idOf(req), UpdateIncomeSchema.parse(req.body))));

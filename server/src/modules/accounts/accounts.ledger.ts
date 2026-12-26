@@ -35,11 +35,13 @@ const signed = (e: CashEntry) => (isDebit(e.kind) ? e.amountPaise : -e.amountPai
 
 /**
  * What an expense has actually taken out of the account: all of it once paid,
- * or the part paid so far for a salary settled in instalments.
+ * or the part paid so far for a salary settled in instalments. Extra salary
+ * used for it (`advancePaise`) went out earlier and is its own entry.
  */
-export function expensePaidPaise(status: string, amountPaise: number, paidAmountPaise: number): number {
-  if (status === 'paid') return Math.max(amountPaise, 0);
-  return Math.min(Math.max(paidAmountPaise, 0), Math.max(amountPaise, 0));
+export function expensePaidPaise(status: string, amountPaise: number, paidAmountPaise: number, advancePaise = 0): number {
+  const own = Math.max(amountPaise - Math.max(advancePaise, 0), 0);
+  if (status === 'paid') return own;
+  return Math.min(Math.max(paidAmountPaise, 0), own);
 }
 
 /**

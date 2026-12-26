@@ -25,6 +25,8 @@ import {
   computeDuePeriods,
   computeNextDueDate,
   allocatePayment,
+  payrollBalance,
+  planAdvance,
   validateScheduleConfig,
   clampDay,
   dateKey,
@@ -241,5 +243,28 @@ describe('helpers', () => {
 
   it('dateKey pads month/day', () => {
     expect(dateKey(new Date(2026, 0, 5))).toBe('2026-01-05');
+  });
+});
+
+describe('extra salary and bonuses', () => {
+  const row = (over: Record<string, unknown>) =>
+    ({ id: 'r', amount: '10000', paidAmount: '0', advanceUsed: '0', status: 'pending', payrollType: 'salary', dueDate: '2026-12-01', ...over }) as any;
+  const advance = row({ id: 'adv', amount: '3000', paidAmount: '3000', status: 'paid', payrollType: 'advance' });
+
+  it('keeps extra salary apart from what is still to pay', () => {
+    const paid = row({ paidAmount: '10000', status: 'paid' });
+    expect(payrollBalance([paid, advance])).toEqual({ pendingAmount: 0, pendingPeriods: 0, paidTotal: 13000, extraPaid: 3000 });
+  });
+
+  it('takes extra salary off the next salary, never off a bonus', () => {
+    const bonus = row({ id: 'bonus', amount: '500', payrollType: 'bonus', dueDate: '2026-11-01' });
+    expect(planAdvance([advance, bonus, row({ id: 'jan' })])).toEqual([{ id: 'jan', advanceUsed: 3000, complete: false }]);
+    const used = [advance, bonus, row({ id: 'jan', advanceUsed: '3000' })];
+    expect(payrollBalance(used)).toEqual({ pendingAmount: 7500, pendingPeriods: 2, paidTotal: 3000, extraPaid: 0 });
+    expect(planAdvance(used)).toEqual([]);
+  });
+
+  it('counts a new bonus as pending until it is paid', () => {
+    expect(payrollBalance([row({ amount: '500', payrollType: 'bonus' })])).toMatchObject({ pendingAmount: 500, paidTotal: 0 });
   });
 });

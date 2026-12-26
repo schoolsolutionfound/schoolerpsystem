@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nameProblem, OptionPatchSchema, OptionSchema } from '../institutionOptions.js';
+import { CreateIncomeSchema } from '../../accounts/accounts.schema.js';
 import { CreateExpenseSchema } from '../../admin/admin.schema.js';
 
 describe('lists a school fills in itself', () => {
@@ -17,6 +18,7 @@ describe('lists a school fills in itself', () => {
 
   it('refuses the names of the expense types that come with the app', () => {
     expect(nameProblem('expense_category', [], 'salaries')).toContain('Salaries');
+    expect(nameProblem('income_category', [], 'rent')).toContain('Rent');
     expect(nameProblem('venue', [], 'Hostel')).toBe('');
   });
 
@@ -24,6 +26,12 @@ describe('lists a school fills in itself', () => {
     expect(OptionSchema.parse({ label: ' Sports   ground ' })).toEqual({ label: 'Sports ground' });
     expect(OptionSchema.safeParse({ label: '  ' }).success).toBe(false);
     expect(OptionPatchSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('accepts a school’s own category on income, but not any text', () => {
+    const income = { title: 'Stall', payerName: 'Shop', amount: 100, paymentDate: '2026-12-20' };
+    expect(CreateIncomeSchema.parse({ ...income, category: 'opt_0123456789ab' }).category).toBe('opt_0123456789ab');
+    expect(CreateIncomeSchema.safeParse({ ...income, category: 'student_fee' }).success).toBe(false);
   });
 
   it('accepts a school’s own category on an expense, but not any text', () => {

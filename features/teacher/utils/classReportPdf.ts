@@ -1,5 +1,6 @@
 import type { ClassAttendanceReport, ClassMarksReport } from '../../../api/academics';
-import { PRINT_CSS, buildHtmlDocument, escapeHtml, formatGeneratedDate, printHead, sharePdf } from '../../shared/utils/pdf/pdfShared';
+import { downloadPdf } from '../../shared/utils/pdf/downloadPdf';
+import type { PdfDoc } from '../../shared/utils/pdf/pdfDoc';
 
 type MarksStudent = ClassMarksReport['students'][number];
 
@@ -17,120 +18,141 @@ export function gradeFor(marks: number, max: number): string {
 
 export const resultLabel = (s: MarksStudent) => (s.passed === null ? '—' : s.passed ? 'Pass' : 'Fail');
 
-const span = (label: string, value: unknown) => `<span>${label}: <b>${escapeHtml(value)}</b></span>`;
-const foot = (note = '') => `<div class="foot">${escapeHtml(note)}${note ? ' ' : ''}Printed ${escapeHtml(formatGeneratedDate())}.</div>`;
-const SIGN_CSS = `
-  .sign { margin-top: 40px; display: flex; justify-content: space-between; }
-  .sign div { border-top: 1px solid #000; padding-top: 3px; width: 150px; text-align: center; }`;
-const SIGN = '<div class="sign"><div>Class teacher</div><div>Principal</div><div>Parent</div></div>';
 const examDetail = (r: ClassMarksReport) => [r.exam.name, r.exam.academicYear].filter(Boolean).join(' · ');
 const onlyNote = (only: string[] | null) => (only ? `Covers ${only.join(', ')} only.` : '');
+const note = (...lines: string[]) => lines.filter(Boolean).join(' ') || undefined;
 
 /** One student's marks card. */
-export function marksCardHtml(report: ClassMarksReport, student: MarksStudent): string {
-  const rows = student.subjects
-    .map(
-      (s) => `<tr>
-        <td>${escapeHtml(s.subjectName)}</td>
-        <td class="n">${s.maxMarks}</td>
-        <td class="n">${s.passMarks}</td>
-        <td class="n">${s.marksObtained ?? 'Not entered'}</td>
-        <td class="n">${s.marksObtained === null ? '—' : escapeHtml(s.grade || gradeFor(s.marksObtained, s.maxMarks))}</td>
-        <td class="n">${s.passed === null ? '—' : s.passed ? 'Pass' : 'Fail'}</td>
-      </tr>`
-    )
-    .join('');
-  return buildHtmlDocument({
-    title: `Marks card ${student.fullName} ${report.exam.name}`,
-    css: `${PRINT_CSS} body { font-size: 11px; } ${SIGN_CSS}`,
-    content: `
-      ${printHead('Marks card', examDetail(report))}
-      <div class="totals">
-        ${span('Student', student.fullName)}${span('Admission no.', student.rollNoOrUSN || '—')}${span('Class', report.classSection.name)}
-      </div>
-      <table>
-        <thead><tr><th>Subject</th><th class="n">Max</th><th class="n">Pass</th><th class="n">Marks</th><th class="n">Grade</th><th class="n">Result</th></tr></thead>
-        <tbody>${rows}
-          <tr class="sum"><td>Total</td><td class="n">${student.totalMax}</td><td></td><td class="n">${student.totalObtained}</td>
-            <td class="n">${gradeFor(student.totalObtained, student.totalMax)}</td><td class="n">${resultLabel(student)}</td></tr>
-        </tbody>
-      </table>
-      <div class="totals">
-        ${span('Percentage', `${student.percentage}%`)}
-        ${student.rank && !report.onlySubjects ? span('Class rank', `${student.rank} of ${report.students.length}`) : ''}
-      </div>
-      ${SIGN}
-      ${foot([student.enteredCount < student.subjects.length ? 'The total counts only subjects with marks entered.' : '', onlyNote(report.onlySubjects)].filter(Boolean).join(' '))}`,
-  });
+export function marksCardDoc(report: ClassMarksReport, student: MarksStudent): PdfDoc {
+  return {
+    fileName: `Marks card ${student.fullName} ${report.exam.name}`,
+    title: 'Marks card',
+    detail: examDetail(report),
+    facts: [
+      ['Student', student.fullName],
+      ['Admission no.', student.rollNoOrUSN || '—'],
+      ['Class', report.classSection.name],
+      ['Percentage', `${student.percentage}%`],
+      ...(student.rank && !report.onlySubjects ? ([['Class rank', `${student.rank} of ${report.students.length}`]] as [string, string][]) : []),
+    ],
+    tables: [
+      {
+        columns: [
+          { label: 'Subject', wide: true },
+          { label: 'Max', right: true },
+          { label: 'Pass', right: true },
+          { label: 'Marks', right: true, bold: true },
+          { label: 'Grade', right: true },
+          { label: 'Result', right: true },
+        ],
+        rows: student.subjects.map((s) => [
+          s.subjectName,
+          s.maxMarks,
+          s.passMarks,
+          s.marksObtained ?? 'Not entered',
+          s.marksObtained === null ? '—' : s.grade || gradeFor(s.marksObtained, s.maxMarks),
+          s.passed === null ? '—' : s.passed ? 'Pass' : 'Fail',
+        ]),
+        total: ['Total', student.totalMax, '', student.totalObtained, gradeFor(student.totalObtained, student.totalMax), resultLabel(student)],
+      },
+    ],
+    note: note(
+      student.enteredCount < student.subjects.length ? 'The total counts only subjects with marks entered.' : '',
+      onlyNote(report.onlySubjects)
+    ),
+    signatures: ['Class teacher', 'Principal', 'Parent'],
+  };
 }
 
 /** Every student's marks for one exam, one row each. */
-export function marksLedgerHtml(report: ClassMarksReport): string {
+export function marksLedgerDoc(report: ClassMarksReport): PdfDoc {
   const withMarks = report.students.filter((s) => s.enteredCount > 0);
   const average = withMarks.length ? Math.round((withMarks.reduce((n, s) => n + s.percentage, 0) / withMarks.length) * 10) / 10 : 0;
-  const rows = report.students
-    .map(
-      (s, i) => `<tr>
-        <td>${i + 1}</td><td>${escapeHtml(s.fullName)}</td><td>${escapeHtml(s.rollNoOrUSN || '—')}</td>
-        ${s.subjects.map((x) => `<td class="n">${x.marksObtained ?? '—'}</td>`).join('')}
-        <td class="n"><b>${s.enteredCount ? `${s.totalObtained}/${s.totalMax}` : '—'}</b></td>
-        <td class="n">${s.enteredCount ? `${s.percentage}%` : '—'}</td>
-        <td class="n">${resultLabel(s)}</td><td class="n">${s.rank ?? '—'}</td>
-      </tr>`
-    )
-    .join('');
-  return buildHtmlDocument({
-    title: `Marks ${report.classSection.name} ${report.exam.name}`,
-    css: report.subjects.length > 5 ? PRINT_CSS.replace('A4 portrait', 'A4 landscape') : PRINT_CSS,
-    content: `
-      ${printHead('Class marks', `${report.classSection.name} · ${examDetail(report)}`)}
-      <div class="totals">
-        ${span('Students', report.students.length)}${span('With marks', withMarks.length)}
-        ${span('Passed', withMarks.filter((s) => s.passed).length)}${span('Average', `${average}%`)}
-      </div>
-      <table>
-        <thead><tr><th>#</th><th>Student</th><th>Adm. no.</th>
-          ${report.subjects.map((s) => `<th class="n">${escapeHtml(s.subjectName)} (${s.maxMarks})</th>`).join('')}
-          <th class="n">Total</th><th class="n">%</th><th class="n">Result</th><th class="n">Rank</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      ${foot(`— means marks are not entered. ${onlyNote(report.onlySubjects)}`.trim())}`,
-  });
+  return {
+    fileName: `Marks ${report.classSection.name} ${report.exam.name}`,
+    title: 'Class marks',
+    detail: `${report.classSection.name} · ${examDetail(report)}`,
+    landscape: report.subjects.length > 4,
+    facts: [
+      ['Students', report.students.length],
+      ['With marks', withMarks.length],
+      ['Passed', withMarks.filter((s) => s.passed).length],
+      ['Average', `${average}%`],
+    ],
+    tables: [
+      {
+        columns: [
+          { label: '#' },
+          { label: 'Student', wide: true },
+          { label: 'Adm. no.' },
+          ...report.subjects.map((s) => ({ label: `${s.subjectName} (${s.maxMarks})`, right: true })),
+          { label: 'Total', right: true, bold: true },
+          { label: '%', right: true },
+          { label: 'Result', right: true },
+          { label: 'Rank', right: true },
+        ],
+        rows: report.students.map((s, i) => [
+          i + 1,
+          s.fullName,
+          s.rollNoOrUSN || '—',
+          ...s.subjects.map((x) => x.marksObtained ?? '—'),
+          s.enteredCount ? `${s.totalObtained}/${s.totalMax}` : '—',
+          s.enteredCount ? `${s.percentage}%` : '—',
+          resultLabel(s),
+          s.rank ?? '—',
+        ]),
+      },
+    ],
+    note: note('— means marks are not entered.', onlyNote(report.onlySubjects)),
+  };
 }
 
 /** Attendance for the whole class, or for one student when `studentId` is given. */
-export function attendanceHtml(report: ClassAttendanceReport, periodLabel: string, studentId?: string): string {
+export function attendanceDoc(report: ClassAttendanceReport, periodLabel: string, studentId?: string): PdfDoc {
   const students = studentId ? report.students.filter((s) => s.id === studentId) : report.students;
   const one = studentId ? students[0] : undefined;
   const pct = (x: { total: number; percentage: number }) => (x.total ? `${x.percentage}%` : '—');
-  const rows = students
-    .map(
-      (s, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(s.fullName)}</td><td>${escapeHtml(s.rollNoOrUSN || '—')}</td>
-        <td class="n">${s.total}</td><td class="n">${s.present}</td><td class="n">${s.total - s.present}</td><td class="n"><b>${pct(s)}</b></td></tr>`
-    )
-    .join('');
-  const bySubject =
-    one || report.subjects.length === 0
-      ? ''
-      : `<h2>By subject</h2><table>
-        <thead><tr><th>Subject</th><th class="n">Marked</th><th class="n">Attended</th><th class="n">%</th></tr></thead>
-        <tbody>${report.subjects.map((s) => `<tr><td>${escapeHtml(s.subjectName)}</td><td class="n">${s.total}</td><td class="n">${s.present}</td><td class="n">${pct(s)}</td></tr>`).join('')}</tbody></table>`;
-  return buildHtmlDocument({
-    title: `Attendance ${one ? one.fullName : report.classSection.name} ${periodLabel}`,
-    css: PRINT_CSS,
-    content: `
-      ${printHead('Attendance', `${report.classSection.name} · ${periodLabel}`)}
-      <div class="totals">
-        ${one ? span('Student', one.fullName) : span('Students', report.summary.studentsCount) + span('Average', pct(report.summary))}
-        ${one ? '' : span('Below 75%', report.students.filter((s) => s.total > 0 && s.percentage < 75).length)}
-      </div>
-      <table>
-        <thead><tr><th>#</th><th>Student</th><th>Adm. no.</th><th class="n">Periods</th><th class="n">Attended</th><th class="n">Absent</th><th class="n">%</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      ${bySubject}
-      ${foot(`Late counts as attended. ${onlyNote(report.onlySubjects)}`.trim())}`,
-  });
+  return {
+    fileName: `Attendance ${one ? one.fullName : report.classSection.name} ${periodLabel}`,
+    title: 'Attendance',
+    detail: `${report.classSection.name} · ${periodLabel}`,
+    facts: one
+      ? [['Student', one.fullName], ['Admission no.', one.rollNoOrUSN || '—'], ['Attendance', pct(one)]]
+      : [
+          ['Students', report.summary.studentsCount],
+          ['Average', pct(report.summary)],
+          ['Below 75%', report.students.filter((s) => s.total > 0 && s.percentage < 75).length],
+        ],
+    tables: [
+      {
+        columns: [
+          { label: '#' },
+          { label: 'Student', wide: true },
+          { label: 'Adm. no.' },
+          { label: 'Periods', right: true },
+          { label: 'Attended', right: true },
+          { label: 'Absent', right: true },
+          { label: '%', right: true, bold: true },
+        ],
+        rows: students.map((s, i) => [i + 1, s.fullName, s.rollNoOrUSN || '—', s.total, s.present, s.total - s.present, pct(s)]),
+      },
+      ...(one || !report.subjects.length
+        ? []
+        : [
+            {
+              heading: 'By subject',
+              columns: [
+                { label: 'Subject', wide: true },
+                { label: 'Marked', right: true },
+                { label: 'Attended', right: true },
+                { label: '%', right: true, bold: true },
+              ],
+              rows: report.subjects.map((s) => [s.subjectName, s.total, s.present, pct(s)]),
+            },
+          ]),
+    ],
+    note: note('Late counts as attended.', onlyNote(report.onlySubjects)),
+  };
 }
 
-export const downloadReport = (html: string, title: string) => sharePdf(html, title);
+export const downloadReport = downloadPdf;

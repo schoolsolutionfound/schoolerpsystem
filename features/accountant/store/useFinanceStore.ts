@@ -42,7 +42,7 @@ import {
   generateDuePayrollApi,
 } from '../../../api/payroll';
 import { mapFeeData, mapExpenseRecords, mapOtherIncome } from '../utils/feeMappers';
-import { expensePaidAmount } from '../utils/financeUtils';
+import { expenseLeftAmount, expensePaidAmount } from '../utils/financeUtils';
 import {
   cancelOtherIncomeApi,
   createOtherIncomeApi,
@@ -78,6 +78,7 @@ function mapPayrollSchedule(row: any): PayrollSchedule {
     pendingAmount: Number(row.pendingAmount) || 0,
     pendingPeriods: Number(row.pendingPeriods) || 0,
     paidTotal: Number(row.paidTotal) || 0,
+    extraPaid: Number(row.extraPaid) || 0,
     nextDue: row.nextDue ?? null,
   };
 }
@@ -126,11 +127,11 @@ interface FinanceState {
   clearScheduleDetail: () => void;
   paySchedule: (
     id: string,
-    payload: { amount: number; paymentMethod: PaymentMethod; reference?: string }
-  ) => Promise<{ applied: number; unallocated: number }>;
+    payload: { amount: number; paymentMethod: PaymentMethod; reference?: string; allowExcess?: boolean }
+  ) => Promise<{ applied: number; extra: number }>;
   addBonus: (
     id: string,
-    payload: { amount: number; note: string; paymentMethod: PaymentMethod }
+    payload: { amount: number; note: string }
   ) => Promise<void>;
   updateSchedule: (
     id: string,
@@ -409,6 +410,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
           pendingAmount: Number(res.balance?.pendingAmount) || 0,
           pendingPeriods: Number(res.balance?.pendingPeriods) || 0,
           paidTotal: Number(res.balance?.paidTotal) || 0,
+          extraPaid: Number(res.balance?.extraPaid) || 0,
           nextDue: res.balance?.nextDue ?? null,
         },
       };
@@ -428,6 +430,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
         amount: payload.amount,
         paymentMethod: payload.paymentMethod,
         reference: payload.reference || undefined,
+        allowExcess: payload.allowExcess,
       });
       await Promise.all([
         get().loadScheduleDetail(id),
@@ -435,7 +438,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       ]);
       return {
         applied: Number(res?.applied) || 0,
-        unallocated: Number(res?.unallocated) || 0,
+        extra: Number(res?.extra) || 0,
       };
     } catch (err: any) {
       set({ error: err?.message || 'Payment failed' });
@@ -448,7 +451,6 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       await addPayrollBonusApi(id, {
         amount: payload.amount,
         note: payload.note,
-        paymentMethod: payload.paymentMethod,
       });
       await Promise.all([
         get().loadScheduleDetail(id),
@@ -516,7 +518,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   },
 
   getPendingExpenseTotal: () => {
-    return get().expenseRecords.reduce((sum, r) => sum + r.amount - expensePaidAmount(r), 0);
+    return get().expenseRecords.reduce((sum, r) => sum + expenseLeftAmount(r), 0);
   },
 
     getPendingStudentFees: () => {

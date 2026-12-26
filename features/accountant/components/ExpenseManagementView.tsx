@@ -25,7 +25,7 @@ import type { ExpenseRecord } from '../types/finance';
 import { useExpenseCategories } from '../utils/useExpenseCategories';
 import { expenseDate, withOwnTypes, type ExpenseType } from '../utils/expenseTypes';
 import { expenseStatus } from '../utils/expenseStatus';
-import { expensePaidAmount, paymentMethodLabel } from '../utils/financeUtils';
+import { expenseLeftAmount, expensePaidAmount, paymentMethodLabel } from '../utils/financeUtils';
 import { payrollFrequencyLabel } from '../utils/payrollUtils';
 import { ExpenseDetailSheet } from './ExpenseDetailSheet';
 import { ExpenseFormModal } from './ExpenseFormModal';
@@ -36,7 +36,7 @@ interface MonthProps {
 }
 
 const spent = (list: ExpenseRecord[]) => Math.round(list.reduce((t, r) => t + expensePaidAmount(r), 0) * 100) / 100;
-const owed = (list: ExpenseRecord[]) => Math.round(list.reduce((t, r) => t + r.amount - expensePaidAmount(r), 0) * 100) / 100;
+const owed = (list: ExpenseRecord[]) => Math.round(list.reduce((t, r) => t + expenseLeftAmount(r), 0) * 100) / 100;
 const isUnpaid = (r: ExpenseRecord) => r.status !== 'paid';
 
 /** Adds salaries that came due since the last visit, then refreshes everything. */
@@ -203,6 +203,7 @@ export function StaffPayrollView() {
             title: s.payeeName,
             sub: [
               payrollFrequencyLabel(s),
+              s.extraPaid > 0 ? `${formatRupees(s.extraPaid)} extra paid` : '',
               !s.active ? 'Paused' : s.pendingAmount > 0 ? `${formatRupees(s.pendingAmount)} due` : s.nextDue ? `next ${dayLabel(s.nextDue)}` : '',
             ]
               .filter(Boolean)

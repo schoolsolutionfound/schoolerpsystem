@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean, varchar, jsonb, integer, numeric, bigint, date, index, uniqueIndex, foreignKey, check } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, boolean, varchar, jsonb, integer, numeric, bigint, date, index, uniqueIndex, foreignKey, primaryKey, check } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export const institutions = pgTable('institutions', {
@@ -618,6 +618,28 @@ export const homework = pgTable('homework', {
 export type HomeworkRecord = typeof homework.$inferSelect;
 export type NewHomeworkRecord = typeof homework.$inferInsert;
 
+/** Students whose homework the teacher ticked as received. No row means not yet. */
+export const homeworkSubmissions = pgTable('homework_submissions', {
+  homeworkId: text('homework_id').notNull(),
+  studentId: text('student_id').notNull(),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  markedBy: text('marked_by').notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.homeworkId, table.studentId], name: 'pk_homework_submissions' }),
+  studentIdx: index('idx_homework_submissions_student').on(table.institutionCode, table.studentId),
+  homeworkFk: foreignKey({
+    columns: [table.homeworkId],
+    foreignColumns: [homework.id],
+    name: 'fk_homework_submissions_homework',
+  }).onDelete('cascade'),
+  studentFk: foreignKey({
+    columns: [table.institutionCode, table.studentId],
+    foreignColumns: [users.institutionCode, users.id],
+    name: 'fk_homework_submissions_student',
+  }).onDelete('cascade'),
+}));
+
 export const studentDocuments = pgTable('student_documents', {
   id: text('id').primaryKey().$defaultFn(idPrefix('sd')),
   institutionCode: varchar('institution_code', { length: 100 }).notNull(),
@@ -852,6 +874,8 @@ export const feePaymentAllocations = pgTable('fee_payment_allocations', {
   paymentId: text('payment_id').notNull(),
   chargeId: text('charge_id').notNull(),
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  /** Paid in advance first, then used for this fee when it came up. */
+  fromAdvance: boolean('from_advance').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow(),
 }, (table) => ({
   paymentIdx: index('idx_fee_payment_allocations_payment').on(table.paymentId),
@@ -1031,7 +1055,10 @@ export const expenseRecords = pgTable('expense_records', {
   periodKey: varchar('period_key', { length: 64 }),
   dueDate: date('due_date'),
   paidAmount: numeric('paid_amount', { precision: 12, scale: 2 }).notNull().default('0'),
+  /** salary | bonus | advance (extra salary, used for the next salaries). */
   payrollType: varchar('payroll_type', { length: 20 }),
+  /** Part of this salary settled with extra salary paid earlier. */
+  advanceUsed: numeric('advance_used', { precision: 12, scale: 2 }).notNull().default('0'),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 }, (table) => ({
@@ -1099,7 +1126,7 @@ export const feeCategories = pgTable('fee_categories', {
 export const institutionOptions = pgTable('institution_options', {
   id: text('id').primaryKey(),
   institutionCode: varchar('institution_code', { length: 100 }).notNull(),
-  kind: varchar('kind', { length: 30 }).notNull(), // expense_category | venue
+  kind: varchar('kind', { length: 30 }).notNull(), // expense_category | income_category | venue
   label: varchar('label', { length: 60 }).notNull(),
   active: boolean('active').notNull().default(true),
   createdBy: text('created_by'),
@@ -2475,6 +2502,8 @@ export const feedbackReviews = pgTable('feedback_reviews', {
   kind: varchar('kind', { length: 20 }).notNull(), // faculty | college
   targetKey: varchar('target_key', { length: 250 }).notNull(),
   studentId: text('student_id').notNull(),
+  /** student | parent (answering for their child, who then counts as done). */
+  givenBy: varchar('given_by', { length: 20 }).notNull().default('student'),
   studentDepartment: varchar('student_department', { length: 200 }).notNull().default(''),
   isAnonymous: boolean('is_anonymous').notNull().default(true),
   facultyId: text('faculty_id'),

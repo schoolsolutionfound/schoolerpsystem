@@ -6,9 +6,9 @@ import { FontFamily } from '../../../../constants/fonts';
 /** Simple building blocks for the money screens: one job per card, details on tap. */
 
 export type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
-export type Tone = 'green' | 'orange' | 'red' | 'grey';
+export type Tone = 'green' | 'orange' | 'red' | 'grey' | 'blue';
 
-export const TONES: Record<Tone, string> = { green: '#15803D', orange: '#B45309', red: '#B91C1C', grey: '#6B7280' };
+export const TONES: Record<Tone, string> = { green: '#15803D', orange: '#B45309', red: '#B91C1C', grey: '#6B7280', blue: '#1D4ED8' };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 

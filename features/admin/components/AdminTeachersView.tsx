@@ -376,6 +376,10 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
       Alert.alert('Missing Fields', 'First Name, Last Name, and Email are required.');
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      Alert.alert('Check the Email', 'Enter a full email address, like name@school.com.');
+      return;
+    }
     if (!phone.trim()) {
       Alert.alert('Missing Fields', 'Phone number is required.');
       return;
@@ -393,7 +397,7 @@ export const AdminTeachersView: React.FC<AdminTeachersViewProps> = ({
         ? { classSection: { department: primaryCs.department || '', academicYear: primaryCs.academicYear || '', section: primaryCs.section || '' } }
         : {};
       const res: any = await onCreateTeacher({
-        firstName, lastName, email,
+        firstName, lastName, email: email.trim(),
         department: institutionType === 'school' ? (selSubjects[0] || dept) : dept,
         phone: phone.trim(),
         ...academic,

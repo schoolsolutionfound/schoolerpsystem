@@ -200,5 +200,10 @@ export const UpdateHomeworkSchema = z.object({
   status: z.enum(['active', 'closed', 'archived']).optional(),
 });
 
+export const MarkHomeworkSubmittedSchema = z.object({
+  studentIds: z.array(z.string().min(1).max(100)).min(1).max(500),
+  submitted: z.boolean(),
+});
+
 export type CreateHomeworkInput = z.infer<typeof CreateHomeworkSchema>;
 export type UpdateHomeworkInput = z.infer<typeof UpdateHomeworkSchema>;

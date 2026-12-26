@@ -45,9 +45,10 @@ export function payrollFrequencyLabel(s: PayrollFrequencyDisplay): string {
 }
 
 /** Status of one salary in a person's payroll history. */
-export function payrollRowStatus(row: { status: string; amount: number; paidAmount?: number }): { label: string; color: string } {
+export function payrollRowStatus(row: { status: string; amount: number; paidAmount?: number; advanceUsed?: number; payrollType?: string }): { label: string; color: string } {
+  if (row.payrollType === 'advance') return { label: 'Extra paid', color: '#1D4ED8' };
   if (row.status === 'paid') return { label: 'Paid', color: '#15803D' };
   if (row.status === 'overdue') return { label: 'Overdue', color: '#B91C1C' };
-  const paid = row.paidAmount || 0;
+  const paid = (row.paidAmount || 0) + (row.advanceUsed || 0);
   return { label: paid > 0 && paid < row.amount ? 'Part paid' : 'To pay', color: '#B45309' };
 }

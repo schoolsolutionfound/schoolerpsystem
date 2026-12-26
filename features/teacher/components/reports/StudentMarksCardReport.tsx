@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { fetchClassMarksReportApi, fetchExamsApi, type ClassMarksReport } from '../../../../api/academics';
-import { downloadReport, marksCardHtml, marksLedgerHtml } from '../../utils/classReportPdf';
+import type { PdfDoc } from '../../../shared/utils/pdf/pdfDoc';
+import { downloadReport, marksCardDoc, marksLedgerDoc } from '../../utils/classReportPdf';
 import { TeacherShimmerSkeleton } from '../common/TeacherShimmer';
 import { ReportFilter } from './ReportFilter';
 import { ReportStudentList } from './ReportStudentList';
@@ -69,10 +70,10 @@ export const StudentMarksCardReport: React.FC<{ classSectionId: string }> = ({ c
     [report]
   );
 
-  const download = async (html: string, title: string) => {
+  const download = async (doc: PdfDoc) => {
     setBusy(true);
     try {
-      await downloadReport(html, title);
+      await downloadReport(doc);
     } catch (err: any) {
       Alert.alert('Download Failed', err?.message || 'Could not prepare the PDF.');
     } finally {
@@ -135,9 +136,9 @@ export const StudentMarksCardReport: React.FC<{ classSectionId: string }> = ({ c
               classButtonLabel="Download Class Marks"
               onDownloadStudent={(id) => {
                 const student = report.students.find((s) => s.id === id);
-                if (student) download(marksCardHtml(report, student), 'Download Marks Card');
+                if (student) download(marksCardDoc(report, student));
               }}
-              onDownloadClass={() => download(marksLedgerHtml(report), 'Download Class Marks')}
+              onDownloadClass={() => download(marksLedgerDoc(report))}
             />
           </>
         ) : null}

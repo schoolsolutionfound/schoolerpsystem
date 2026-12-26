@@ -20,8 +20,6 @@ import {
   fetchClassSectionStudentsApi,
   StudentDetailDossier,
 } from '../../../api/principal';
-import { useUserStore } from '../../../store/useUserStore';
-import { generateStudentAcademicReportPDF } from '../utils/generateAcademicReportPDF';
 import { PrincipalStudentsSkeleton, PrincipalTabSkeleton } from './skeletons/PrincipalSkeletons';
 
 interface PrincipalHomeroomsViewProps {
@@ -126,20 +124,6 @@ export const PrincipalHomeroomsView: React.FC<PrincipalHomeroomsViewProps> = ({
   // Level 3: Student Detail Modal State
   const [selectedStudent, setSelectedStudent] = useState<StudentDetailDossier | null>(null);
   const [studentModalTab, setStudentModalTab] = useState<'biodata' | 'academics' | 'attendance' | 'fees'>('biodata');
-  const institutionName = useUserStore((state) => state.institutionName) || 'KIVQUO Institute of Technology';
-  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
-
-  const handleGeneratePdfReport = async (student: StudentDetailDossier) => {
-    setIsGeneratingPdf(true);
-    try {
-      await generateStudentAcademicReportPDF(student, institutionName);
-    } finally {
-      setIsGeneratingPdf(false);
-    }
-  };
-
-
-
   // Load students when a class is selected
   useEffect(() => {
     if (!selectedClass) {

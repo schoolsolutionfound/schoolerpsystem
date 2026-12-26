@@ -12,12 +12,15 @@ export type IncomeCategory =
   | 'exam_fee'
   | 'admission_fee'
   | 'other_fee'
+  | 'fee_advance'
   | 'misc'
   | 'donation'
   | 'grant'
   | 'rent'
   | 'interest'
-  | 'sale';
+  | 'sale'
+  /** Added by the school in Settings. */
+  | `opt_${string}`;
 
 /** Categories for income that is not a student fee. */
 export const OTHER_INCOME_CATEGORIES: IncomeCategory[] = ['donation', 'grant', 'rent', 'interest', 'sale', 'misc'];
@@ -88,11 +91,13 @@ export interface ExpenseRecord {
   userId?: string;
   paidAmount?: number;
   payrollType?: PayrollType;
+  /** Part of this salary settled with extra salary paid earlier. */
+  advanceUsed?: number;
 }
 
 export type PayrollFrequency = 'monthly' | 'weekly' | 'daily' | 'days_of_month';
 
-export type PayrollType = 'salary' | 'bonus';
+export type PayrollType = 'salary' | 'bonus' | 'advance';
 
 export interface PayrollStaff {
   id: string;
@@ -135,6 +140,8 @@ export interface PayrollSchedule {
   pendingAmount: number;
   pendingPeriods: number;
   paidTotal: number;
+  /** Paid beyond what was pending, and not used for a salary yet. */
+  extraPaid: number;
   nextDue: string | null;
 }
 
@@ -142,6 +149,8 @@ export interface PayrollBalance {
   pendingAmount: number;
   pendingPeriods: number;
   paidTotal: number;
+  /** Paid beyond what was pending, and not used for a salary yet. */
+  extraPaid: number;
   nextDue: string | null;
 }
 

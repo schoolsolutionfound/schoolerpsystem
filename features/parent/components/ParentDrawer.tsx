@@ -23,6 +23,7 @@ const PRIMARY = [
   { key: 'marks', label: 'Marks', icon: 'certificate-outline', tab: 'marks' },
   { key: 'fees', label: 'Fee Summary', icon: 'cash', tab: 'fees' },
   { key: 'schedule', label: 'Schedule', icon: 'calendar-outline', tab: 'schedule' },
+  { key: 'feedback', label: 'Feedback', icon: 'message-draw', tab: 'feedback' },
 ];
 
 const SECONDARY = [

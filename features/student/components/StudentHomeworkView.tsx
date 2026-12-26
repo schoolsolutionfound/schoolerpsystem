@@ -5,7 +5,7 @@ import { BorderRadius } from '../../../constants/theme';
 import { FontFamily } from '../../../constants/fonts';
 import { fetchMyTimetableApi, fetchStudentHomeworkApi } from '../../../api/academics';
 import { toLocalYMD } from '../../../utils/localDate';
-import { daysUntil, dueLabel, dueTone, formatDate } from '../../shared/utils/homeworkDates';
+import { daysUntil, dueLabel, dueTone, formatDate, SUBMITTED_TONE } from '../../shared/utils/homeworkDates';
 import { attachmentCountLabel } from '../../shared/utils/attachments';
 import { HomeworkDetailModal, type HomeworkAttachment } from '../../shared/components/HomeworkDetailModal';
 
@@ -21,9 +21,10 @@ interface HomeworkItem {
   priority: string;
   status: string;
   attachments?: HomeworkAttachment[] | null;
+  submitted?: boolean;
 }
 
-type Filter = 'all' | 'upcoming' | 'past';
+type Filter = 'all' | 'upcoming' | 'past' | 'done';
 
 interface StudentHomeworkViewProps {
   /** Where the homework and timetable come from; a parent loads their child's. */
@@ -76,24 +77,26 @@ export const StudentHomeworkView: React.FC<StudentHomeworkViewProps> = ({
     setRefreshing(false);
   }, [fetchData]);
 
-  const { upcoming, past } = useMemo(() => {
+  const { upcoming, past, done } = useMemo(() => {
     const byDue = [...homework].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     return {
-      upcoming: byDue.filter((hw) => daysUntil(hw.dueDate) >= 0),
-      past: byDue.filter((hw) => daysUntil(hw.dueDate) < 0).reverse(),
+      upcoming: byDue.filter((hw) => !hw.submitted && daysUntil(hw.dueDate) >= 0),
+      past: byDue.filter((hw) => !hw.submitted && daysUntil(hw.dueDate) < 0).reverse(),
+      done: byDue.filter((hw) => hw.submitted).reverse(),
     };
   }, [homework]);
 
-  const visible = filter === 'upcoming' ? upcoming : filter === 'past' ? past : [...upcoming, ...past];
+  const visible = filter === 'upcoming' ? upcoming : filter === 'past' ? past : filter === 'done' ? done : [...upcoming, ...past, ...done];
   const filters: { key: Filter; label: string; count: number }[] = [
     { key: 'all', label: 'All', count: homework.length },
     { key: 'upcoming', label: 'Upcoming', count: upcoming.length },
     { key: 'past', label: 'Overdue', count: past.length },
+    { key: 'done', label: 'Submitted', count: done.length },
   ];
 
   const renderCard = (hw: HomeworkItem) => {
     const days = daysUntil(hw.dueDate);
-    const tone = dueTone(days);
+    const tone = hw.submitted ? SUBMITTED_TONE : dueTone(days);
     const fileCount = hw.attachments?.length || 0;
     const important = hw.priority === 'high' || hw.priority === 'urgent';
     return (
@@ -108,7 +111,7 @@ export const StudentHomeworkView: React.FC<StudentHomeworkViewProps> = ({
         <View style={styles.cardTop}>
           <Text style={styles.subject} numberOfLines={1}>{hw.subjectName || subjectNames[hw.subjectId] || 'Homework'}</Text>
           <View style={[styles.badge, { backgroundColor: tone.bg }]}>
-            <Text style={[styles.badgeText, { color: tone.text }]}>{dueLabel(days)}</Text>
+            <Text style={[styles.badgeText, { color: tone.text }]}>{hw.submitted ? 'Submitted' : dueLabel(days)}</Text>
           </View>
         </View>
 
@@ -180,7 +183,7 @@ export const StudentHomeworkView: React.FC<StudentHomeworkViewProps> = ({
           <View style={styles.emptyCard}>
             <MaterialCommunityIcons name="book-check-outline" size={40} color="#9CA3AF" />
             <Text style={styles.emptyTitle}>
-              {filter === 'past' ? 'Nothing overdue' : filter === 'upcoming' ? 'Nothing due' : 'No homework yet'}
+              {filter === 'past' ? 'Nothing overdue' : filter === 'upcoming' ? 'Nothing due' : filter === 'done' ? 'Nothing submitted yet' : 'No homework yet'}
             </Text>
             <Text style={styles.emptySub}>{emptyText}</Text>
           </View>
@@ -207,10 +210,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
   },
-  filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   filterBtn: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
+    paddingHorizontal: 8,
     paddingVertical: 9,
     borderRadius: BorderRadius.button,
     borderWidth: 1,

@@ -893,17 +893,16 @@ export function PDFPreviewModal({
   if (!paper) return null;
 
   const handleDownload = async () => {
-    onDownload(paper.id);
-    if (paper.fileUrl && (paper.fileUrl.startsWith('http://') || paper.fileUrl.startsWith('https://'))) {
-      try {
-        const canOpen = await Linking.canOpenURL(paper.fileUrl);
-        if (canOpen) {
-          await Linking.openURL(paper.fileUrl);
-          return;
-        }
-      } catch (_e) { }
+    if (!paper.fileUrl || !/^https?:\/\//.test(paper.fileUrl)) {
+      Alert.alert('No File Attached', 'This question paper has no file to download. Upload it again with the PDF attached.');
+      return;
     }
-    Alert.alert('Downloading Document', `Downloading "${paper.title}.pdf" to your device storage.`);
+    try {
+      await Linking.openURL(paper.fileUrl);
+      onDownload(paper.id);
+    } catch {
+      Alert.alert('Download Failed', 'Could not open this file. Please try again.');
+    }
   };
 
   return (

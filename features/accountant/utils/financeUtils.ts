@@ -4,6 +4,7 @@
  */
 
 import { findExpenseCategory } from './expenseCategories';
+import { findIncomeCategory } from './incomeCategories';
 import { findFeeCategory } from '../../shared/components/fees/feeCategories';
 
 /** Formats a numeric amount as an Indian-Rupee string. */
@@ -21,6 +22,8 @@ const humanizeCategory = (cat: string): string =>
 /** Returns human-readable label for an income category */
 export const getIncomeCategoryLabel = (cat: string): string => {
   if (cat === 'other_fee') return 'Other fees';
+  if (cat === 'fee_advance') return 'Paid in advance';
+  if (cat?.startsWith('opt_')) return findIncomeCategory(cat)?.label ?? 'Other Income';
   const fee = cat === 'misc' ? undefined : findFeeCategory(cat);
   if (fee) return fee.label;
   switch (cat) {
@@ -90,9 +93,17 @@ const METHOD_LABELS: Record<string, string> = {
 
 export const paymentMethodLabel = (method: string): string => METHOD_LABELS[method] || humanizeCategory(method);
 
-/** Money actually paid out so far: part-paid salaries count for the part paid. */
-export const expensePaidAmount = (r: { status: string; amount: number; paidAmount?: number }): number =>
-  r.status === 'paid' ? r.amount : Math.min(r.paidAmount || 0, r.amount);
+/** Money actually paid out so far: part-paid salaries count for the part paid,
+ * and extra salary paid earlier is its own entry. */
+type Payable = { status: string; amount: number; paidAmount?: number; advanceUsed?: number };
+const ownAmount = (r: Payable) => Math.max(0, Math.round((r.amount - (r.advanceUsed || 0)) * 100) / 100);
+
+export const expensePaidAmount = (r: Payable): number =>
+  r.status === 'paid' ? ownAmount(r) : Math.min(r.paidAmount || 0, ownAmount(r));
+
+/** Still to be paid, after part payments and any extra salary paid earlier. */
+export const expenseLeftAmount = (r: Payable): number =>
+  r.status === 'paid' ? 0 : Math.round((ownAmount(r) - expensePaidAmount(r)) * 100) / 100;
 
 /** Sums the `amount` field of all paid records matching a category key */
 export function getCategoryTotal<

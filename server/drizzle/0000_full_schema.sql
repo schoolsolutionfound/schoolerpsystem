@@ -12,6 +12,15 @@ CREATE TABLE IF NOT EXISTS "fee_categories" (
 	"updated_at" timestamp DEFAULT now()
 );
 --> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "homework_submissions" (
+	"homework_id" text NOT NULL,
+	"student_id" text NOT NULL,
+	"institution_code" varchar(100) NOT NULL,
+	"marked_by" text NOT NULL,
+	"created_at" timestamp DEFAULT now(),
+	CONSTRAINT "pk_homework_submissions" PRIMARY KEY("homework_id","student_id")
+);
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "institution_options" (
 	"id" text PRIMARY KEY NOT NULL,
 	"institution_code" varchar(100) NOT NULL,
@@ -417,6 +426,7 @@ CREATE TABLE IF NOT EXISTS "expense_records" (
 	"due_date" date,
 	"paid_amount" numeric(12, 2) DEFAULT '0' NOT NULL,
 	"payroll_type" varchar(20),
+	"advance_used" numeric(12, 2) DEFAULT '0' NOT NULL,
 	"created_at" timestamp DEFAULT now(),
 	"updated_at" timestamp DEFAULT now()
 );
@@ -1086,6 +1096,7 @@ CREATE INDEX IF NOT EXISTS "idx_income_records_inst_date" ON "income_records" US
 CREATE INDEX IF NOT EXISTS "idx_academic_sessions_inst" ON "academic_sessions" USING btree ("institution_code");
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_fee_categories_inst_key" ON "fee_categories" USING btree ("institution_code","key");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "idx_homework_submissions_student" ON "homework_submissions" USING btree ("institution_code","student_id");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "idx_institution_options_kind" ON "institution_options" USING btree ("institution_code","kind");--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_income_records_opening_balance" ON "income_records" USING btree ("institution_code") WHERE category = 'opening_balance' AND status = 'paid';--> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_notification_dismissals_user_item" ON "notification_dismissals" USING btree ("user_id","item_key");--> statement-breakpoint
@@ -1826,6 +1837,28 @@ BEGIN
       AND conrelid = 'public."fee_structures"'::regclass
   ) THEN
     ALTER TABLE "fee_structures" ADD CONSTRAINT "fk_fee_structures_class" FOREIGN KEY ("institution_code","class_section_id") REFERENCES "public"."class_sections"("institution_code","id") ON DELETE restrict ON UPDATE no action;
+  END IF;
+END $$;
+--> statement-breakpoint
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'fk_homework_submissions_homework'
+      AND conrelid = 'public."homework_submissions"'::regclass
+  ) THEN
+    ALTER TABLE "homework_submissions" ADD CONSTRAINT "fk_homework_submissions_homework" FOREIGN KEY ("homework_id") REFERENCES "public"."homework"("id") ON DELETE cascade ON UPDATE no action;
+  END IF;
+END $$;
+--> statement-breakpoint
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'fk_homework_submissions_student'
+      AND conrelid = 'public."homework_submissions"'::regclass
+  ) THEN
+    ALTER TABLE "homework_submissions" ADD CONSTRAINT "fk_homework_submissions_student" FOREIGN KEY ("institution_code","student_id") REFERENCES "public"."users"("institution_code","id") ON DELETE cascade ON UPDATE no action;
   END IF;
 END $$;
 --> statement-breakpoint

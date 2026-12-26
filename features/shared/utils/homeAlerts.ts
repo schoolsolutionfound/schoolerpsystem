@@ -22,7 +22,7 @@ export async function loadHomeAlerts(from: {
   const today = toLocalYMD();
   const alerts: HomeAlerts = {};
 
-  const due = listOf(homework).filter((h) => h.dueDate && daysUntil(h.dueDate) >= 0).length;
+  const due = listOf(homework).filter((h) => !h.submitted && h.dueDate && daysUntil(h.dueDate) >= 0).length;
   if (due > 0) alerts.homework = { text: `${due} due` };
 
   const unpaid = listOf(fees)

@@ -27,6 +27,7 @@ import {
 } from '../../shared/components/fees/moneyUi';
 import { useFinanceStore } from '../store/useFinanceStore';
 import type { IncomeRecord } from '../types/finance';
+import { useIncomeCategories } from '../utils/useIncomeCategories';
 import { getIncomeCategoryLabel, paymentMethodLabel } from '../utils/financeUtils';
 import { ExportIncomeSheet } from './ExportIncomeSheet';
 import { IncomeDetailSheet } from './IncomeDetailSheet';
@@ -55,8 +56,13 @@ export function IncomeManagementView({ monthOffset, onMonthChange, onOpen }: Mon
   const inMonth = records.filter((r) => r.paymentDate.startsWith(key));
   const fees = inMonth.filter((r) => !r.otherIncome);
   const other = inMonth.filter((r) => r.otherIncome);
+  const builtIn = other.filter((r) => !r.category.startsWith('opt_'));
+  // The school's own categories get a row each, once they have payments.
+  const own = useIncomeCategories()
+    .map((c) => ({ ...c, items: other.filter((r) => r.category === c.key) }))
+    .filter((c) => c.items.length > 0);
 
-  const types = categories
+  const types = [...categories, { value: 'fee_advance', icon: 'cash-plus' }]
     .map((c) => {
       const value = c.value === 'misc' ? 'other_fee' : c.value;
       return { ...c, value, items: partsOf(fees, value) };
@@ -101,10 +107,18 @@ export function IncomeManagementView({ monthOffset, onMonthChange, onOpen }: Mon
             key: 'other',
             icon: 'hand-coin-outline',
             title: 'Donations, rent & more',
-            sub: other.length ? plural(other.length, 'payment') : 'Nothing yet',
-            value: formatRupees(sum(other)),
+            sub: builtIn.length ? plural(builtIn.length, 'payment') : 'Nothing yet',
+            value: formatRupees(sum(builtIn)),
             onPress: () => onOpen('income-other'),
           },
+          ...own.map((c) => ({
+            key: c.key,
+            icon: 'tag-outline' as IconName,
+            title: c.label,
+            sub: plural(c.items.length, 'payment'),
+            value: formatRupees(sum(c.items)),
+            onPress: () => onOpen(`income-${c.key}`),
+          })),
         ]}
       />
 
@@ -120,8 +134,8 @@ export function IncomeTypeView({ type, monthOffset, onMonthChange }: MonthProps 
   const { key, label } = monthOf(monthOffset);
   const inMonth = records.filter((r) => r.paymentDate.startsWith(key));
   const rows =
-    type === 'other'
-      ? inMonth.filter((r) => r.otherIncome).map((record) => ({ record, amount: record.amount, title: record.title }))
+    type === 'other' || type.startsWith('opt_')
+      ? inMonth.filter((r) => r.otherIncome && (type === 'other' ? !r.category.startsWith('opt_') : r.category === type)).map((record) => ({ record, amount: record.amount, title: record.title }))
       : partsOf(inMonth, type);
 
   return (

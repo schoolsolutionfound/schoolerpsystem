@@ -17,6 +17,7 @@ import { ParentTimetableView } from '../../features/parent/components/ParentTime
 import { ParentAttendanceView } from '../../features/parent/components/ParentAttendanceView';
 import { ParentMarksView } from '../../features/parent/components/ParentMarksView';
 import { ParentHomeworkView } from '../../features/parent/components/ParentHomeworkView';
+import { StudentFeedbackView } from '../../features/student/components/StudentFeedbackView';
 import { ParentDrawer } from '../../features/parent/components/ParentDrawer';
 import { ParentBusTrackingView } from '../../features/parent/components/ParentBusTrackingView';
 import { ParentHomeFeeSummary } from '../../features/parent/components/ParentHomeFeeSummary';
@@ -25,7 +26,7 @@ import { FontFamily } from '../../constants/fonts';
 import { UserAnnouncementFeedView } from '../../features/announcements';
 import { toLocalYMD } from '../../utils/localDate';
 
-type Tab = 'home' | 'attendance' | 'bus' | 'marks' | 'schedule' | 'homework' | 'fees' | 'announcements';
+type Tab = 'home' | 'attendance' | 'bus' | 'marks' | 'schedule' | 'homework' | 'fees' | 'announcements' | 'feedback';
 
 function toMinutes(timeStr?: string): number | null {
   if (!timeStr) return null;
@@ -181,7 +182,7 @@ export default function HomeScreen() {
                   { key: 'schedule', label: "Child's Timetable", icon: 'calendar-outline', onPress: () => setActiveTab('schedule') },
                   { key: 'bus', label: 'Track School Bus', icon: 'bus', onPress: () => setActiveTab('bus') },
                   { key: 'notices', label: 'School Notices', icon: 'bullhorn-outline', onPress: () => setActiveTab('announcements') },
-                  { key: 'notifications', label: 'My Notifications', icon: 'bell-outline', onPress: () => router.push('/notifications') },
+                  { key: 'feedback', label: 'Give Feedback', icon: 'message-draw', onPress: () => setActiveTab('feedback') },
                   { key: 'profile', label: 'My Profile', icon: 'account-outline', onPress: () => router.push('/(parent)/profile') },
                 ]}
               />
@@ -205,6 +206,8 @@ export default function HomeScreen() {
         return <ParentMarksView />;
       case 'homework':
         return <ParentHomeworkView />;
+      case 'feedback':
+        return <StudentFeedbackView />;
       case 'bus':
         return <ParentBusTrackingView />;
       case 'fees':

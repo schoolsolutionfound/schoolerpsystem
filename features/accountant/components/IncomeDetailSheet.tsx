@@ -6,7 +6,7 @@ import { ButtonRow, DetailSheet, MoneyButton, afterClose, dayLabel } from '../..
 import { showAlert } from '../../shared/utils/showAlert';
 import { useFinanceStore } from '../store/useFinanceStore';
 import type { IncomeRecord } from '../types/finance';
-import { generateStudentFeeReceiptPdf } from '../utils/financePdfGenerator';
+import { downloadFeeReceipt } from '../../shared/utils/pdf/feeReceiptPdf';
 import { getIncomeCategoryLabel, paymentMethodLabel } from '../utils/financeUtils';
 import { ReceiptEditModal } from './ReceiptEditModal';
 
@@ -24,7 +24,7 @@ export function IncomeDetailSheet({ record, onClose }: { record: IncomeRecord; o
   const download = async () => {
     setPrinting(true);
     try {
-      await generateStudentFeeReceiptPdf(record);
+      await downloadFeeReceipt(record);
     } catch (e: any) {
       showAlert('PDF Not Created', e?.message || 'Could not create the receipt. Please try again.');
     } finally {

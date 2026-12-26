@@ -69,7 +69,6 @@ export default function AccountantPayrollPersonScreen() {
   const [bonusOpen, setBonusOpen] = useState(false);
   const [bonusAmount, setBonusAmount] = useState('');
   const [bonusNote, setBonusNote] = useState('');
-  const [bonusMethod, setBonusMethod] = useState<PaymentMethod>('upi');
   const [bonusSaving, setBonusSaving] = useState(false);
 
   // Edit modal state
@@ -91,6 +90,10 @@ export default function AccountantPayrollPersonScreen() {
   const balance = detail?.balance;
   const rows = detail?.rows || [];
 
+  const pendingNow = balance?.pendingAmount || 0;
+  const payValue = parseFloat(payAmount);
+  const extra = Number.isFinite(payValue) ? Math.max(0, Math.round((payValue - pendingNow) * 100) / 100) : 0;
+
   const openPay = () => {
     setPayAmount(balance?.pendingAmount ? String(balance.pendingAmount) : '');
     setPayMethod('upi');
@@ -101,7 +104,6 @@ export default function AccountantPayrollPersonScreen() {
   const openBonus = () => {
     setBonusAmount('');
     setBonusNote('');
-    setBonusMethod('upi');
     setBonusOpen(true);
   };
 
@@ -132,12 +134,13 @@ export default function AccountantPayrollPersonScreen() {
         amount: num,
         paymentMethod: payMethod,
         reference: payRef.trim() || undefined,
+        allowExcess: extra > 0,
       });
       setPayOpen(false);
-      if (res.unallocated > 0) {
+      if (res.extra > 0) {
         showAlert(
-          'Partly Allocated',
-          `${formatINR(res.applied)} allocated to the oldest dues. ${formatINR(res.unallocated)} had nothing left to clear.`,
+          'Payment Recorded',
+          `${formatINR(num)} paid, including ${formatINR(res.extra)} extra. The extra will be used for the next salary.`,
         );
       } else {
         showAlert('Payment Recorded', `${formatINR(res.applied)} disbursed across pending periods.`);
@@ -164,10 +167,9 @@ export default function AccountantPayrollPersonScreen() {
       await addBonus(id!, {
         amount: num,
         note: bonusNote.trim(),
-        paymentMethod: bonusMethod,
       });
       setBonusOpen(false);
-      showAlert('Bonus Added', `${formatINR(num)} recorded as PAID and added to the ledger.`);
+      showAlert('Bonus Added', `${formatINR(num)} is in the ledger as pending. Use Pay when you give it.`);
     } catch (err: any) {
       showAlert('Bonus Failed', err?.message || 'Please try again.');
     } finally {
@@ -267,6 +269,11 @@ export default function AccountantPayrollPersonScreen() {
               {balance?.pendingPeriods ? `${balance.pendingPeriods} period(s) outstanding` : 'All periods cleared'}
               {balance?.nextDue ? ` · Next due ${balance.nextDue}` : ''}
             </Text>
+            {balance?.extraPaid ? (
+              <Text style={styles.extraText}>
+                {formatINR(balance.extraPaid)} extra paid. It will be used for the next salary.
+              </Text>
+            ) : null}
             <View style={styles.balanceMetaRow}>
               <View style={styles.balanceMetaCell}>
                 <Text style={styles.balanceMetaVal}>{formatINR(balance?.paidTotal || 0)}</Text>
@@ -279,11 +286,7 @@ export default function AccountantPayrollPersonScreen() {
               </View>
             </View>
             <View style={styles.balanceBtnRow}>
-              <TouchableOpacity
-                style={styles.payBtn}
-                onPress={openPay}
-                disabled={(balance?.pendingAmount || 0) <= 0}
-              >
+              <TouchableOpacity style={styles.payBtn} onPress={openPay}>
                 <MaterialCommunityIcons name="cash-fast" size={16} color="#171717" />
                 <Text style={styles.payBtnText}>Pay</Text>
               </TouchableOpacity>
@@ -362,7 +365,7 @@ export default function AccountantPayrollPersonScreen() {
                     ]}
                   >
                     <MaterialCommunityIcons
-                      name={row.payrollType === 'bonus' ? 'gift-outline' : 'calendar-clock'}
+                      name={row.payrollType === 'bonus' ? 'gift-outline' : row.payrollType === 'advance' ? 'cash-plus' : 'calendar-clock'}
                       size={16}
                       color={row.payrollType === 'bonus' ? '#B8860B' : '#6B6B6B'}
                     />
@@ -372,9 +375,13 @@ export default function AccountantPayrollPersonScreen() {
                       {row.payrollType === 'bonus' ? `Bonus — ${row.notes || row.title}` : row.title}
                     </Text>
                     <Text style={styles.ledgerMeta} numberOfLines={1}>
-                      Due {row.dueDate || row.paymentDate} · {METHOD_LABELS[row.paymentMethod] || row.paymentMethod}
+                      {row.payrollType === 'bonus' ? 'Added' : row.payrollType === 'advance' ? 'Paid' : 'Due'} {row.dueDate || row.paymentDate}
+                      {row.status === 'paid' || paid > 0 ? ` · ${METHOD_LABELS[row.paymentMethod] || row.paymentMethod}` : ''}
                       {row.invoiceNo ? ` · ${row.invoiceNo}` : ''}
                     </Text>
+                    {row.advanceUsed ? (
+                      <Text style={styles.ledgerMeta}>{formatINR(row.advanceUsed)} from extra paid earlier</Text>
+                    ) : null}
                   </View>
                   <View style={{ alignItems: 'flex-end', gap: 3 }}>
                     <Text style={styles.ledgerAmount}>{formatINR(row.amount)}</Text>
@@ -407,9 +414,14 @@ export default function AccountantPayrollPersonScreen() {
                 keyboardType="numeric"
                 value={payAmount}
                 onChangeText={setPayAmount}
-                placeholder={`Up to ${formatINR(balance?.pendingAmount || 0)}`}
+                placeholder={`${formatINR(pendingNow)} is pending`}
                 placeholderTextColor="#9A9A9A"
               />
+              {extra > 0 ? (
+                <Text style={styles.extraText}>
+                  {formatINR(extra)} more than what is pending. It will be saved as extra and used for the next salary.
+                </Text>
+              ) : null}
 
               <Text style={styles.label}>Payment Method *</Text>
               <View style={styles.chipRow}>
@@ -490,27 +502,8 @@ export default function AccountantPayrollPersonScreen() {
                 placeholderTextColor="#9A9A9A"
               />
 
-              <Text style={styles.label}>Payment Method *</Text>
-              <View style={styles.chipRow}>
-                {METHOD_OPTIONS.map((m) => {
-                  const active = bonusMethod === m;
-                  return (
-                    <TouchableOpacity
-                      key={m}
-                      style={[styles.methodChip, active && styles.methodChipActive]}
-                      onPress={() => setBonusMethod(m)}
-                      activeOpacity={0.75}
-                    >
-                      <Text style={[styles.methodChipText, active && styles.methodChipTextActive]}>
-                        {METHOD_LABELS[m]}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
               <Text style={styles.hintText}>
-                The bonus is marked PAID the moment you add it — it does not wait for a due date.
+                The bonus is added to the ledger as pending. It counts as paid only after you use Pay.
               </Text>
             </ScrollView>
             <View style={styles.modalFooter}>
@@ -522,7 +515,7 @@ export default function AccountantPayrollPersonScreen() {
                 disabled={bonusSaving}
                 onPress={handleBonus}
               >
-                <Text style={styles.submitBtnText}>{bonusSaving ? 'Saving…' : 'Add & Mark Paid'}</Text>
+                <Text style={styles.submitBtnText}>{bonusSaving ? 'Saving…' : 'Add Bonus'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -911,6 +904,7 @@ const styles = StyleSheet.create({
   pauseTitle: { fontSize: 13, fontFamily: FontFamily.bold, color: '#171717' },
   pauseSub: { fontSize: 11, fontFamily: FontFamily.regular, color: '#6B6B6B', marginTop: 2, lineHeight: 15 },
 
+  extraText: { fontSize: 12.5, lineHeight: 18, color: '#1D4ED8', fontFamily: FontFamily.semibold, marginTop: 6 },
   hintText: {
     fontSize: 11, fontFamily: FontFamily.regular,
     color: '#6B6B6B',

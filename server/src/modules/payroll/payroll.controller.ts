@@ -112,7 +112,7 @@ export async function payScheduleHandler(request: FastifyRequest, reply: Fastify
     const instCode = extractInstCode(request);
     const id = (request.params as any)?.id;
     const parsed = PayScheduleSchema.parse(request.body);
-    const data = await payrollService.pay(instCode, id, parsed);
+    const data = await payrollService.pay(instCode, id, parsed, actorId(request));
     return reply.send({ success: true, data });
   } catch (err: any) {
     const e = parseZod(err);
