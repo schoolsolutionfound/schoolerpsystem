@@ -619,6 +619,25 @@ export type HomeworkRecord = typeof homework.$inferSelect;
 export type NewHomeworkRecord = typeof homework.$inferInsert;
 
 /** Students whose homework the teacher ticked as received. No row means not yet. */
+/** Every mark entered or changed: who did it, and what it was before. */
+export const marksHistory = pgTable('marks_history', {
+  id: text('id').primaryKey().$defaultFn(idPrefix('mh')),
+  institutionCode: varchar('institution_code', { length: 100 }).notNull(),
+  examSubjectId: text('exam_subject_id').notNull(),
+  studentId: text('student_id').notNull(),
+  previousMarks: numeric('previous_marks', { precision: 6, scale: 2 }), // null the first time
+  newMarks: numeric('new_marks', { precision: 6, scale: 2 }).notNull(),
+  changedBy: text('changed_by').notNull(),
+  changedAt: timestamp('changed_at').notNull().defaultNow(),
+}, (table) => ({
+  studentIdx: index('idx_marks_history_student').on(table.examSubjectId, table.studentId),
+  studentFk: foreignKey({
+    columns: [table.institutionCode, table.studentId],
+    foreignColumns: [users.institutionCode, users.id],
+    name: 'fk_marks_history_student',
+  }).onDelete('cascade'),
+}));
+
 export const homeworkSubmissions = pgTable('homework_submissions', {
   homeworkId: text('homework_id').notNull(),
   studentId: text('student_id').notNull(),

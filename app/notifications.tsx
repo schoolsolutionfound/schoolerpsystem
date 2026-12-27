@@ -34,6 +34,9 @@ interface NotificationItem {
   title: string;
   message: string;
   category: 'academics' | 'attendance' | 'announcements' | 'system';
+  announcementId?: string;
+  /** When it happened, for newest first. */
+  at?: string | null;
   timestamp: string;
   isRead: boolean;
   priority?: 'high' | 'normal' | 'low';
@@ -89,7 +92,9 @@ export default function NotificationsScreen() {
           id: `notif_${n.id}`,
           title: n.title || 'Notification',
           message: n.body || '',
-          category: 'system',
+          category: n.type === 'announcement' ? 'announcements' : 'system',
+          announcementId: n.data?.announcementId,
+          at: n.createdAt,
           timestamp: formatNotifTime(n.createdAt),
           isRead: Boolean(n.readAt),
           priority: n.priority === 'high' || n.priority === 'low' ? n.priority : 'normal',
@@ -151,6 +156,7 @@ export default function NotificationsScreen() {
               ? `You accepted the class transfer for ${tr.className} (${tr.subject}) on ${tr.date}.`
               : `You declined the class transfer request from ${tr.fromTeacherName}.`,
           category: 'academics',
+          at: tr.updatedAt || tr.createdAt,
           timestamp: formatNotifTime(tr.updatedAt || tr.createdAt),
           isRead:
             tr.status === 'pending'
@@ -182,6 +188,7 @@ export default function NotificationsScreen() {
               ? `${tr.toTeacherName} declined your request to cover ${tr.className} (${tr.subject}) on ${tr.date}. Tap Transfer in Schedule to assign another teacher.`
               : `You requested ${tr.toTeacherName} to cover ${tr.className} (${tr.subject}) on ${tr.date} during ${tr.periodLabel}.`,
           category: 'academics',
+          at: tr.updatedAt || tr.createdAt,
           timestamp: formatNotifTime(tr.updatedAt || tr.createdAt),
           isRead:
             tr.status === 'rejected'
@@ -195,7 +202,9 @@ export default function NotificationsScreen() {
       }
     });
 
-    list.push(...inAppNotifications);
+    // An announcement already in the list below is not repeated as its own alert.
+    const inFeed = new Set((Array.isArray(serverAnnouncements) ? serverAnnouncements : []).map((a: any) => a.id));
+    list.push(...inAppNotifications.filter((n) => !n.announcementId || !inFeed.has(n.announcementId)));
 
     // Map any server announcements
     if (serverAnnouncements && Array.isArray(serverAnnouncements)) {
@@ -205,7 +214,8 @@ export default function NotificationsScreen() {
           title: a.title || 'School Announcement',
           message: [a.content || a.message || '', postedByLabel(a)].filter(Boolean).join('\n'),
           category: 'announcements',
-          timestamp: a.createdAt ? new Date(a.createdAt).toLocaleDateString() : 'Recent',
+          at: a.publishAt || a.createdAt,
+          timestamp: formatNotifTime(a.publishAt || a.createdAt),
           isRead: Boolean(a.isRead),
           priority: a.priority || 'normal',
         });
@@ -218,7 +228,13 @@ export default function NotificationsScreen() {
       .map((n) => ({
         ...n,
         isRead: readIds.has(n.id) || n.isRead,
-      }));
+      }))
+      // Transfer requests waiting for an answer stay on top, then newest first.
+      .sort(
+        (a, b) =>
+          Number(b.transferRequest?.status === 'pending') - Number(a.transferRequest?.status === 'pending') ||
+          (Date.parse(b.at || '') || 0) - (Date.parse(a.at || '') || 0)
+      );
   }, [serverAnnouncements, inAppNotifications, readIds, deletedIds, transferRequests]);
 
   // Filtered notifications
@@ -294,7 +310,7 @@ export default function NotificationsScreen() {
         return;
       }
     }
-    if (notification?.category === 'system' && id.startsWith('notif_')) {
+    if (id.startsWith('notif_')) {
       try {
         await markNotificationReadApi(id.replace(/^notif_/, ''));
         setInAppNotifications((prev) =>

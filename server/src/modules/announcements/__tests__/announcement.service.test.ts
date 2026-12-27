@@ -16,6 +16,8 @@ vi.mock('../announcement.repository.js', () => ({
   },
 }));
 
+vi.mock('../announcementAlerts.js', () => ({ alertAnnouncement: vi.fn(), settleAnnouncementAlerts: vi.fn() }));
+
 vi.mock('../../shared/db/index.js', () => ({
   db: null,
   dbFindUserById: vi.fn(),
@@ -27,6 +29,7 @@ vi.mock('../../shared/db/index.js', () => ({
 
 import { announcementService, AnnouncementActor } from '../announcement.service.js';
 import { announcementRepository } from '../announcement.repository.js';
+import { alertAnnouncement, settleAnnouncementAlerts } from '../announcementAlerts.js';
 import {
   dbFindUserById,
   dbFindUserByIdOrUid,
@@ -204,11 +207,16 @@ describe('getAnnouncement (fix 5b: drafts are not exposed to everyone)', () => {
 
 describe('publishDueScheduledAnnouncements (fix 2: scheduled posts go live)', () => {
   it('delegates to the repository sweep and reports the promoted count', async () => {
-    repo.publishDueScheduled.mockResolvedValue(3);
+    repo.publishDueScheduled.mockResolvedValue([
+      { id: 'ann1', institutionCode: INST },
+      { id: 'ann2', institutionCode: INST },
+    ]);
+    repo.findById.mockResolvedValue(makeAnnouncement({ status: 'PUBLISHED', publishAt: new Date(0), expiresAt: null }) as any);
 
     const promoted = await announcementService.publishDueScheduledAnnouncements();
 
-    expect(promoted).toBe(3);
+    expect(promoted).toBe(2);
+    expect(alertAnnouncement).toHaveBeenCalledTimes(2);
     expect(repo.publishDueScheduled).toHaveBeenCalledTimes(1);
   });
 });
@@ -360,5 +368,38 @@ describe('who posted an announcement', () => {
 
     expect(items[0]).toMatchObject({ postedByName: 'Asha Rao', postedByRole: 'principal' });
     expect(items[0].targets[0].className).toBe('Class 6 A');
+  });
+});
+
+describe('announcement alerts', () => {
+  const past = () => new Date(Date.now() - 60_000);
+  const future = () => new Date(Date.now() + 3_600_000);
+
+  it('alerts when a post goes live, not when it is a draft or for later', async () => {
+    repo.create.mockImplementation(async (_i: string, data: any) => makeAnnouncement(data));
+    await announcementService.createAnnouncement(INST, admin, makeCreateInput());
+    expect(alertAnnouncement).toHaveBeenCalledTimes(1);
+
+    await announcementService.createAnnouncement(INST, admin, makeCreateInput({ action: 'draft' }));
+    const later = await announcementService.createAnnouncement(INST, admin, makeCreateInput({ publishAt: future().toISOString() }));
+    expect(later.status).toBe('SCHEDULED');
+    expect(alertAnnouncement).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not alert again when a live post is edited', async () => {
+    const live = makeAnnouncement({ status: 'PUBLISHED', publishAt: past() });
+    repo.findById.mockResolvedValue(live);
+    repo.update.mockResolvedValue({ ...live, title: 'New title' });
+    await announcementService.updateAnnouncement(INST, 'ann1', { title: 'New title', action: 'publish' } as any, admin);
+    expect(alertAnnouncement).not.toHaveBeenCalled();
+  });
+
+  it('withdraws the alerts when a post is deleted, and reads them with it', async () => {
+    repo.findById.mockResolvedValue(makeAnnouncement({ status: 'PUBLISHED', publishAt: past() }));
+    repo.update.mockResolvedValue(makeAnnouncement({ status: 'CANCELLED' }));
+    await announcementService.deleteAnnouncement(INST, 'ann1', admin);
+    expect(settleAnnouncementAlerts).toHaveBeenCalledWith(INST, 'ann1', 'withdrawn');
+    await announcementService.markRead(INST, 'ann1', 'uid-x');
+    expect(settleAnnouncementAlerts).toHaveBeenCalledWith(INST, 'ann1', 'read', 'uid-x');
   });
 });

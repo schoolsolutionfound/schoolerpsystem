@@ -147,6 +147,21 @@ export async function clearNotifications(
   return rows.length;
 }
 
+/** Clears the alerts behind announcements the user removed from their list. */
+export async function clearAnnouncementAlerts(recipientId: string, announcementIds: string[]): Promise<void> {
+  if (announcementIds.length === 0) return;
+  await requireDb()
+    .update(schema.notifications)
+    .set({ clearedAt: new Date(), readAt: sql`COALESCE(${schema.notifications.readAt}, now())` })
+    .where(
+      and(
+        eq(schema.notifications.recipientId, recipientId),
+        isNull(schema.notifications.clearedAt),
+        inArray(sql`${schema.notifications.data}->>'announcementId'`, announcementIds)
+      )
+    );
+}
+
 export async function dismissItems(userId: string, itemKeys: string[]): Promise<void> {
   if (itemKeys.length === 0) return;
   const d = requireDb();

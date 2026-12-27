@@ -374,7 +374,12 @@ export class NotificationService {
   /** Clear inbox notifications and dismiss feed/transfer items, for good. */
   async clear(userId: string, input: { ids?: string[]; itemKeys?: string[]; all?: boolean }) {
     const cleared = await repo.clearNotifications(userId, { ids: input.ids, all: input.all });
-    await repo.dismissItems(userId, [...new Set(input.itemKeys || [])]);
+    const itemKeys = [...new Set(input.itemKeys || [])];
+    await repo.dismissItems(userId, itemKeys);
+    await repo.clearAnnouncementAlerts(
+      userId,
+      itemKeys.filter((key) => key.startsWith('feed_')).map((key) => key.slice('feed_'.length))
+    );
     return { cleared };
   }
 

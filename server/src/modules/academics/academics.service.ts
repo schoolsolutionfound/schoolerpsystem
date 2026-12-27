@@ -869,6 +869,25 @@ export class AcademicsService {
     }
   }
 
+  /** Admin, principal and HOD may act for any class. A teacher only for a subject they teach there. */
+  private async assertMayTeach(
+    institutionCode: string,
+    userId: string,
+    classSection: { id: string; name: string | null },
+    subjectId: string,
+    subjectName: string | undefined,
+    action: string
+  ) {
+    const user = await this.findTeacher(institutionCode, userId);
+    if (user && ['admin', 'hod', 'principal'].includes(user.role.toLowerCase())) return;
+    if (user && (await academicsRepository.listSubjectTeachers(institutionCode, classSection.id, user.id)).some((a) => a.subjectId === subjectId)) return;
+    throw {
+      statusCode: 403,
+      code: 'NOT_YOUR_SUBJECT',
+      message: `You can only ${action} for subjects you teach. You are not the ${subjectName || 'subject'} teacher of ${classSection.name || 'this class'}.`,
+    };
+  }
+
   private parseScope(scope: any): Record<string, any> {
     if (typeof scope === 'string') {
       try { return JSON.parse(scope); } catch { return {}; }
@@ -2073,9 +2092,9 @@ export class AcademicsService {
     }
     const examSubjectDef = await academicsRepository.getSubjectById(examSubject.subjectId);
     if (examSubjectDef) await this.assertSubjectTaughtInClass(institutionCode, classSection, examSubjectDef);
+    await this.assertMayTeach(institutionCode, enteredBy, classSection, examSubject.subjectId, examSubjectDef?.name, 'enter marks');
     const roster = await this.getStudentsForClassSection(input.classSectionId);
     const validIds = new Set(roster.map((r) => r.id));
-    const out: any[] = [];
     for (const entry of input.entries) {
       if (!validIds.has(entry.studentId)) {
         throw { statusCode: 400, code: 'STUDENT_NOT_IN_CLASS', message: `${(await this.findUser(institutionCode, entry.studentId))?.fullName || 'A student'} is no longer in ${classSection.name}. Refresh the list and try again.` };
@@ -2089,22 +2108,23 @@ export class AcademicsService {
       }
     }
     // Everything is checked first, so one wrong mark never leaves half the class saved.
-    for (const entry of input.entries) {
-      const mark = await academicsRepository.upsertMark({
+    // If a student is listed twice, the last mark counts.
+    const byStudent = new Map(input.entries.map((entry) => [entry.studentId, entry]));
+    await academicsRepository.saveMarks(
+      [...byStudent.values()].map((entry) => ({
         examId: examSubject.examId,
         examSubjectId: examSubject.id,
         institutionCode,
         studentId: entry.studentId,
         classSectionId: input.classSectionId,
         subjectId: examSubject.subjectId,
-        marksObtained: entry.marksObtained,
+        marksObtained: String(entry.marksObtained),
         grade: entry.grade || '',
         remarks: entry.remarks || '',
         enteredBy,
-      });
-      out.push(mark);
-    }
-    return { saved: out.length };
+      }))
+    );
+    return { saved: byStudent.size };
   }
 
   public async getStudentMarks(institutionCode: string, studentUserId: string) {
@@ -2181,6 +2201,7 @@ export class AcademicsService {
     }
 
     await this.assertSubjectTaughtInClass(institutionCode, classSection, subject);
+    await this.assertMayTeach(institutionCode, teacherId, classSection, subject.id, subject.name, 'give homework');
 
     return academicsRepository.createHomework({
       ...input,
