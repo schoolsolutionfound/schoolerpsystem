@@ -22,7 +22,7 @@ import {
 } from './notification.controller.js';
 import { authenticate, requireRole } from '../shared/middleware/auth.js';
 
-const requireStaff = requireRole('admin', 'teacher', 'hod', 'principal', 'accountant', 'librarian');
+const requireAdminOrPrincipal = requireRole('admin', 'principal');
 const requireAdmin = requireRole('admin');
 
 export async function notificationRoutes(fastify: FastifyInstance) {
@@ -43,9 +43,9 @@ export async function notificationRoutes(fastify: FastifyInstance) {
   fastify.post('/register-token', { preHandler: [authenticate], config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, registerTokenHandler);
   fastify.post('/unregister-token', { preHandler: [authenticate] }, unregisterTokenHandler);
 
-  // Send (staff)
-  fastify.post('/send', { preHandler: [requireStaff], config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, sendToUserHandler);
-  fastify.post('/send-batch', { preHandler: [requireStaff], config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, sendBatchHandler);
+  // Send (admin and principal)
+  fastify.post('/send', { preHandler: [requireAdminOrPrincipal], config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, sendToUserHandler);
+  fastify.post('/send-batch', { preHandler: [requireAdminOrPrincipal], config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, sendBatchHandler);
 
   // Campaigns (admin)
   fastify.post('/campaigns', { preHandler: [requireAdmin], config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, createCampaignHandler);

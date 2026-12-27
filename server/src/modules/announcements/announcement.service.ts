@@ -11,6 +11,10 @@ import {
   dbFindStudentClassSectionId,
 } from '../shared/db/index.js';
 import { resolveParentChildren } from '../users/parent-links.js';
+import { isAnnouncementManager, normalizeAnnouncementRole, targetsIncludeViewer } from './announcementAudience.js';
+import { alertAnnouncement, settleAnnouncementAlerts } from './announcementAlerts.js';
+
+export { isAnnouncementManager, normalizeAnnouncementRole };
 
 export class AppError extends Error {
   statusCode: number;
@@ -29,37 +33,10 @@ export interface AnnouncementActor {
   role: string;
 }
 
-export function normalizeAnnouncementRole(role: string | undefined): string {
-  const normalized = (role || '').toLowerCase().trim();
-  return normalized === 'institution admin' ? 'admin' : normalized;
-}
-
-const MANAGER_ROLES = new Set(['admin', 'hod', 'principal']);
-
-export function isAnnouncementManager(role: string | undefined): boolean {
-  return MANAGER_ROLES.has(normalizeAnnouncementRole(role));
-}
-
-function targetsIncludeViewer(
-  targets: Array<{ targetType?: string | null; targetRole?: string | null; classId?: string | null; sectionId?: string | null }>,
-  role: string,
-  classSectionIds: string[]
-): boolean {
-  if (targets.length === 0) return true;
-  const normalizedRole = normalizeAnnouncementRole(role);
-  return targets.some((t) => {
-    if (t.targetType === 'all') return true;
-    if (t.targetType === 'role' || t.targetRole) {
-      const targetRole = (t.targetRole || '').toLowerCase().trim();
-      if (targetRole === 'all' || targetRole === normalizedRole) return true;
-      if (targetRole === 'staff' && ['admin', 'teacher', 'hod', 'principal', 'librarian', 'accountant', 'staff'].includes(normalizedRole)) return true;
-    }
-    if (t.targetType === 'class' || t.targetType === 'section' || t.classId || t.sectionId) {
-      const targetClass = t.classId || t.sectionId;
-      if (targetClass && classSectionIds.includes(targetClass)) return true;
-    }
-    return false;
-  });
+/** Published, its time has come, and it has not expired: people can see it now. */
+function isLive(a: { status: string; publishAt: Date | null; expiresAt: Date | null }): boolean {
+  const now = Date.now();
+  return a.status === 'PUBLISHED' && (a.publishAt?.getTime() ?? 0) <= now && (!a.expiresAt || a.expiresAt.getTime() > now);
 }
 
 export class AnnouncementService {
@@ -196,15 +173,16 @@ export class AnnouncementService {
       }
       status = 'SCHEDULED';
     } else if (input.action === 'publish') {
-      status = 'PUBLISHED';
       publishAt = input.publishAt ? new Date(input.publishAt) : new Date();
+      // With a later date it waits for that date, and people are alerted then.
+      status = publishAt > new Date() ? 'SCHEDULED' : 'PUBLISHED';
     } else {
       status = 'DRAFT';
     }
 
     const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
 
-    return await announcementRepository.create(
+    const created = await announcementRepository.create(
       institutionCode,
       {
         title: input.title,
@@ -220,6 +198,8 @@ export class AnnouncementService {
       },
       input.targets || [{ targetType: 'all', targetRole: '' }]
     );
+    if (isLive(created)) alertAnnouncement(created);
+    return created;
   }
 
   /**
@@ -270,8 +250,8 @@ export class AnnouncementService {
       newStatus = 'SCHEDULED';
       publishAt = pDate;
     } else if (input.action === 'publish') {
-      newStatus = 'PUBLISHED';
       publishAt = input.publishAt ? new Date(input.publishAt) : new Date();
+      newStatus = publishAt > new Date() ? 'SCHEDULED' : 'PUBLISHED';
     } else if (input.action === 'draft') {
       newStatus = 'DRAFT';
     }
@@ -298,6 +278,8 @@ export class AnnouncementService {
     if (!updated) {
       throw new AppError('Failed to update announcement', 'UPDATE_FAILED', 500);
     }
+    // Editing a post people already have does not alert them again.
+    if (isLive(updated) && !isLive(existing)) alertAnnouncement(updated);
 
     return updated;
   }
@@ -321,6 +303,7 @@ export class AnnouncementService {
     if (!withdrawn) {
       throw new AppError('Could not delete this announcement. Please try again.', 'DELETE_FAILED', 500);
     }
+    await settleAnnouncementAlerts(institutionCode, id, 'withdrawn');
     return true;
   }
 
@@ -355,6 +338,7 @@ export class AnnouncementService {
     if (!updated) {
       throw new AppError('Failed to publish announcement', 'PUBLISH_FAILED', 500);
     }
+    if (isLive(updated) && !isLive(existing)) alertAnnouncement(updated);
 
     return updated;
   }
@@ -389,6 +373,7 @@ export class AnnouncementService {
     if (!updated) {
       throw new AppError('Failed to cancel announcement', 'CANCEL_FAILED', 500);
     }
+    await settleAnnouncementAlerts(institutionCode, id, 'withdrawn');
 
     return updated;
   }
@@ -524,7 +509,12 @@ export class AnnouncementService {
    * Called by the in-process scheduler sweep.
    */
   async publishDueScheduledAnnouncements(): Promise<number> {
-    return await announcementRepository.publishDueScheduled();
+    const due = await announcementRepository.publishDueScheduled();
+    for (const { id, institutionCode } of due) {
+      const item = await announcementRepository.findById(institutionCode, id);
+      if (item && isLive(item)) alertAnnouncement(item);
+    }
+    return due.length;
   }
 
   /**
@@ -535,7 +525,9 @@ export class AnnouncementService {
     if (!item) {
       throw new AppError('Announcement not found', 'NOT_FOUND', 404);
     }
-    return await announcementRepository.markRead(institutionCode, id, userId);
+    const read = await announcementRepository.markRead(institutionCode, id, userId);
+    await settleAnnouncementAlerts(institutionCode, id, 'read', userId);
+    return read;
   }
 
   /**

@@ -31,6 +31,8 @@ import { HomeworkDetailModal } from '../../shared/components/HomeworkDetailModal
 import { attachmentCountLabel, fileIcon, isImageAttachment } from '../../shared/utils/attachments';
 import { HomeworkStudentList } from './HomeworkStudentList';
 import { TeacherHomeworkSkeleton } from './skeletons';
+import { loadTeacherClassSubjects, type TeacherClassSubject } from '../utils/teacherClasses';
+import { useUserStore } from '../../../store/useUserStore';
 
 export interface ReferenceImageItem {
   id: string;
@@ -85,6 +87,9 @@ export const TeacherHomeworkView: React.FC = () => {
 
   const [classes, setClasses] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<any[]>([]);
+  // Teachers give homework only for what they teach. Principals and HODs see every class.
+  const isTeacher = useUserStore((s) => s.userRole) === 'teacher';
+  const [mySubjects, setMySubjects] = useState<TeacherClassSubject[]>([]);
 
   // Create/Edit modal state
   const [editingHomeworkId, setEditingHomeworkId] = useState<string | null>(null);
@@ -170,16 +175,26 @@ export const TeacherHomeworkView: React.FC = () => {
     try {
       const [hwRes, clsRes] = await Promise.allSettled([
         fetchMyHomeworkApi(),
-        fetchClassSectionsApi(),
+        isTeacher ? loadTeacherClassSubjects() : fetchClassSectionsApi(),
       ]);
       if (hwRes.status === 'fulfilled' && Array.isArray(hwRes.value)) {
         setHomework(hwRes.value);
       }
-      if (clsRes.status === 'fulfilled' && Array.isArray(clsRes.value) && clsRes.value.length > 0) {
-        setClasses(clsRes.value);
+      if (clsRes.status === 'fulfilled' && Array.isArray(clsRes.value)) {
+        if (isTeacher) {
+          const taught = clsRes.value as TeacherClassSubject[];
+          setMySubjects(taught);
+          setClasses([
+            ...new Map(
+              taught.map((t) => [t.classSectionId, { id: t.classSectionId, name: `${t.className} ${t.sectionName}`.trim() }])
+            ).values(),
+          ]);
+        } else if (clsRes.value.length > 0) {
+          setClasses(clsRes.value);
+        }
       }
     } catch {}
-  }, []);
+  }, [isTeacher]);
 
   useEffect(() => {
     setLoading(true);
@@ -195,6 +210,12 @@ export const TeacherHomeworkView: React.FC = () => {
   const loadSubjects = async (classSectionId: string) => {
     setSelectedClass(classSectionId);
     setSelectedSubject('');
+    if (isTeacher) {
+      setSubjects(
+        mySubjects.filter((t) => t.classSectionId === classSectionId).map((t) => ({ id: t.subjectId, name: t.subjectName }))
+      );
+      return;
+    }
     try {
       const res = await fetchClassSubjectsApi(classSectionId);
       if (Array.isArray(res) && res.length > 0) {
@@ -587,7 +608,7 @@ export const TeacherHomeworkView: React.FC = () => {
               {editingHomeworkId ? (
                 <Text style={styles.cardClass}>
                   {[
-                    classes.find((c) => c.id === selectedClass)?.name,
+                    classes.find((c) => c.id === selectedClass)?.name || homework.find((h) => h.id === editingHomeworkId)?.className,
                     homework.find((h) => h.id === editingHomeworkId)?.subjectName,
                   ].filter(Boolean).join(' · ')}
                 </Text>

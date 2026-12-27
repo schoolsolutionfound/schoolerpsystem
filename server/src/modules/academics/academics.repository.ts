@@ -1,6 +1,7 @@
 import { eq, and, or, isNull, desc, sql, gte, lte, inArray, count } from 'drizzle-orm';
 import { db } from '../shared/db/index.js';
 import { timetablesInForce, type BusyTeacher } from './teacherClash.js';
+import { marksChanges } from './marksChanges.js';
 import {
   academicSessions,
   classSections,
@@ -12,6 +13,7 @@ import {
   exams,
   examSubjects,
   marks,
+  marksHistory,
   timetableSlots,
   attendanceRecords,
   attendanceEntries,
@@ -1646,6 +1648,42 @@ export class AcademicsRepository {
       }
     }
     return markMem.filter((r) => r.institutionCode.toLowerCase() === institutionCode.toLowerCase() && r.studentId === studentId);
+  }
+
+  /**
+   * Saves a class's marks together and records each change in marks_history.
+   * Rows that did not change are left alone, so they keep who entered them.
+   */
+  public async saveMarks(rows: Array<Omit<MarkRecord, 'id' | 'enteredAt' | 'updatedAt'>>): Promise<void> {
+    if (rows.length === 0) return;
+    if (!db) {
+      for (const row of rows) await this.upsertMark(row);
+      return;
+    }
+    const { examSubjectId } = rows[0];
+    await db.transaction(async (tx) => {
+      const existing = await tx
+        .select()
+        .from(marks)
+        .where(and(eq(marks.examSubjectId, examSubjectId), inArray(marks.studentId, rows.map((r) => r.studentId))))
+        .for('update');
+      const { changed, history } = marksChanges(existing, rows);
+      if (changed.length === 0) return;
+      await tx
+        .insert(marks)
+        .values(changed)
+        .onConflictDoUpdate({
+          target: [marks.examSubjectId, marks.studentId],
+          set: {
+            marksObtained: sql`excluded.marks_obtained`,
+            grade: sql`excluded.grade`,
+            remarks: sql`excluded.remarks`,
+            enteredBy: sql`excluded.entered_by`,
+            updatedAt: new Date(),
+          },
+        });
+      if (history.length > 0) await tx.insert(marksHistory).values(history);
+    });
   }
 
   public async upsertMark(data: any): Promise<MarkRecord> {

@@ -438,19 +438,18 @@ export class AnnouncementRepository {
 
   /**
    * Promote SCHEDULED announcements whose publish time has arrived to PUBLISHED.
-   * Returns the number of promoted rows.
+   * Returns the promoted rows. Only one server ever gets a given row back, so
+   * its alert is sent once.
    */
-  async publishDueScheduled(): Promise<number> {
-    if (!db) return 0;
+  async publishDueScheduled(): Promise<Array<{ id: string; institutionCode: string }>> {
+    if (!db) return [];
 
     const now = new Date();
-    const rows = await db
+    return await db
       .update(schema.announcements)
       .set({ status: 'PUBLISHED', updatedAt: now })
       .where(and(eq(schema.announcements.status, 'SCHEDULED'), lte(schema.announcements.publishAt, now)))
-      .returning({ id: schema.announcements.id });
-
-    return rows.length;
+      .returning({ id: schema.announcements.id, institutionCode: schema.announcements.institutionCode });
   }
 
   /**
